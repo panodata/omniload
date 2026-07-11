@@ -131,6 +131,7 @@ dependencies = [
   "sqlalchemy-bigquery<2",
   "sqlalchemy-cratedb<1",
   "sqlalchemy-hana<6",
+  "sqlalchemy-postgresql-relaxed<0.2",
   "sqlalchemy-redshift<2",
   "sqlalchemy-spanner<2",
   "sqlparse>=0.6",
