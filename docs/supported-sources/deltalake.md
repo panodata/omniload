@@ -249,9 +249,9 @@ batch size.
   `layout` option is refused there, as on every Delta destination.
 - An S3 destination URI without keys is covered by unit tests only. No
   end-to-end test writes a Delta table with credentials from the environment.
-- The merge, delete-and-insert, SCD2, and upsert strategies need an incremental or
+- The merge, delete-and-insert, and upsert strategies need an incremental or
   merge key, which a whole-table read does not expose. As a source, Delta Lake also
-  rejects `cdc`, which is for SQL database sources only.
+  rejects `scd2` and `cdc`, which are for SQL database sources only.
 
 [Delta Lake]: https://delta.io/
 [`polars.scan_delta`]: https://docs.pola.rs/api/python/stable/reference/api/polars.scan_delta.html

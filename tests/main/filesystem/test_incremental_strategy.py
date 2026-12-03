@@ -140,7 +140,7 @@ def test_filesystem_explicit_none_appends(tmp_path, scheme):
 
 
 @pytest.mark.parametrize("scheme", LOCAL_SCHEMES)
-@pytest.mark.parametrize("strategy", ["merge", "scd2", "upsert", "delete+insert"])
+@pytest.mark.parametrize("strategy", ["merge", "upsert", "delete+insert"])
 def test_filesystem_key_strategies_are_rejected(tmp_path, strategy, scheme):
     """Key-dependent strategies error clearly instead of silently appending: filesystem
     sources can't supply the incremental/merge key these need. The message names the
@@ -159,9 +159,11 @@ def test_filesystem_key_strategies_are_rejected(tmp_path, strategy, scheme):
 
 
 @pytest.mark.parametrize("scheme", LOCAL_SCHEMES)
-def test_filesystem_cdc_is_rejected_as_not_sql(tmp_path, scheme):
-    """cdc is refused for every source that is not a SQL database, ahead of the
-    key-strategy error above, because what rules it out is the source, not the key."""
+@pytest.mark.parametrize("strategy", ["scd2", "cdc"])
+def test_filesystem_scd2_and_cdc_are_rejected_as_not_sql(tmp_path, scheme, strategy):
+    """scd2 and cdc are refused for every source that is not a SQL database, ahead of
+    the key-strategy error above, because what rules them out is the source, not the
+    key."""
     src = _write_people(tmp_path)
     dest = tmp_path / "wh.duckdb"
     with pytest.raises(ValidationError, match=f"and '{scheme}' is not one"):
@@ -170,7 +172,7 @@ def test_filesystem_cdc_is_rejected_as_not_sql(tmp_path, scheme):
             dest_uri=f"duckdb:///{dest}",
             source_table="people",
             dest_table="out.people",
-            incremental_strategy="cdc",
+            incremental_strategy=strategy,
             progress="log",
         )
 
