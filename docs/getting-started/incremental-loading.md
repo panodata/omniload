@@ -303,7 +303,7 @@ SCD2 compares the row values it receives, so anything that rewrites a value diff
 :::
 
 :::{note}
-SCD2 compares rows by a hash that dlt computes only for row-oriented data, so it does not work on data read as Arrow tables. For SCD2, SQL sources are read with the `sqlalchemy` backend, which omniload selects for you. Passing `--sql-backend pyarrow`, `--sql-backend connectorx` or `--sql-backend adbcbridge` alongside `scd2` is rejected.
+SCD2 compares rows by a hash that dlt computes only for row-oriented data, so it does not work on data read as Arrow tables. For SCD2, SQL sources are read with the `sqlalchemy` backend, which omniload selects for you. Passing `--sql-backend pyarrow`, `--sql-backend connectorx` or `--sql-backend adbcbridge` alongside `scd2` is rejected, except for a `query:` table, which is read with `sqlalchemy` whichever backend you name.
 :::
 
 (incremental-loading-upsert)=

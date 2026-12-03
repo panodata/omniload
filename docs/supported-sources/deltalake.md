@@ -251,7 +251,9 @@ batch size.
   end-to-end test writes a Delta table with credentials from the environment.
 - The merge, delete-and-insert, and upsert strategies need an incremental or
   merge key, which a whole-table read does not expose. As a source, Delta Lake also
-  rejects `scd2` and `cdc`, which are for SQL database sources only.
+  rejects `scd2` and `cdc`, which are for SQL database sources only. As a
+  destination, Delta Lake takes `cdc` and `upsert` but not `scd2`, which is
+  rejected before loading.
 
 [Delta Lake]: https://delta.io/
 [`polars.scan_delta`]: https://docs.pola.rs/api/python/stable/reference/api/polars.scan_delta.html

@@ -637,11 +637,20 @@ def test_scd2_rejects_a_destination_that_keeps_no_history(
 
 
 @pytest.mark.parametrize(
-    "dest_uri", ["duckdb:///{tmp}/wh.duckdb", "sqlite:///{tmp}/app.db"]
+    "dest_uri",
+    [
+        "duckdb:///{tmp}/wh.duckdb",
+        "sqlite:///{tmp}/app.db",
+        "athena://?bucket=s3://b&access_key_id=a&secret_access_key=s"
+        "&region_name=us-east-1",
+        "databricks://token:t@host.example?http_path=/p&catalog=c",
+    ],
+    ids=["duckdb", "sqlite", "athena", "databricks"],
 )
 def test_scd2_passes_the_destination_check_where_it_is_supported(tmp_path, dest_uri):
-    """SQL destinations list scd2 among their merge strategies, so the check lets it
-    through. A dry run stops before anything is written."""
+    """SQL destinations list scd2 among their merge strategies, Athena's Iceberg tables
+    included, so the check lets it through. A dry run stops before anything is
+    written or connected to."""
     src = tmp_path / "src.db"
     _make_sqlite(src, THREE)
     run_ingest(
