@@ -238,7 +238,11 @@ The `delete+insert` strategy is useful when you want to keep the destination tab
 
 SCD2 (slowly changing dimension type 2) keeps the history of every row rather than overwriting it. When a row changes in the source, the existing record is retired and a new one is opened alongside it, so the destination records what the data looked like at any point in time. Each run stamps two extra columns, `_dlt_valid_from` and `_dlt_valid_to`. The record that is currently active is the one with an empty `_dlt_valid_to`.
 
-SCD2 spots a change by comparing the whole source table against the records it is holding open, and retires whatever it no longer finds there. Every run must therefore read the table in full, so `scd2` rejects `--incremental-key`, `--sql-limit`, `--yield-limit`, and `--interval-start` / `--interval-end` on a `query:` table that uses the `:interval_start` / `:interval_end` placeholders: each reads back part of the table, which SCD2 cannot tell apart from the rest of the rows having been deleted. The filesystem family rejects `scd2` altogether ([Filesystem sources](#filesystem-sources)).
+SCD2 spots a change by comparing the whole source table against the records it is holding open, and retires whatever it no longer finds there. Every run must therefore read the table in full, so `scd2` rejects `--incremental-key`, `--sql-limit`, `--yield-limit`, and `--interval-start` / `--interval-end` on a `query:` table that uses the `:interval_start` / `:interval_end` placeholders: each reads back part of the table, which SCD2 cannot tell apart from the rest of the rows having been deleted.
+
+`scd2` is accepted for SQL database sources only. Other sources can narrow what they read by themselves, for example to a default date window or to the records changed since a cursor they keep, in a way omniload cannot see before reading, so `scd2` is rejected for them. That includes the filesystem family and the sources that manage their own incrementality.
+
+The destination has to support SCD2 for the table as well. The SQL databases do, with two exceptions: Turso takes no merge strategy at all, and CrateDB accepts `scd2` but replaces the table on every merge, so it keeps no history ([CrateDB](../supported-sources/cratedb.md)). MongoDB, Elasticsearch, the file and bucket destinations, and Delta Lake do not either, and `scd2` into any of them is rejected before anything is loaded, `--dry-run` included.
 
 Where the source table is an expression rather than a plain table name, such as a `query:` for a SQL source, that expression's result is the table SCD2 tracks and carries the same requirement: it must return the tracked rows in full on every run. An expression whose result varies for any reason other than the data changing, such as one carrying its own limit, retires the rows it omits.
 
@@ -299,7 +303,7 @@ SCD2 compares the row values it receives, so anything that rewrites a value diff
 :::
 
 :::{note}
-SCD2 compares rows by a hash that dlt computes only for row-oriented data, so it does not work on data read as Arrow tables. For SCD2, SQL sources are read with the `sqlalchemy` backend, which omniload selects for you. Passing `--sql-backend pyarrow` or `--sql-backend connectorx` alongside `scd2` is rejected, as is `scd2` on an `mmap://` source, which is Arrow whichever backend you name.
+SCD2 compares rows by a hash that dlt computes only for row-oriented data, so it does not work on data read as Arrow tables. For SCD2, SQL sources are read with the `sqlalchemy` backend, which omniload selects for you. Passing `--sql-backend pyarrow`, `--sql-backend connectorx` or `--sql-backend adbcbridge` alongside `scd2` is rejected, except for a `query:` table, which is read with `sqlalchemy` whichever backend you name.
 :::
 
 (incremental-loading-upsert)=
@@ -310,7 +314,7 @@ Upsert inserts the source rows the destination does not have yet and updates the
 
 Upsert needs a primary key. A SQL table that declares one is used as it is; for any other table, name the key columns with `--primary-key` on every run. A run without either is rejected before the load; `--dry-run` does not check the key.
 
-Sources that manage their own incrementality, such as most SaaS and streaming sources, keep their own write dispositions and ignore `upsert`, as they ignore the other strategies.
+Sources that manage their own incrementality, such as most SaaS and streaming sources, keep their own write dispositions and ignore `upsert`, as they ignore `merge` and `delete+insert`. They reject `scd2` and `cdc`, which are for SQL database sources only.
 
 As it deletes nothing, `upsert` can be combined with `--incremental-key` to read only the rows that changed since the previous run.
 
@@ -396,8 +400,8 @@ omniload ingest \
 
 The mode is opt-in, so omitting the flag keeps the append-on-re-run behaviour
 described above. It is append-only: omit `--incremental-strategy` or set it to
-`append`. Combining it with `replace`, `delete+insert`, `merge`, `scd2`, or
-`upsert` is rejected before extraction, and `cdc` is rejected for every
+`append`. Combining it with `replace`, `delete+insert`, `merge` or `upsert` is
+rejected before extraction, and `scd2` and `cdc` are rejected for every
 filesystem source. Python callers set `filesystem_incremental=True` on
 `run_ingest()`.
 
@@ -442,7 +446,7 @@ omniload ingest \
     --incremental-strategy replace
 ```
 
-The key-dependent strategies (`delete+insert`, `merge`, `scd2`, `upsert`) are rejected with an error, because filesystem sources expose no incremental or merge key for them to use. `cdc` is rejected too, as for every source that is not a SQL database. Use `append` or `replace` instead.
+The key-dependent strategies (`delete+insert`, `merge`, `upsert`) are rejected with an error, because filesystem sources expose no incremental or merge key for them to use. `scd2` and `cdc` are rejected too, as for every source that is not a SQL database. Use `append` or `replace` instead.
 
 ### Resetting the destination with `--full-refresh`
 

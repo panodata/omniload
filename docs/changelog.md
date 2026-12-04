@@ -2,6 +2,16 @@
 
 ## in progress
 
+- Core: `--incremental-strategy scd2` is rejected for every source that is not a
+  SQL database, as `cdc` is, and for a destination that has no SCD2 strategy for
+  the table: MongoDB, Elasticsearch, the file and bucket destinations, and Delta
+  Lake. A source that manages its own incrementality without taking a run-level
+  write disposition, such as Kinesis, used to drop `scd2` and load with its own,
+  and a source keeping a cursor of its own, such as Kafka or asana, retired
+  every record a later run did not read. A destination with no SCD2 strategy
+  kept no history: `file://` wrote the rows without the validity columns. Each
+  of these now fails before anything is loaded, `--dry-run` included.
+
 ## 2026/11/20 v0.25.0
 
 - SQL: On an incremental `query:` table, a resumed run binds `:interval_start`

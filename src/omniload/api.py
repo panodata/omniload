@@ -92,6 +92,12 @@ NAMED_MERGE_STRATEGIES = (
     IncrementalStrategy.cdc,
 )
 
+#: What each strategy that reads absence as deletion does to a record a run leaves out.
+_UNREAD_RECORD_FATE = {
+    IncrementalStrategy.scd2: "retires",
+    IncrementalStrategy.cdc: "deletes",
+}
+
 #: Why each strategy that reads absence as deletion cannot take a partial read.
 _ABSENCE_CONSEQUENCE = {
     IncrementalStrategy.scd2: (
@@ -605,19 +611,23 @@ def _assemble_and_run(
     column_hints: dict[str, TColumnSchema] = {}
     original_incremental_strategy = incremental_strategy
 
-    # cdc deletes every destination record a load leaves out, so it is only safe on a
-    # read of the whole table. A SQL table reads whole unless an option windows or
-    # truncates it, which the partial-read check below refuses. Other sources can keep a
-    # cursor or a default window of their own that nothing here can see before the read,
-    # so cdc is refused for them outright, ahead of the suppression that would otherwise
-    # drop it to `none` for sources that own their disposition.
+    # scd2 retires and cdc deletes every destination record a load leaves out, so both
+    # are only safe on a read of the whole table. A SQL table reads whole unless an
+    # option windows or truncates it, which the partial-read check below refuses. Other
+    # sources can keep a cursor or a default window of their own that nothing here can
+    # see before the read, so both are refused for them outright, ahead of the
+    # suppression that would otherwise drop them to `none` for sources that own their
+    # disposition. No SQL source owns its disposition, so that suppression never sees
+    # either strategy.
     if (
-        original_incremental_strategy == IncrementalStrategy.cdc
+        original_incremental_strategy in _UNREAD_RECORD_FATE
         and factory.source_scheme not in SQL_SOURCE_SCHEMES
     ):
+        strategy = original_incremental_strategy.value
         raise ValidationError(
-            "Incremental strategy 'cdc' is only supported for SQL database sources, "
-            f"and '{factory.source_scheme}' is not one. cdc deletes every destination "
+            f"Incremental strategy '{strategy}' is only supported for SQL database "
+            f"sources, and '{factory.source_scheme}' is not one. {strategy} "
+            f"{_UNREAD_RECORD_FATE[original_incremental_strategy]} every destination "
             "record a run does not read, so it needs a source omniload can read in "
             "full."
         )
@@ -878,13 +888,8 @@ def _assemble_and_run(
         # load dies in `normalize`, where scd2 marks it non-nullable. Filling it in
         # (`normalize.parquet_normalizer.add_dlt_id`) reads like the fix and is worse than
         # the crash: those ids are random per run rather than a hash of the row, so every
-        # record would be retired and re-inserted on every load, silently.
-        if factory.source_scheme == "mmap":
-            raise ValidationError(
-                "Incremental strategy 'scd2' cannot read from 'mmap://': it yields Arrow "
-                "tables, for which dlt does not compute the row hash scd2 needs to spot a "
-                "change."
-            )
+        # record would be retired and re-inserted on every load, silently. So a SQL table
+        # has to be read with a row-oriented backend.
         # A `query:` table is read with sqlalchemy whatever the backend says (see
         # `SqlSourceRouter`), so it is row-oriented already and the backend is moot.
         is_custom_query = source_table.startswith("query:")
@@ -991,8 +996,9 @@ def _assemble_and_run(
     # dlt checks a named merge strategy against the destination only at the load step,
     # and a destination with no merge strategy for the table is not refused at all:
     # dlt appends instead, or a custom sink merges its own way, so `cdc` would delete
-    # nothing. Check upsert and cdc against what this table supports, up front.
-    if merge_strategy in (IncrementalStrategy.upsert, IncrementalStrategy.cdc):
+    # nothing, and `scd2` would keep no history. Check every named strategy against what
+    # this table supports, up front.
+    if merge_strategy in NAMED_MERGE_STRATEGIES:
         capabilities = pipeline.destination.capabilities()
         strategies = list(capabilities.supported_merge_strategies or [])
         if strategies and capabilities.merge_strategies_selector:

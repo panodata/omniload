@@ -4,7 +4,8 @@ SCD2 is the one ``IncrementalStrategy`` value that is not a dlt write dispositio
 merge *strategy*, so it needs unflattening onto dlt's two axes before the run. The only
 existing coverage was the filesystem reject path (``filesystem/test_incremental_strategy``),
 which is why a bare ``write_disposition="scd2"`` reached dlt unnoticed; these tests cover
-the sources it was never exercised on.
+the SQL sources, the only ones it is accepted for. Its refusal for every other source,
+and for destinations that cannot keep its history, is in ``test_incremental_strategy_cdc``.
 
 Mock-only unit lane (no Docker, no credentials): a real ``sqlite://`` source loads into a
 real embedded duckdb, and behaviour is proven from the validity columns dlt materializes.
@@ -15,8 +16,6 @@ import sqlite3
 
 import dlt
 import duckdb
-import pyarrow as pa
-import pyarrow.ipc as ipc
 import pytest
 
 from omniload import ValidationError, run_ingest
@@ -182,43 +181,6 @@ def test_scd2_rejects_the_arrow_backends_on_a_dry_run(tmp_path):
         _load(src, dest, primary_key=["id"], sql_backend="pyarrow", dry_run=True)
 
 
-def test_scd2_ignores_the_backend_for_a_source_that_has_none(tmp_path, monkeypatch):
-    """The Arrow-backend rule is about how a SQL source is read, so it must not fire for a
-    source that yields dicts and never consults `--sql-backend`."""
-    dest = tmp_path / "wh.duckdb"
-
-    class _DictSource:
-        def handles_incrementality(self) -> bool:
-            return False
-
-        def dlt_source(self, uri, table, **kwargs):
-            @dlt.resource(name="rows")
-            def rows():
-                yield from [{"id": 1, "city": "Auckland"}]
-
-            return rows()
-
-    monkeypatch.setattr(
-        SourceDestinationFactory, "get_source", lambda self: _DictSource()
-    )
-    run_ingest(
-        source_uri="mongodb://placeholder/db",
-        dest_uri=f"duckdb:///{dest}",
-        source_table="rows",
-        dest_table="out.rows",
-        incremental_strategy="scd2",
-        sql_backend="pyarrow",
-        progress="log",
-    )
-
-    con = duckdb.connect(str(dest))
-    try:
-        columns = [c[0] for c in con.sql("describe out.rows").fetchall()]
-        assert "_dlt_valid_from" in columns
-    finally:
-        con.close()
-
-
 def test_scd2_allows_an_arrow_backend_for_a_custom_query(tmp_path):
     """A `query:` table is read with sqlalchemy whichever backend is named, so scd2 has no
     reason to refuse one. A dry run pins the check on the request without loading."""
@@ -236,26 +198,6 @@ def test_scd2_allows_an_arrow_backend_for_a_custom_query(tmp_path):
         dry_run=True,
         progress="log",
     )
-
-
-def test_scd2_rejects_an_arrow_source(tmp_path):
-    """`mmap://` yields Arrow whatever the backend says, so scd2 is refused for it outright
-    rather than reaching the same unpopulated-`_dlt_id` failure inside dlt."""
-    src = tmp_path / "people.arrow"
-    table = pa.table({"id": [1, 2], "city": ["Auckland", "Wellington"]})
-    with pa.OSFile(str(src), "wb") as sink:
-        with ipc.new_file(sink, table.schema) as writer:
-            writer.write_table(table)
-
-    with pytest.raises(ValidationError, match="cannot read from 'mmap://'"):
-        run_ingest(
-            source_uri=f"mmap://{src}",
-            dest_uri=f"duckdb:///{tmp_path / 'wh.duckdb'}",
-            source_table="arrow_mmap",
-            dest_table="out.people",
-            incremental_strategy="scd2",
-            progress="log",
-        )
 
 
 def test_scd2_runs_on_the_default_backend(tmp_path):
@@ -288,16 +230,16 @@ class _ManagedSource:
         return rows()
 
 
-def test_managed_source_still_ignores_scd2(tmp_path, monkeypatch):
-    """A source that owns its disposition keeps ignoring scd2 rather than being switched
-    to it: the resource-level append stands, so rows accumulate across runs."""
+def test_managed_source_refuses_scd2(tmp_path, monkeypatch):
+    """A source that owns its disposition used to drop an explicit scd2 to its own
+    dispositions without a word. It is refused instead, before anything is written."""
     dest = tmp_path / "wh.duckdb"
     monkeypatch.setattr(
         SourceDestinationFactory, "get_source", lambda self: _ManagedSource()
     )
-    for _ in range(2):
+    with pytest.raises(ValidationError, match="and 'kinesis' is not one"):
         run_ingest(
-            source_uri="file://placeholder.csv",
+            source_uri="kinesis://placeholder",
             dest_uri=f"duckdb:///{dest}",
             source_table="rows",
             dest_table="out.rows",
@@ -305,12 +247,4 @@ def test_managed_source_still_ignores_scd2(tmp_path, monkeypatch):
             primary_key=["id"],
             progress="log",
         )
-
-    con = duckdb.connect(str(dest))
-    try:
-        assert con.sql("select count(*) from out.rows").fetchall()[0][0] == 6
-        # No SCD2 machinery on a table that was never loaded with it.
-        columns = [c[0] for c in con.sql("describe out.rows").fetchall()]
-        assert "_dlt_valid_from" not in columns
-    finally:
-        con.close()
+    assert not dest.exists()

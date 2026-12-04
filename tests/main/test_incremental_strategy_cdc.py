@@ -4,8 +4,8 @@ primary key.
 Like ``scd2``, both are a dlt merge *strategy* rather than a write disposition, so they
 are unflattened onto a ``merge`` disposition that names them. ``upsert`` updates and
 inserts by primary key and never deletes. ``cdc`` also deletes the destination records a
-load leaves out, so it shares scd2's refusal of partial reads, and it is allowed only for
-SQL database sources, the one family omniload can be sure it reads in full.
+load leaves out, so it shares scd2's refusal of partial reads, and like scd2 it is allowed
+only for SQL database sources, the one family omniload can be sure it reads in full.
 
 Mock-only unit lane (no Docker, no credentials): a real ``sqlite://`` source loads into a
 real embedded duckdb. Sources that are not SQL are small fakes.
@@ -21,6 +21,7 @@ import pytest
 
 from omniload import ValidationError, run_ingest
 from omniload.core.factory import SourceDestinationFactory
+from omniload.core.registry import SQL_SOURCE_SCHEMES
 
 
 def _make_sqlite(path, rows, *, keyed=True):
@@ -259,35 +260,84 @@ def _count(dest, table="out.rows"):
 
 @pytest.mark.parametrize("dry_run", [False, True])
 @pytest.mark.parametrize(
-    ("stub", "source_uri"),
+    ("stub", "source_uri", "scheme"),
     [
-        (_DictSource(), "mongodb://placeholder/db"),
-        (_ManagedSource(), "influxdb://placeholder"),
+        (_DictSource(), "mongodb://placeholder/db", "mongodb"),
+        (_ManagedSource(), "influxdb://placeholder", "influxdb"),
     ],
     ids=["own-cursor", "managed"],
 )
-def test_cdc_rejects_a_non_sql_source(tmp_path, monkeypatch, stub, source_uri, dry_run):
+@pytest.mark.parametrize(
+    ("strategy", "fate"), [("scd2", "retires"), ("cdc", "deletes")]
+)
+def test_rejects_a_non_sql_source(
+    tmp_path, monkeypatch, stub, source_uri, scheme, strategy, fate, dry_run
+):
     """A source that is not SQL can window its read with a cursor or a default range of
-    its own that omniload cannot see before reading, so cdc is refused for it, on a dry
-    run too. A source that owns its disposition would otherwise drop cdc to `none`
-    without a word, so it is refused rather than ignored."""
+    its own that omniload cannot see before reading, so scd2 and cdc are refused for it,
+    on a dry run too. A source that owns its disposition would otherwise drop either to
+    `none` without a word, so it is refused rather than ignored."""
     dest = tmp_path / "wh.duckdb"
-    with pytest.raises(
-        ValidationError, match="only supported for SQL database sources"
-    ):
+    with pytest.raises(ValidationError) as exc:
         _ingest_stub(
             monkeypatch,
             stub,
             dest,
-            "cdc",
+            strategy,
             source_uri=source_uri,
             primary_key=["id"],
             dry_run=dry_run,
         )
+    assert str(exc.value) == (
+        f"Incremental strategy '{strategy}' is only supported for SQL database "
+        f"sources, and '{scheme}' is not one. {strategy} {fate} every destination "
+        "record a run does not read, so it needs a source omniload can read in full."
+    )
     assert not dest.exists()
 
 
-def test_cdc_rejects_an_arrow_source(tmp_path):
+@pytest.mark.parametrize(
+    "source_uri",
+    [
+        "asana://?access_token=x&workspace=1",
+        "kafka://?bootstrap_servers=localhost:1&group_id=g",
+        "kinesis://?aws_access_key_id=a&aws_secret_access_key=b&region_name=us-east-1",
+        "mailchimp://?api_key=x&server=us1",
+        "mongodb://localhost:1/db",
+    ],
+    ids=["asana", "kafka", "kinesis", "mailchimp", "mongodb"],
+)
+def test_scd2_is_refused_for_a_real_non_sql_source(tmp_path, source_uri):
+    """The refusal comes before the source is read: these sources keep a cursor of
+    their own (asana, kafka, mailchimp), own their disposition (kinesis) or read a
+    collection whose completeness omniload cannot check (mongodb), and none needs a
+    reachable server or real credentials to be refused."""
+    scheme = source_uri.split(":", 1)[0]
+    dest = tmp_path / "wh.duckdb"
+    with pytest.raises(ValidationError, match=f"and '{scheme}' is not one"):
+        run_ingest(
+            source_uri=source_uri,
+            dest_uri=f"duckdb:///{dest}",
+            source_table="rows",
+            dest_table="out.rows",
+            incremental_strategy="scd2",
+            dry_run=True,
+            progress="log",
+        )
+    assert not dest.exists()
+
+
+@pytest.mark.parametrize("scheme", SQL_SOURCE_SCHEMES)
+def test_no_sql_source_owns_its_disposition(scheme):
+    """The SQL-only rule is what keeps scd2 and cdc away from the suppression that drops
+    an explicit strategy to `none` for a source owning its disposition. That holds only
+    while no SQL source owns one."""
+    factory = SourceDestinationFactory(f"{scheme}://host/db", "duckdb:///wh.duckdb")
+    assert not factory.get_source().handles_incrementality()
+
+
+@pytest.mark.parametrize("strategy", ["scd2", "cdc"])
+def test_rejects_an_arrow_source(tmp_path, strategy):
     """`mmap://` is not a SQL source either."""
     src = tmp_path / "people.arrow"
     table = pa.table({"id": [1, 2], "city": ["Auckland", "Wellington"]})
@@ -301,7 +351,7 @@ def test_cdc_rejects_an_arrow_source(tmp_path):
             dest_uri=f"duckdb:///{tmp_path / 'wh.duckdb'}",
             source_table="arrow_mmap",
             dest_table="out.people",
-            incremental_strategy="cdc",
+            incremental_strategy=strategy,
             primary_key=["id"],
             progress="log",
         )
@@ -317,8 +367,8 @@ def test_upsert_accepts_a_non_sql_source(tmp_path, monkeypatch):
 
 
 def test_managed_source_still_ignores_upsert(tmp_path, monkeypatch):
-    """A source that owns its disposition keeps ignoring upsert, as it does scd2: its
-    resource-level append stands, so rows accumulate across runs."""
+    """A source that owns its disposition keeps ignoring upsert (where it refuses scd2
+    and cdc): its resource-level append stands, so rows accumulate across runs."""
     dest = tmp_path / "wh.duckdb"
     for _ in range(2):
         _ingest_stub(
@@ -538,10 +588,86 @@ def test_rejects_a_destination_that_cannot_run_the_strategy(
         )
 
 
+@pytest.mark.parametrize(
+    ("dest_uri", "dest_table", "message"),
+    [
+        ("mongodb://localhost:1/db", "people", "It has no merge strategy for it."),
+        (
+            "elasticsearch://localhost:1",
+            "people",
+            "It has no merge strategy for it.",
+        ),
+        (
+            "s3://bucket/prefix?access_key_id=x&secret_access_key=y",
+            "people",
+            "It has no merge strategy for it.",
+        ),
+        ("file://{tmp}/out.parquet", "out.people", "It has no merge strategy for it."),
+        (
+            "file+delta://{tmp}/lake",
+            "out.people",
+            "Supported incremental strategies for this table: cdc, merge, upsert.",
+        ),
+    ],
+    ids=["mongodb", "elasticsearch", "bucket", "file", "delta"],
+)
+def test_scd2_rejects_a_destination_that_keeps_no_history(
+    tmp_path, dest_uri, dest_table, message
+):
+    """dlt does not refuse a destination with no scd2 strategy for the table: it appends
+    instead, or a custom sink merges its own way, so the history scd2 promises is never
+    kept. Refused up front, on a dry run."""
+    src = tmp_path / "src.db"
+    _make_sqlite(src, THREE)
+    with pytest.raises(ValidationError) as exc:
+        run_ingest(
+            source_uri=f"sqlite:///{src}",
+            dest_uri=dest_uri.format(tmp=tmp_path),
+            source_table="main.people",
+            dest_table=dest_table,
+            incremental_strategy="scd2",
+            dry_run=True,
+            progress="log",
+        )
+    scheme = dest_uri.split(":", 1)[0]
+    assert str(exc.value) == (
+        f"The '{scheme}' destination does not support incremental strategy 'scd2' "
+        f"for this table. {message}"
+    )
+
+
+@pytest.mark.parametrize(
+    "dest_uri",
+    [
+        "duckdb:///{tmp}/wh.duckdb",
+        "sqlite:///{tmp}/app.db",
+        "athena://?bucket=s3://b&access_key_id=a&secret_access_key=s"
+        "&region_name=us-east-1",
+        "databricks://token:t@host.example?http_path=/p&catalog=c",
+    ],
+    ids=["duckdb", "sqlite", "athena", "databricks"],
+)
+def test_scd2_passes_the_destination_check_where_it_is_supported(tmp_path, dest_uri):
+    """SQL destinations list scd2 among their merge strategies, Athena's Iceberg tables
+    included, so the check lets it through. A dry run stops before anything is
+    written or connected to."""
+    src = tmp_path / "src.db"
+    _make_sqlite(src, THREE)
+    run_ingest(
+        source_uri=f"sqlite:///{src}",
+        dest_uri=dest_uri.format(tmp=tmp_path),
+        source_table="main.people",
+        dest_table="out.people",
+        incremental_strategy="scd2",
+        dry_run=True,
+        progress="log",
+    )
+
+
 @pytest.mark.parametrize("strategy", ["cdc", "upsert"])
 def test_a_delta_table_runs_both_strategies(tmp_path, strategy):
-    """Delta Lake's table format carries every dlt merge strategy, so the check reads the
-    destination's selector for the table rather than the bare capability list."""
+    """Delta Lake's table format carries cdc and upsert (not scd2), so the check reads
+    the destination's selector for the table rather than the bare capability list."""
     src = tmp_path / "src.db"
     _make_sqlite(src, THREE)
     run_ingest(
