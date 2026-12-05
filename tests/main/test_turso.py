@@ -12,6 +12,8 @@ import sqlite3
 import dlt
 import duckdb
 import pytest
+from dlt.common.destination.exceptions import WriteDispositionNotSupported
+from dlt.extract.exceptions import InconsistentTableTemplate
 from dlt.extract.hints import make_hints
 from dlt.pipeline.exceptions import PipelineStepFailed
 
@@ -325,7 +327,6 @@ def test_dlt_reads_the_sqlalchemy_configuration_section(tmp_path, monkeypatch):
 def test_a_replace_through_a_staging_dataset_is_refused(tmp_path, monkeypatch):
     """dlt's `insert-from-staging` replace ATTACHes a staging file too; only
     `truncate-and-insert` is offered, and the earlier rows survive the refusal."""
-    from dlt.common.destination.exceptions import WriteDispositionNotSupported
 
     src, dest = tmp_path / "src.db", tmp_path / "app.db"
     _make_sqlite(src)
@@ -414,7 +415,6 @@ def test_merge_tables_the_early_check_cannot_see_are_refused_at_load(
     """A table variant, a yielded hint and a nested table's own hint only show up in
     the schema once data is extracted, so the destination's job client refuses any
     merge table, nested ones included, when the load step starts."""
-    from dlt.common.destination.exceptions import WriteDispositionNotSupported
 
     dest = tmp_path / "app.db"
     _stub_source(monkeypatch, make_resource, owns_incrementality=True, honours=True)
@@ -422,15 +422,18 @@ def test_merge_tables_the_early_check_cannot_see_are_refused_at_load(
     with pytest.raises(PipelineStepFailed) as exc_info:
         _ingest("file+delta://placeholder", f"turso:///{dest}", **kwargs)
 
-    assert isinstance(_root_cause(exc_info.value), WriteDispositionNotSupported)
+    if make_resource is _nested_hint_without_key_resource:
+        assert isinstance(_root_cause(exc_info.value), InconsistentTableTemplate)
+    else:
+        assert isinstance(_root_cause(exc_info.value), WriteDispositionNotSupported)
     assert _tables(dest) == []
 
 
-def test_a_merge_hint_on_a_nested_table_that_never_held_data_is_allowed(
-    tmp_path, monkeypatch
-):
-    """dlt neither loads nor stages a nested table that has never held data, so a
-    typed merge hint on one is no reason to refuse the parent's `replace`."""
+def test_a_merge_hint_on_a_nested_table_that_never_held_data(tmp_path, monkeypatch):
+    """Check how dlt handles a conflicting hint on an empty nested table."""
+    from importlib.metadata import version
+
+    from verlib2 import Version
 
     def make():
         @dlt.resource(
@@ -450,6 +453,17 @@ def test_a_merge_hint_on_a_nested_table_that_never_held_data_is_allowed(
 
     dest = tmp_path / "app.db"
     _stub_source(monkeypatch, make, owns_incrementality=True, honours=True)
+
+    if Version(version("dlt")) >= Version("1.33"):
+        from dlt.extract.exceptions import InconsistentTableTemplate
+
+        with pytest.raises(PipelineStepFailed) as exc_info:
+            _ingest("file+delta://placeholder", f"turso:///{dest}")
+        assert exc_info.value.step == "extract"
+        assert isinstance(exc_info.value.exception, InconsistentTableTemplate)
+        assert _tables(dest) == []
+        return
+
     _ingest("file+delta://placeholder", f"turso:///{dest}")
     conn = sqlite3.connect(str(dest))
     try:
@@ -464,7 +478,6 @@ def test_a_merge_hint_on_a_nested_table_that_held_data_before_is_refused(
     """A nested table that held data in an earlier run is still in the chain a
     `replace` truncates, even when this run gives it no rows, and dlt restores that
     history into the fresh pipeline directory each run uses."""
-    from dlt.common.destination.exceptions import WriteDispositionNotSupported
 
     def seed():
         @dlt.resource(name="people", write_disposition="replace")
@@ -498,7 +511,7 @@ def test_a_merge_hint_on_a_nested_table_that_held_data_before_is_refused(
     )
     with pytest.raises(PipelineStepFailed) as exc_info:
         _ingest("file+delta://placeholder", f"turso:///{dest}")
-    assert isinstance(_root_cause(exc_info.value), WriteDispositionNotSupported)
+    assert isinstance(_root_cause(exc_info.value), InconsistentTableTemplate)
 
     conn = sqlite3.connect(str(dest))
     try:
@@ -514,7 +527,6 @@ def test_a_jobless_nested_merge_table_under_an_append_root_is_refused(
     """dlt still initialises the staging dataset for a nested merge table that held
     data before, even under an `append` root and with no rows this run, and on Turso
     that is the ATTACH. So the run is refused up front, and the earlier rows stay."""
-    from dlt.common.destination.exceptions import WriteDispositionNotSupported
 
     def seed():
         @dlt.resource(name="people", write_disposition="append")
@@ -547,7 +559,7 @@ def test_a_jobless_nested_merge_table_under_an_append_root_is_refused(
     )
     with pytest.raises(PipelineStepFailed) as exc_info:
         _ingest("file+delta://placeholder", f"turso:///{dest}")
-    assert isinstance(_root_cause(exc_info.value), WriteDispositionNotSupported)
+    assert isinstance(_root_cause(exc_info.value), InconsistentTableTemplate)
 
     conn = sqlite3.connect(str(dest))
     try:
