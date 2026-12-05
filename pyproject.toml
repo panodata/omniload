@@ -193,7 +193,7 @@ optional-dependencies.oracle = [
 # therefore omniload -- still installs fine. It publishes no sdist, so an unsupported platform
 # fails at resolve time rather than trying to build.
 optional-dependencies.pulsar = [
-  "mq-bridge-pulsar>=0.1.4,<0.3",
+  "mq-bridge-pulsar>=0.1.4,<0.4",
 ]
 optional-dependencies.release = [
   "build<2",
