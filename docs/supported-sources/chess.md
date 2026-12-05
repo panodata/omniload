@@ -1,8 +1,8 @@
-# Chess.com
+# Chess\.com
 
 [Chess.com](https://www.chess.com/) is an online platform offering chess games, tournaments, lessons, and more.
 
-omniload supports Chess.com as a source, primarily to play around with the data of players, games, and more since it doesn't require any authentication.
+omniload supports Chess\.com as a source, primarily to play around with the data of players, games, and more since it doesn't require any authentication.
 
 ## URI format
 
