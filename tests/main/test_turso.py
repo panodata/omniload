@@ -8,6 +8,7 @@ before anything is written.
 """
 
 import sqlite3
+from importlib.metadata import version
 
 import dlt
 import duckdb
@@ -16,6 +17,7 @@ from dlt.common.destination.exceptions import WriteDispositionNotSupported
 from dlt.extract.exceptions import InconsistentTableTemplate
 from dlt.extract.hints import make_hints
 from dlt.pipeline.exceptions import PipelineStepFailed
+from verlib2 import Version
 
 from omniload import ValidationError, run_ingest
 from omniload.core.factory import SourceDestinationFactory
@@ -398,6 +400,22 @@ def _root_cause(exc: BaseException) -> BaseException:
     return exc
 
 
+def _dlt_checks_nested_merge_hints_at_extract() -> bool:
+    """dlt 1.33 refuses a conflicting nested merge hint at extract; earlier versions
+    let the load step reach the Turso guard instead."""
+    return Version(version("dlt")) >= Version("1.33")
+
+
+def _assert_nested_merge_refused(exc_info):
+    """The refusal holds on every dlt version, only the step and exception differ."""
+    if _dlt_checks_nested_merge_hints_at_extract():
+        assert exc_info.value.step == "extract"
+        assert isinstance(_root_cause(exc_info.value), InconsistentTableTemplate)
+    else:
+        assert exc_info.value.step == "load"
+        assert isinstance(_root_cause(exc_info.value), WriteDispositionNotSupported)
+
+
 @pytest.mark.parametrize(
     "make_resource",
     [
@@ -423,7 +441,7 @@ def test_merge_tables_the_early_check_cannot_see_are_refused_at_load(
         _ingest("file+delta://placeholder", f"turso:///{dest}", **kwargs)
 
     if make_resource is _nested_hint_without_key_resource:
-        assert isinstance(_root_cause(exc_info.value), InconsistentTableTemplate)
+        _assert_nested_merge_refused(exc_info)
     else:
         assert isinstance(_root_cause(exc_info.value), WriteDispositionNotSupported)
     assert _tables(dest) == []
@@ -431,9 +449,6 @@ def test_merge_tables_the_early_check_cannot_see_are_refused_at_load(
 
 def test_a_merge_hint_on_a_nested_table_that_never_held_data(tmp_path, monkeypatch):
     """Check how dlt handles a conflicting hint on an empty nested table."""
-    from importlib.metadata import version
-
-    from verlib2 import Version
 
     def make():
         @dlt.resource(
@@ -454,9 +469,7 @@ def test_a_merge_hint_on_a_nested_table_that_never_held_data(tmp_path, monkeypat
     dest = tmp_path / "app.db"
     _stub_source(monkeypatch, make, owns_incrementality=True, honours=True)
 
-    if Version(version("dlt")) >= Version("1.33"):
-        from dlt.extract.exceptions import InconsistentTableTemplate
-
+    if _dlt_checks_nested_merge_hints_at_extract():
         with pytest.raises(PipelineStepFailed) as exc_info:
             _ingest("file+delta://placeholder", f"turso:///{dest}")
         assert exc_info.value.step == "extract"
@@ -511,7 +524,7 @@ def test_a_merge_hint_on_a_nested_table_that_held_data_before_is_refused(
     )
     with pytest.raises(PipelineStepFailed) as exc_info:
         _ingest("file+delta://placeholder", f"turso:///{dest}")
-    assert isinstance(_root_cause(exc_info.value), InconsistentTableTemplate)
+    _assert_nested_merge_refused(exc_info)
 
     conn = sqlite3.connect(str(dest))
     try:
@@ -559,7 +572,7 @@ def test_a_jobless_nested_merge_table_under_an_append_root_is_refused(
     )
     with pytest.raises(PipelineStepFailed) as exc_info:
         _ingest("file+delta://placeholder", f"turso:///{dest}")
-    assert isinstance(_root_cause(exc_info.value), InconsistentTableTemplate)
+    _assert_nested_merge_refused(exc_info)
 
     conn = sqlite3.connect(str(dest))
     try:
