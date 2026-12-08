@@ -1,6 +1,6 @@
 # Protocol
 
-Message brokers and streaming protocols.
+Messaging protocols and transports.
 
 ## Pages
 
