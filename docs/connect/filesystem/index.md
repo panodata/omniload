@@ -2,9 +2,10 @@
 
 Local and remote filesystems, object storage, and open table formats.
 
+## Pages
+
 ```{toctree}
 :maxdepth: 1
-:hidden:
 :glob:
 *
 ```
