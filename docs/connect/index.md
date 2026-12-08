@@ -6,8 +6,8 @@
 # Supported sources & destinations
 
 Browse connectors by category: [Filesystem](filesystem/index.md),
-[Warehouse](warehouse/index.md), [API](api/index.md), or
-[Protocol](protocol/index.md).
+[Format](format/index.md), [Warehouse](warehouse/index.md), [API](api/index.md),
+or [Protocol](protocol/index.md).
 
 Feel free to [create an issue][Issues] if you'd like to see support for another source or destination.
 
@@ -359,6 +359,7 @@ Feel free to [create an issue][Issues] if you'd like to see support for another 
 :maxdepth: 1
 :hidden:
 filesystem/index
+format/index
 warehouse/index
 api/index
 protocol/index

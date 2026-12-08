@@ -99,7 +99,7 @@ and are not supported when writing.
 
 ## Relationship to `csv://`
 
-[`csv://`](csv.md) is the same connector with the file format pinned to CSV. It
+[`csv://`](../format/csv.md) is the same connector with the file format pinned to CSV. It
 shares these readers, this writer and this path grammar, and differs only in
 rejecting every non-CSV format. `file://` is the canonical spelling for local
 files, covering Feather, JSONL, ORC, Parquet and workbooks as well as CSV;

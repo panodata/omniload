@@ -13,9 +13,9 @@ BSON is currently supported for read operations only.
 
 BSON is available on every source that goes through the shared file readers:
 
-- Local files: [`file://`](file.md)
-- [`s3://`](s3.md), [`gs://`](google-cloud-storage.md) (blob storage)
-- [`sftp://`](sftp.md)
+- Local files: [`file://`](../filesystem/file.md)
+- [`s3://`](../filesystem/s3.md), [`gs://`](../filesystem/google-cloud-storage.md) (blob storage)
+- [`sftp://`](../filesystem/sftp.md)
 
 A file is read as BSON when its extension is `.bson` (optionally `.bson.gz`) or when an
 explicit `#bson` {ref}`format hint <format-hint>` is appended. Gzipped files are
