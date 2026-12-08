@@ -2,9 +2,9 @@
 
 [mq-bridge](https://github.com/marcomq/mq-bridge) is a generic, transport-agnostic
 message broker binding. omniload uses it to consume messages from
-[AMQP](../protocol/amqp.md), [AWS SQS](sqs.md), [IBM MQ](ibm-mq.md), [MQTT](../protocol/mqtt.md),
+[AMQP](amqp.md), [AWS SQS](sqs.md), [IBM MQ](ibm-mq.md), [MQTT](mqtt.md),
 [NATS](nats.md), [Apache Pulsar](pulsar.md), [Redis Streams](redis-streams.md),
-[WebSocket](../protocol/websocket.md), [ZeroMQ](../protocol/zeromq.md), or an in-memory transport, and load
+[WebSocket](websocket.md), [ZeroMQ](zeromq.md), or an in-memory transport, and load
 them into any omniload destination.
 
 omniload supports mq-bridge as a source.
