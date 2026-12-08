@@ -34,7 +34,7 @@ omniload ingest \
 
 ```
 
-<img alt="GCP Spanner Ingestion Example" src="../media/gcp_spanner_ingestion.png"/>
+<img alt="GCP Spanner Ingestion Example" src="../../media/gcp_spanner_ingestion.png"/>
 
 :::{note}
 Currently, only GoogleSQL databases are supported.

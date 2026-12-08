@@ -30,7 +30,7 @@ omniload ingest --source-uri 'freshdesk://$DOMAIN?api_key=$API_KEY' --source-tab
 ```
 This command copies data from the Freshdesk source to DuckDB.
 
-<img alt="freshdesk_img" src="../media/freshdesk_ingestion.png" />
+<img alt="freshdesk_img" src="../../media/freshdesk_ingestion.png" />
 
 ## Available Tables
 

@@ -25,7 +25,7 @@ omniload ingest \
   --dest-uri duckdb:///clickup.duckdb \
   --dest-table "public.tasks"
 ```
-<img alt="clickup_img" src="../media/clickup_ingestion.png"/>
+<img alt="clickup_img" src="../../media/clickup_ingestion.png"/>
 
 ## Tables
 

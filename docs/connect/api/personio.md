@@ -31,7 +31,7 @@ omniload ingest --source-uri 'personio://?client_id=id_123&client_secret=secret_
  --dest-table 'dest.employees'
 ```
 
-<img alt="personio_img" src="../media/personio.png"/>
+<img alt="personio_img" src="../../media/personio.png"/>
 
 
 Personio source allows ingesting the following resources into separate tables:

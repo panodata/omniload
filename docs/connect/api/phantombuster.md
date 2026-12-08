@@ -29,7 +29,7 @@ omniload ingest \
 --dest-table 'dest.result'
 ```
 
-<img alt="PhantomBuster_img" src="../media/phantombuster.png"/>
+<img alt="PhantomBuster_img" src="../../media/phantombuster.png"/>
 
 ## Tables
 

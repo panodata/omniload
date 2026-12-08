@@ -38,7 +38,7 @@ omniload ingest \
 
 This is a sample command that will copy the data from the Stripe source into ClickHouse.
 
-<img alt="clickhouse_img" src="../media/clickhouse_img.png" />
+<img alt="clickhouse_img" src="../../media/clickhouse_img.png" />
 
 You can also specify engine settings for the destination table:
 

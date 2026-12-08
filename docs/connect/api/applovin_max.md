@@ -42,7 +42,7 @@ omniload ingest \
 ```
 By default, `omniload` retrieves data for the last 30 days. For a custom date range, use the `--interval-start` and `--interval-end` parameters.
 
-<img alt="applovin_max_img" src="../media/applovin_max.png"/>
+<img alt="applovin_max_img" src="../../media/applovin_max.png"/>
 
 ## Table
 

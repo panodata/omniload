@@ -5,6 +5,10 @@
 
 # Supported sources & destinations
 
+Browse connectors by category: [Filesystem](filesystem/index.md),
+[Warehouse](warehouse/index.md), [API](api/index.md), or
+[Protocol](protocol/index.md).
+
 Feel free to [create an issue][Issues] if you'd like to see support for another source or destination.
 
 <table>
@@ -354,8 +358,10 @@ Feel free to [create an issue][Issues] if you'd like to see support for another 
 ```{toctree}
 :maxdepth: 1
 :hidden:
-:glob:
-*
+filesystem/index
+warehouse/index
+api/index
+protocol/index
 ```
 
 

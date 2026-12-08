@@ -35,7 +35,7 @@ omniload ingest \
 ```
 
 
-<img alt="mixpanel" src="../media/mixpanel_ingestion.png"/>
+<img alt="mixpanel" src="../../media/mixpanel_ingestion.png"/>
 
 
 ## Tables

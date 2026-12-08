@@ -33,7 +33,7 @@ omniload ingest \
 ```
 This command will retrieve customers data and save it to the `dest.details` table in the DuckDB database.
 
-<img alt="quickbooks" src="../media/quickbook_ingestion.png"/>
+<img alt="quickbooks" src="../../media/quickbook_ingestion.png"/>
 
 
 ## Tables

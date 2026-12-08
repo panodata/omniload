@@ -58,7 +58,7 @@ The applied parameters for the report are:
 
 This command will retrieve data for the specified date range and save it to the `dest.clicks` table in the DuckDB database.
 
-<img alt="titok_ads_img" src="../media/tiktok.png" />
+<img alt="titok_ads_img" src="../../media/tiktok.png" />
 
 
 

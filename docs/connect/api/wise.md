@@ -46,4 +46,4 @@ Wise source allows ingesting the following sources into separate tables:
 | `balances`   | `id` | `modificationTime`     | merge  | Retrieve the user's multi-currency account balance accounts. It returns all balance accounts the profile has.
 
 
-<img alt="wise_ingestion_img" src="../media/wise_ingestion.png" />
+<img alt="wise_ingestion_img" src="../../media/wise_ingestion.png" />
