@@ -17,7 +17,6 @@
 
 ## Iteration +1
 
-- Documentation: Rework section "supported-sources"
 - Documentation: Advertise OCI image
 - Code layout: Refactor `omniload.src` into `omniload.x.{category}`
 - Tutorial "CSV to Elasticsearch"

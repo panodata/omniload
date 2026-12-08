@@ -3,6 +3,8 @@
 # For the full list of built-in configuration values, see the documentation:
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
+from pathlib import Path
+
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
@@ -17,6 +19,7 @@ extensions = [
     "myst_parser",
     "sphinx_copybutton",
     "sphinx_design",
+    "sphinx_reredirects",
     "sphinx_sitemap",
     "sphinx.ext.intersphinx",
     "sphinx.ext.todo",
@@ -24,6 +27,16 @@ extensions = [
     "sphinxcontrib.mermaid",
     "sphinxext.opengraph",
 ]
+
+# The connector pages used to live in one `supported-sources` folder. Keep their
+# old URLs working after moving them into `source`, `target`, and `format`.
+_here = Path(__file__).parent
+redirects = {
+    f"supported-sources/{path.stem}": f"/{kind}/{path.stem}.html"
+    for kind in ("source", "target", "format")
+    for path in (_here / kind).glob("*.md")
+    if path.stem != "index"
+}
 
 templates_path = ["_templates"]
 exclude_patterns = ["_build", "_vale", "Thumbs.db", ".DS_Store"]

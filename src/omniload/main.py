@@ -452,7 +452,7 @@ def example_uris():
         "mq-bridge: kafka+mqb://localhost:9092?group_id=g "
         "(also nats/amqp/mqtt/zeromq/aws/ibmmq/memory)"
     )
-    logger.info("└── https://omniload.readthedocs.io/supported-sources/mqbridge.html")
+    logger.info("└── https://omniload.readthedocs.io/source/mqbridge.html")
     # ruff: enable[E501,T201]
 
 

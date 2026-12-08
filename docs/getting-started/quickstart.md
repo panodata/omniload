@@ -72,7 +72,8 @@ duckdb -ui ./chess.duckdb
 
 ## Supported sources & destinations
 
-See the [Supported Sources & Destinations](/supported-sources/index.md) page for a list of all supported sources and destinations.
+See the {ref}`source catalog <source-index>`, {ref}`target catalog <target-index>`,
+and {ref}`file format catalog <format-index>` for all supported pipeline elements.
 
 
 [uv]: https://docs.astral.sh/uv/
