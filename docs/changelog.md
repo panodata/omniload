@@ -2,6 +2,8 @@
 
 ## in progress
 
+- Documentation: Split the supported-sources pages into separate source, target,
+  and file-format catalogs. Existing page URLs redirect to the new locations.
 - Core: `--incremental-strategy scd2` is rejected for every source that is not a
   SQL database, as `cdc` is, and for a destination that has no SCD2 strategy for
   the table: MongoDB, Elasticsearch, the file and bucket destinations, and Delta
