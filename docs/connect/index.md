@@ -7,7 +7,7 @@
 
 Browse connectors by category: [Filesystem](filesystem/index.md),
 [Format](format/index.md), [Warehouse](warehouse/index.md), [API](api/index.md),
-[Protocol](protocol/index.md), or [Stream](stream/index.md).
+or [Stream](stream/index.md).
 
 Feel free to [create an issue][Issues] if you'd like to see support for another source or destination.
 
@@ -362,7 +362,6 @@ filesystem/index
 format/index
 warehouse/index
 api/index
-protocol/index
 stream/index
 ```
 

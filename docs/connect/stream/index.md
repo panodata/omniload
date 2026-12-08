@@ -1,6 +1,6 @@
 # Stream
 
-Message brokers and event streaming services.
+Message brokers, event streaming services, and messaging protocols.
 
 ## Pages
 
