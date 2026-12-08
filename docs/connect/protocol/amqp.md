@@ -41,4 +41,4 @@ columns containing the message data and metadata.
 
 [AMQP]: https://en.wikipedia.org/wiki/Advanced_Message_Queuing_Protocol
 [RabbitMQ]: https://www.rabbitmq.com/ 
-[mq-bridge]: mqbridge.md
+[mq-bridge]: ../stream/mqbridge.md

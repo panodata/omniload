@@ -3,7 +3,7 @@
 [WebSocket](https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API) provides
 full-duplex message framing over a single long-lived TCP connection.
 
-omniload consumes WebSocket frames via [mq-bridge](mqbridge.md).
+omniload consumes WebSocket frames via [mq-bridge](../stream/mqbridge.md).
 
 ## URI format
 
@@ -17,7 +17,7 @@ websocket+mqb://0.0.0.0:8080
 
 `--source-table` supplies the HTTP **path** the server serves (e.g. `/ingest`). Common options:
 `backlog`, `routed_queue_capacity`, `message_id_header`, `execution_mode`. See
-[mq-bridge](mqbridge.md) for the full option reference and delivery semantics.
+[mq-bridge](../stream/mqbridge.md) for the full option reference and delivery semantics.
 
 Because a listening server has no end-of-stream, the run is bounded by the transfer parameters
 rather than by the source draining: `max_messages` caps how many frames are ingested and
