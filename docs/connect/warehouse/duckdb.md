@@ -21,9 +21,9 @@ The same URI structure can be used both for sources and destinations. See the
 
 ## Remote source files
 
-A DuckDB source file that lives in [Amazon S3](s3.md), [Cloudflare R2](r2.md),
-[Azure Blob Storage](azure-storage.md), or
-[Google Cloud Storage](google-cloud-storage.md) is addressed by its object URI,
+A DuckDB source file that lives in [Amazon S3](../filesystem/s3.md), [Cloudflare R2](../filesystem/r2.md),
+[Azure Blob Storage](../filesystem/azure-storage.md), or
+[Google Cloud Storage](../filesystem/google-cloud-storage.md) is addressed by its object URI,
 with the storage credentials as query parameters:
 
 ```bash

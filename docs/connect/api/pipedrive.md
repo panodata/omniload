@@ -28,7 +28,7 @@ omniload ingest \
 --dest-table 'dest.users'
 ```
 
-<img alt="pipedrive_img" src="../media/pipedrive.png"/>
+<img alt="pipedrive_img" src="../../media/pipedrive.png"/>
 
 pipedrive source allows ingesting the following resources into separate tables:
 

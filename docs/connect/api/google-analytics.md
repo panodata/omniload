@@ -55,7 +55,7 @@ omniload ingest \
 
 This command will retrieve report and save it to the `dest.custom` table in the DuckDB database.
 
-<img alt="google_analytics_img" src="../media/googleanalytics.png" />
+<img alt="google_analytics_img" src="../../media/googleanalytics.png" />
 
 
 ### Realtime reports
@@ -87,4 +87,4 @@ omniload ingest \
 ```
 This command will retrieve report and save it to the `dest.realtime` table in the DuckDB database.
 
-<img alt="google_analytics_realtime_report_img" src="../media/google_analytics_realtime_report.png"/>
+<img alt="google_analytics_realtime_report_img" src="../../media/google_analytics_realtime_report.png"/>

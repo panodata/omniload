@@ -48,7 +48,7 @@ omniload ingest \
 Running the command creates a table named `data` within the `testdrive`
 schema in the DuckDB database file located at `demo.duckdb`.
 
-<img alt="sftp" src="../media/sftp.png"/>
+<img alt="sftp" src="../../media/sftp.png"/>
 
 :::{tip}
 Here, instead of defining the remote resource exclusively per source URI

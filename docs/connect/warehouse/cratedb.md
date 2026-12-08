@@ -59,7 +59,7 @@ omniload ingest \
 duckdb cratedb.duckdb 'SELECT * FROM dest.summits LIMIT 5'
 ```
 
-<img alt="CrateDB_img" src="../media/cratedb-source.png" />
+<img alt="CrateDB_img" src="../../media/cratedb-source.png" />
 
 Note that, as of February 2026, for compatibility and harmonization reasons,
 the CrateDB source adapter can also be addressed using the `cratedb://`-style
@@ -118,7 +118,7 @@ omniload ingest \
 uvx crash -c 'SELECT * FROM doc.sample'
 ```
 
-<img alt="CrateDB_img" src="../media/cratedb-destination.png" />
+<img alt="CrateDB_img" src="../../media/cratedb-destination.png" />
 
 :::{warning}
 CrateDB supports the `replace` incremental materialization strategy, but

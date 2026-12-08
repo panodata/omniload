@@ -27,7 +27,7 @@ omniload ingest
 --dest-uri duckdb:///linear.duckdb \
 --dest-table 'dest.teams'
 ```
-<img alt="linear" src="../media/linear.png"/>
+<img alt="linear" src="../../media/linear.png"/>
 
 ## Tables
 Linear source allows ingesting the following tables:

@@ -37,7 +37,7 @@ omniload ingest \
   --dest-table 'dest.meetings'
 ```
 
-<img alt="zoom" src="../media/zoom_ingestion.png"/>
+<img alt="zoom" src="../../media/zoom_ingestion.png"/>
 ## Tables
 
 Zoom source allows ingesting the following tables:

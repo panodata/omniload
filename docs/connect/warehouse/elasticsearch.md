@@ -36,7 +36,7 @@ omniload ingest \
 
 This command retrieves all documents from the test-index in Elasticsearch and copy them to the dest.users_detail table in DuckDB.
 
-<img alt="ingestion_elasticsearch_img" src="../media/ingestion_elasticsearch_img.png" />
+<img alt="ingestion_elasticsearch_img" src="../../media/ingestion_elasticsearch_img.png" />
 
 ## Using Elasticsearch as a destination
 

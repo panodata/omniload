@@ -169,4 +169,4 @@ Available demographic dimensions: `member_job_title`, `member_seniority`, `membe
 
 This command will retrieve data and save it to the destination table in the DuckDB database.
 
-<img alt="linkedin_ads_img" src="../media/linkedin_ads.png"/>
+<img alt="linkedin_ads_img" src="../../media/linkedin_ads.png"/>

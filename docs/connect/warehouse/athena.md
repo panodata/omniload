@@ -40,4 +40,4 @@ omniload ingest \
 ```
 This is a sample command that will copy the data from the Stripe source into Athena.
 
-<img alt="athena_img" src="../media/athena.png" />
+<img alt="athena_img" src="../../media/athena.png" />

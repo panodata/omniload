@@ -270,7 +270,7 @@ rather than silently reinterpreted. The object path also has to ride
 rather than the object, unlike the split form the file sources accept.
 
 Local databases need no filesystem source. Address them with
-[DuckDB](duckdb.md) or [SQLite](sqlite.md) directly, as
+[DuckDB](../warehouse/duckdb.md) or [SQLite](../warehouse/sqlite.md) directly, as
 `duckdb:///path/to/events.duckdb`.
 
 :::{note}
