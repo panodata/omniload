@@ -6,7 +6,7 @@
 # Supported sources & destinations
 
 Browse connectors by category: [Filesystem](filesystem/index.md),
-[Format](format/index.md), [Warehouse](warehouse/index.md), [API](api/index.md),
+[Format](format/index.md), [Database](database/index.md), [API](api/index.md),
 or [Stream](stream/index.md).
 
 Feel free to [create an issue][Issues] if you'd like to see support for another source or destination.
@@ -360,7 +360,7 @@ Feel free to [create an issue][Issues] if you'd like to see support for another 
 :hidden:
 filesystem/index
 format/index
-warehouse/index
+database/index
 api/index
 stream/index
 ```

@@ -1,4 +1,4 @@
-# Warehouse
+# Database
 
 Databases, analytical data warehouses, and database-like sources and destinations.
 
