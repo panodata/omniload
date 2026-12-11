@@ -21,10 +21,13 @@ deploy and to add the extras your job needs, then compile the lock for the
 Lambda runtime, Python 3.12 on `x86_64`.
 
 ```sh
-uv pip compile requirements.in --generate-hashes \
+uv --no-config pip compile requirements.in --generate-hashes \
     --python-version 3.12 --python-platform x86_64-manylinux_2_34 \
     -o requirements.txt
 ```
+
+`--no-config` prevents the checkout's uv settings from excluding `orjson`,
+which some dependencies require in the standalone image.
 
 The image accepts source distributions only for the four packages the
 `Dockerfile` names in `SDIST_PACKAGES`. Every other package must install from a

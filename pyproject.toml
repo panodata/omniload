@@ -104,7 +104,7 @@ dependencies = [
   "mq-bridge-py>=0.4.7,<0.5",
   "mysql-connector-python<27",
   "oracledb<5",
-  "orjson<4",
+  "meteorjson[orjson]<4",
   "pendulum>=3,<4",
   "polars[excel]>=1.34,<3",
   "psycopg2-binary<3",
@@ -437,6 +437,9 @@ tasks.test = { cmd = "pytest", env = { TESTCONTAINERS_RYUK_DISABLED = "true" } }
 tasks.test-fast = { cmd = "pytest -m 'not integration'", env = { TESTCONTAINERS_RYUK_DISABLED = "true" } }
 # Run a docker container to build and run omniload.
 tasks.docker-shell = { cmd = "docker run -v $(PWD):/root/code -w /root/code -it --rm --entrypoint /bin/bash python:3.11" }
+
+[tool.uv]
+exclude-dependencies = ["orjson"]
 
 [tool.versioningit]
 vcs.method = "git-archive"

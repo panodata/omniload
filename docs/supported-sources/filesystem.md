@@ -301,7 +301,7 @@ decoding.
 | BSON                | Dedicated in-tree codec | Needs extended-type normalization. |
 | CBOR                | `cbor`                  | Whole-file format.                 |
 | Feather             | `pyarrow`               | Batched reader and writer.         |
-| JSON                | `orjson`                | Whole-document parse.              |
+| JSON                | `meteorjson`            | Whole-document parse.              |
 | MessagePack         | `iterabledata`          | Streamed record-by-record.         |
 | ODS                 | `polars`                | Whole-file format.                 |
 | ORC                 | `pyarrow`               | Striped reader and writer.         |

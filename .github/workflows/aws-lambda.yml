@@ -61,7 +61,10 @@ jobs:
           uv build --wheel --out-dir wheels ../..
           wheel=$(ls wheels/omniload-*.whl)
           version=$(basename "${wheel}" | cut -d- -f2)
-          echo "omniload==${version}" | uv pip compile - \
+          # The image is a standalone pip/hash-locked environment. Compile
+          # without the root project's uv settings, which exclude orjson even
+          # though dependencies such as `crate` still declare it.
+          echo "omniload==${version}" | uv --no-config pip compile - \
             --generate-hashes \
             --python-version 3.12 \
             --python-platform x86_64-manylinux_2_34 \
