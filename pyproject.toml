@@ -396,7 +396,6 @@ ini_options.log_cli_level = "DEBUG"
 run.omit = [ "tests/**" ]
 
 [tool.poe]
-executor = { type = "uv", extra = ["full", "develop", "test"] }
 tasks.check = [
   "lint",
   "test",
