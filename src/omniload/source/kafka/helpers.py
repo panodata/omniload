@@ -14,7 +14,7 @@
 
 from typing import Any, Dict, List, Optional
 
-import orjson
+import meteorjson as orjson
 from confluent_kafka import Consumer, Message, TopicPartition
 from confluent_kafka.admin import TopicMetadata
 from dlt import config

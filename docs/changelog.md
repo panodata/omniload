@@ -2,6 +2,8 @@
 
 ## in progress
 
+- Security: Migrated from `orjson` to `meteorjson` to address CVE-2026-111182,
+  CVE-2026-111186, CVE-2026-111189, and CVE-2026-120506.
 - Core: `--incremental-strategy scd2` is rejected for every source that is not a
   SQL database, as `cdc` is, and for a destination that has no SCD2 strategy for
   the table: MongoDB, Elasticsearch, the file and bucket destinations, and Delta
