@@ -2,6 +2,8 @@
 
 ## in progress
 
+## 2026/12/11 v0.26.0
+
 - Security: Migrated from `orjson` to `meteorjson` to address CVE-2026-111182,
   CVE-2026-111186, CVE-2026-111189, and CVE-2026-120506.
 - Core: `--incremental-strategy scd2` is rejected for every source that is not a
