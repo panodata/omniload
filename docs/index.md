@@ -67,7 +67,7 @@ getting-started/sql-backends
 getting-started/data-masking
 getting-started/reshape-transforms
 getting-started/notifications
-supported-sources/index
+connect/index
 ```
 
 ```{toctree}
