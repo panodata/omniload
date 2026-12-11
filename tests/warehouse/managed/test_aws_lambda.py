@@ -13,7 +13,7 @@ lock, which the checkout does not hold: compile it first, as the Dockerfile's
 header says (the CI workflow locks the checkout's own wheel instead)::
 
     cd examples/aws-lambda
-    uv pip compile requirements.in --generate-hashes \\
+    uv --no-config pip compile requirements.in --generate-hashes \\
         --python-version 3.12 --python-platform x86_64-manylinux_2_34 \\
         -o requirements.txt
     cd ../..
