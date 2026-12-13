@@ -359,10 +359,10 @@ Feel free to [create an issue][Issues] if you'd like to see support for another 
 :maxdepth: 1
 :hidden:
 filesystem/index
-format/index
 database/index
-api/index
 stream/index
+api/index
+format/index
 ```
 
 
