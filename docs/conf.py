@@ -3,6 +3,14 @@
 # For the full list of built-in configuration values, see the documentation:
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
+import sys
+from pathlib import Path
+
+# Redirects for pages moved from supported-sources/ to connect/. The mapping
+# lives in its own module to keep this configuration file focused.
+sys.path.insert(0, str(Path(__file__).parent))
+from redirects import redirects as redirects  # noqa: E402
+
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
@@ -17,6 +25,7 @@ extensions = [
     "myst_parser",
     "sphinx_copybutton",
     "sphinx_design",
+    "sphinx_reredirects",
     "sphinx_sitemap",
     "sphinx.ext.intersphinx",
     "sphinx.ext.todo",
