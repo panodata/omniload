@@ -103,7 +103,7 @@ dependencies = [
   "influxdb-client<2",
   "mq-bridge-py>=0.4.7,<0.5",
   "mysql-connector-python<27",
-  "oracledb<5",
+  "oracledb>=2.0.0,<27",
   "meteorjson[orjson]<4",
   "pendulum>=3,<4",
   "polars[excel]>=1.34,<3",
@@ -184,7 +184,7 @@ optional-dependencies.odbc = [
   "pyodbc<5.6",
 ]
 optional-dependencies.oracle = [
-  "oracledb>=2.0.0",
+  "oracledb>=2.0.0,<27",
 ]
 # Apache Pulsar support for the mq-bridge source, shipped as a separate native plugin
 # (mq-bridge itself has no Pulsar dependency). Kept out of the base install -- and out of

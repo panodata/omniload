@@ -1,8 +1,10 @@
+import sys
 import unittest
 from typing import Any
 from unittest.mock import patch
 
 import dlt
+import oracledb
 import pendulum
 import pytest
 from dlt.sources.credentials import ConnectionStringCredentials
@@ -47,6 +49,36 @@ class SqlSourceTest(unittest.TestCase):
         source = SqlSourceRouter(table_builder=sql_table)
         res = source.dlt_source(uri, table)
         self.assertIsNotNone(res)
+
+    def test_oracle_cx_oracle_uses_oracledb_compatibility_version(self):
+        with (
+            patch.dict(sys.modules),
+            patch.object(oracledb, "__version__", "4.0.2"),
+            patch.object(oracledb, "version", "4.0.2"),
+        ):
+            source = SqlSourceRouter(table_builder=lambda **kwargs: dlt.resource())
+            source.dlt_source(
+                "oracle+cx_oracle://user:pass@host:1521/?service_name=freepdb1",
+                "schema.table",
+            )
+
+            self.assertIs(sys.modules["cx_Oracle"], oracledb)
+            self.assertEqual(oracledb.version, "8.3.0")
+
+    def test_oracle_cx_oracle_keeps_oracledb_26_version(self):
+        with (
+            patch.dict(sys.modules),
+            patch.object(oracledb, "__version__", "26.2.0"),
+            patch.object(oracledb, "version", "26.2.0"),
+        ):
+            source = SqlSourceRouter(table_builder=lambda **kwargs: dlt.resource())
+            source.dlt_source(
+                "oracle://user:pass@host:1521/?service_name=freepdb1",
+                "schema.table",
+            )
+
+            self.assertIs(sys.modules["cx_Oracle"], oracledb)
+            self.assertEqual(oracledb.version, "26.2.0")
 
     def test_three_part_name_is_rejected_with_catalog_hint(self):
         source = SqlSourceRouter(table_builder=lambda **kwargs: dlt.resource())
