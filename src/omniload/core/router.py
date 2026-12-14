@@ -235,14 +235,21 @@ class SqlSourceRouter:
                 import oracledb  # type: ignore[import-not-found]
 
                 # SQLAlchemy's cx_oracle dialect checks for version >= 8.
-                # oracledb 4.x reports 4.x there, so advertise a compatible
-                # version.  oracledb 26.x already reports a version SQLAlchemy
-                # accepts, and its `version` attribute is a string.
+                # oracledb 2.x to 4.x report a version below 8 there, so
+                # advertise a compatible version.  oracledb 26.x already
+                # reports a version SQLAlchemy accepts, and its `version`
+                # attribute is a string.
                 # Only do this for the cx_oracle dialect: the native
-                # `oracle+oracledb` dialect gates features on the real version.
+                # `oracle+oracledb` dialect gates features on the real version,
+                # so it gets that back even after an earlier cx_oracle source
+                # in the same process.
                 major = int(oracledb.__version__.split(".", 1)[0])
-                if major < 5 and scheme in ("oracle", "oracle+cx_oracle"):
-                    oracledb.version = "8.3.0"  # ty: ignore[invalid-assignment]
+                if major < 5:
+                    oracledb.version = (  # ty: ignore[invalid-assignment]
+                        "8.3.0"
+                        if scheme in ("oracle", "oracle+cx_oracle")
+                        else oracledb.__version__
+                    )
                 sys.modules["cx_Oracle"] = oracledb
             except ImportError:
                 # oracledb not installed, will fail later with a clear error
