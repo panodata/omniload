@@ -127,6 +127,6 @@ the way down. Kudos.
 [LICENSE]: https://github.com/panodata/omniload/blob/main/LICENSE
 [NOTICE]: https://github.com/panodata/omniload/blob/main/NOTICE
 [sandbox documentation]: https://omniload.readthedocs.io/sandbox.html
-[sources and destinations]: https://omniload.readthedocs.io/supported-sources/
+[sources and destinations]: https://omniload.readthedocs.io/connect/
 [SQLAlchemy]: https://www.sqlalchemy.org/
 [uv]: https://docs.astral.sh/uv/
