@@ -108,6 +108,27 @@ class SqlSourceTest(unittest.TestCase):
                 self.assertIs(sys.modules["cx_Oracle"], oracledb)
                 self.assertEqual(oracledb.version, expected)
 
+    def test_oracle_native_dialect_sees_real_version_after_cx_oracle_source(self):
+        # The shim sets a module-wide attribute, so a cx_oracle source earlier
+        # in the same process must not leave 8.3.0 behind for the native one.
+        with (
+            patch.dict(sys.modules),
+            patch.object(oracledb, "__version__", "2.4.1"),
+            patch.object(oracledb, "version", "2.4.1"),
+        ):
+            source = SqlSourceRouter(table_builder=lambda **kwargs: dlt.resource())
+            source.dlt_source(
+                "oracle://user:pass@host:1521/?service_name=freepdb1",
+                "schema.table",
+            )
+            self.assertEqual(oracledb.version, "8.3.0")
+
+            source.dlt_source(
+                "oracle+oracledb://user:pass@host:1521/?service_name=freepdb1",
+                "schema.table",
+            )
+            self.assertEqual(oracledb.version, "2.4.1")
+
     def test_three_part_name_is_rejected_with_catalog_hint(self):
         source = SqlSourceRouter(table_builder=lambda **kwargs: dlt.resource())
 
