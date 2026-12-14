@@ -80,6 +80,33 @@ class SqlSourceTest(unittest.TestCase):
             self.assertIs(sys.modules["cx_Oracle"], oracledb)
             self.assertEqual(oracledb.version, "26.2.0")
 
+    def test_oracle_compatibility_version_only_for_cx_oracle_dialect(self):
+        # SQLAlchemy's native oracledb dialect reads attributes that only exist
+        # from oracledb 2.5 when it sees a version >= 2.5, so it must see the
+        # real one.
+        cases = [
+            ("oracle", "2.4.1", "8.3.0"),
+            ("oracle+cx_oracle", "2.4.1", "8.3.0"),
+            ("oracle+oracledb", "2.4.1", "2.4.1"),
+            ("oracle", "26.2.0", "26.2.0"),
+            ("oracle+cx_oracle", "26.2.0", "26.2.0"),
+            ("oracle+oracledb", "26.2.0", "26.2.0"),
+        ]
+        for scheme, installed, expected in cases:
+            with (
+                self.subTest(scheme=scheme, oracledb=installed),
+                patch.dict(sys.modules),
+                patch.object(oracledb, "__version__", installed),
+                patch.object(oracledb, "version", installed),
+            ):
+                source = SqlSourceRouter(table_builder=lambda **kwargs: dlt.resource())
+                source.dlt_source(
+                    f"{scheme}://user:pass@host:1521/?service_name=freepdb1",
+                    "schema.table",
+                )
+
+                self.assertEqual(oracledb.version, expected)
+
     def test_three_part_name_is_rejected_with_catalog_hint(self):
         source = SqlSourceRouter(table_builder=lambda **kwargs: dlt.resource())
 
