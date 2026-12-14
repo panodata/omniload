@@ -105,6 +105,7 @@ class SqlSourceTest(unittest.TestCase):
                     "schema.table",
                 )
 
+                self.assertIs(sys.modules["cx_Oracle"], oracledb)
                 self.assertEqual(oracledb.version, expected)
 
     def test_three_part_name_is_rejected_with_catalog_hint(self):
