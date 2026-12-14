@@ -2,6 +2,11 @@
 
 ## in progress
 
+- Oracle: `oracledb` 26.x can be installed again, so Python 3.15 no longer
+  builds it from source. The upper bound `<5` excluded every calendar-versioned
+  release after 4.x. The cx_Oracle compatibility shim now handles the `version`
+  attribute as a string instead of treating it as a module.
+
 ## 2026/12/11 v0.26.0
 
 - Security: Migrated from `orjson` to `meteorjson` to address CVE-2026-111182,

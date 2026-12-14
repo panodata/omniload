@@ -128,6 +128,10 @@ class SqlSourceRouter:
         """Build a dlt SQL resource after normalizing supported SQL URI variants."""
         table_fields = TableName(catalog=None, schema="custom", table="custom")
         scheme = urlparse(uri).scheme
+        if not scheme and uri.startswith("oracle+cx_oracle://"):
+            # RFC 3986 schemes don't allow underscores, so `urlparse` rejects
+            # SQLAlchemy's `oracle+cx_oracle` driver name.
+            scheme = "oracle+cx_oracle"
         # `sqlite+<driver>` (e.g. pyturso's `sqlite+turso`) is still a SQLite file,
         # whose only schema without an ATTACH is `main`.
         is_sqlite = scheme.split("+", 1)[0] == "sqlite"
@@ -230,9 +234,22 @@ class SqlSourceRouter:
             try:
                 import oracledb  # type: ignore[import-not-found]
 
-                # SQLAlchemy's cx_oracle dialect checks for version >= 5.2
-                # oracledb has a different versioning scheme, so we need to patch it
-                oracledb.version.__version__ = "8.3.0"  # ty: ignore[missing-attribute]
+                # SQLAlchemy's cx_oracle dialect checks for version >= 8.
+                # oracledb 2.x to 4.x report a version below 8 there, so
+                # advertise a compatible version.  oracledb 26.x already
+                # reports a version SQLAlchemy accepts, and its `version`
+                # attribute is a string.
+                # Only do this for the cx_oracle dialect: the native
+                # `oracle+oracledb` dialect gates features on the real version,
+                # so it gets that back even after an earlier cx_oracle source
+                # in the same process.
+                major = int(oracledb.__version__.split(".", 1)[0])
+                if major < 5:
+                    oracledb.version = (  # ty: ignore[invalid-assignment]
+                        "8.3.0"
+                        if scheme in ("oracle", "oracle+cx_oracle")
+                        else oracledb.__version__
+                    )
                 sys.modules["cx_Oracle"] = oracledb
             except ImportError:
                 # oracledb not installed, will fail later with a clear error

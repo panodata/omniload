@@ -1,13 +1,13 @@
 # Oracle
 Oracle is a powerful, fully integrated stack of cloud applications and platform services, known for its comprehensive capabilities in database management.
 
-omniload supports Oracle as a source through `oracle+cx_oracle` driver. Under the hood, omniload uses the modern `oracledb` package in thin mode, which means **no Oracle Client libraries are required** to be installed on your system.
+omniload supports Oracle as a source through the native `oracle+oracledb` driver. The `oracle+cx_oracle` alias is also accepted. Under the hood, both use the modern `oracledb` package in thin mode, which means **no Oracle Client libraries are required** to be installed on your system.
 
 ## URI format
 The URI format for Oracle is as follows:
 
 ```text
-oracle+cx_oracle://user:password@host:port/dbname
+oracle+oracledb://user:password@host:port/dbname
 ```
 
 URI parameters:
