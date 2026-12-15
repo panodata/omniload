@@ -8,12 +8,20 @@ from sqlalchemy.dialects import registry
 registry.register("cratedb", "sqlalchemy_postgresql_relaxed.psycopg", "dialect")
 
 
+def dbengine(uri: str, **kwargs: Any) -> sa.Engine:
+    """Create a SQLAlchemy engine, disabling transaction control for CrateDB."""
+    # CrateDB does not support transaction control and rejects ROLLBACK.
+    if str(uri).startswith("cratedb://"):
+        kwargs.setdefault("disable_transaction_control", True)
+    return sa.create_engine(uri, **kwargs)
+
+
 def dbquery(
     uri: str, query: str, fetch: bool = False, mappings: bool = False
 ) -> Union[Sequence[Union[sa.Row[Any], sa.RowMapping]], None]:
     """Query database using SQLAlchemy and optionally return results."""
 
-    engine = sa.create_engine(uri, poolclass=sa.NullPool)
+    engine = dbengine(uri, poolclass=sa.NullPool)
     response = None
     with engine.connect() as conn:
         res = conn.exec_driver_sql(query)
