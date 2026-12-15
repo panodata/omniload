@@ -107,10 +107,8 @@ registry = ServiceRegistry(
             CRATEDB_IMAGE,
             cmd_opts=[
                 # The test suite creates lots of tables which are currently not purged.
-                # This leads to the following errors on CrateDB when running the whole suite:
-                # > [...] this action would add [4] total shards, but this
-                # > cluster currently has [1000]/[1000] maximum shards open
-                ("cluster.max_shards_per_node", "2000"),
+                # Raise the default shard limit so the whole suite fits into one cluster.
+                ("cluster.max_shards_per_node", "10000"),
             ],
         ),
     ),

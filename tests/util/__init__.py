@@ -205,12 +205,7 @@ def invoke_ingest_command(
         )
 
         if result.exit_code == 0:
-            post_ingest(
-                source_uri=source_uri,
-                source_table=source_table,
-                dest_uri=dest_uri,
-                dest_table=dest_table,
-            )
+            post_ingest(dest_uri, dest_table)
 
         if result.exit_code != 0 and print_output:
             if result.exc_info is not None:
@@ -242,12 +237,7 @@ def invoke_ingest_command(
     result = Result(process.returncode, process.stdout, process.stderr)
 
     if result.exit_code == 0:
-        post_ingest(
-            source_uri=source_uri,
-            source_table=source_table,
-            dest_uri=dest_uri,
-            dest_table=dest_table,
-        )
+        post_ingest(dest_uri, dest_table)
 
     if result.exit_code != 0 and print_output:
         print(result.stdout)
@@ -257,12 +247,8 @@ def invoke_ingest_command(
     return result
 
 
-def post_ingest(
-    source_uri=None,
-    source_table=None,
-    dest_uri=None,
-    dest_table=None,
-):
-    # CrateDB needs an explicit flush to make data available for reads immediately.
-    if dest_uri and dest_uri.startswith("cratedb://"):
+def post_ingest(dest_uri, dest_table):
+    # CrateDB only exposes writes on the next periodic refresh, so make the
+    # table readable before the test queries it.
+    if dest_table and dest_uri.startswith("cratedb://"):
         dbquery(dest_uri, f"REFRESH TABLE {dest_table}")
