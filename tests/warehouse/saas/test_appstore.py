@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 import requests
+import sqlalchemy
 
 from omniload.source.appstore.exceptions import (
     NoOngoingReportRequestsFoundError,
@@ -28,7 +29,6 @@ from omniload.source.appstore.models import (
 )
 from tests.util import invoke_ingest_command
 from tests.util.common import get_random_string, has_exception
-from tests.util.db import dbengine
 from tests.warehouse.settings import DESTINATIONS
 
 
@@ -311,7 +311,7 @@ def appstore_test_cases() -> Iterable[Callable]:
 
         assert result.exit_code == 0
 
-        dest_engine = dbengine(dest_uri)
+        dest_engine = sqlalchemy.create_engine(dest_uri)
         with dest_engine.connect() as dest_conn:
             count = dest_conn.exec_driver_sql(
                 f"select count(*) from {dest_table}"
@@ -417,7 +417,7 @@ def appstore_test_cases() -> Iterable[Callable]:
 
         assert result.exit_code == 0
 
-        dest_engine = dbengine(dest_uri)
+        dest_engine = sqlalchemy.create_engine(dest_uri)
         with dest_engine.connect() as dest_conn:
             count = dest_conn.exec_driver_sql(
                 f"select count(*) from {dest_table}"
@@ -444,7 +444,7 @@ def appstore_test_cases() -> Iterable[Callable]:
 
         assert result.exit_code == 0
 
-        dest_engine = dbengine(dest_uri)
+        dest_engine = sqlalchemy.create_engine(dest_uri)
         with dest_engine.begin() as dest_conn:
             count = dest_conn.exec_driver_sql(
                 f"select count(*) from {dest_table}"

@@ -131,6 +131,7 @@ dependencies = [
   "sqlalchemy-bigquery<2",
   "sqlalchemy-cratedb<1",
   "sqlalchemy-hana<6",
+  "sqlalchemy-postgresql-relaxed<0.2",
   "sqlalchemy-redshift<2",
   "sqlalchemy-spanner<2",
   "sqlparse>=0.6",
@@ -224,7 +225,6 @@ optional-dependencies.test = [
   "pytest-cov<8",
   "pytest-mock<4",
   "pytest-xdist[psutil]<4",
-  "sqlalchemy-postgresql-relaxed<0.2",
   "testcontainers[azurite,cratedb,mysql,postgres]>=4.15,<4.16",
   "types-requests<3",
   "xlsxwriter<4",
@@ -243,6 +243,7 @@ urls.Changelog = "https://omniload.readthedocs.io/changelog.html"
 urls.Documentation = "https://omniload.readthedocs.io/"
 urls.Issues = "https://github.com/panodata/omniload/issues"
 urls.Repository = "https://github.com/panodata/omniload"
+entry-points."sqlalchemy.dialects".cratedb = "omniload.target.cratedb.dialect:dialect"
 scripts.omniload = "omniload.main:main"
 
 [tool.setuptools]

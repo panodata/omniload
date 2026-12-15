@@ -1,18 +1,19 @@
 import traceback
 
+import sqlalchemy
 from sqlalchemy.pool import NullPool
 
 from tests.util import (
     invoke_ingest_command,
 )
 from tests.util.common import as_datetime, get_random_string
-from tests.util.db import dbengine, get_query_result
+from tests.util.db import get_query_result
 
 
 def db_to_db_create_replace(source_connection_url: str, dest_connection_url: str):
     schema_rand_prefix = f"testschema_create_replace_{get_random_string(5)}"
 
-    source_engine = dbengine(source_connection_url)
+    source_engine = sqlalchemy.create_engine(source_connection_url)
     with source_engine.begin() as conn:
         conn.exec_driver_sql(f"DROP SCHEMA IF EXISTS {schema_rand_prefix}")
         conn.exec_driver_sql(f"CREATE SCHEMA {schema_rand_prefix}")
@@ -53,7 +54,7 @@ def db_to_db_create_replace(source_connection_url: str, dest_connection_url: str
 def db_to_db_append(source_connection_url: str, dest_connection_url: str):
     schema_rand_prefix = f"testschema_append_{get_random_string(5)}"
 
-    source_engine = dbengine(source_connection_url)
+    source_engine = sqlalchemy.create_engine(source_connection_url)
 
     with source_engine.begin() as conn:
         conn.exec_driver_sql(f"DROP SCHEMA IF EXISTS {schema_rand_prefix}")
@@ -109,7 +110,7 @@ def db_to_db_merge_with_primary_key(
 ):
     schema_rand_prefix = f"testschema_merge_{get_random_string(5)}"
 
-    source_engine = dbengine(source_connection_url)
+    source_engine = sqlalchemy.create_engine(source_connection_url)
     with source_engine.begin() as conn:
         conn.exec_driver_sql(f"DROP SCHEMA IF EXISTS {schema_rand_prefix}")
         conn.exec_driver_sql(f"CREATE SCHEMA {schema_rand_prefix}")
@@ -295,7 +296,7 @@ def db_to_db_delete_insert_without_primary_key(
 ):
     schema_rand_prefix = f"testschema_delete_insert_{get_random_string(5)}"
 
-    source_engine = dbengine(source_connection_url)
+    source_engine = sqlalchemy.create_engine(source_connection_url)
     with source_engine.begin() as source_conn:
         source_conn.exec_driver_sql(f"DROP SCHEMA IF EXISTS {schema_rand_prefix}")
         source_conn.exec_driver_sql(f"CREATE SCHEMA {schema_rand_prefix}")
@@ -330,7 +331,7 @@ def db_to_db_delete_insert_without_primary_key(
         assert res.exit_code == 0, res.output
         return res
 
-    dest_engine = dbengine(dest_connection_url)
+    dest_engine = sqlalchemy.create_engine(dest_connection_url)
 
     def get_output_rows():
         with dest_engine.connect() as dest_conn:
@@ -413,7 +414,7 @@ def db_to_db_delete_insert_with_timerange(
     source_connection_url: str, dest_connection_url: str
 ):
     schema_rand_prefix = f"testschema_delete_insert_timerange_{get_random_string(5)}"
-    source_engine = dbengine(source_connection_url)
+    source_engine = sqlalchemy.create_engine(source_connection_url)
     with source_engine.begin() as source_conn:
         source_conn.exec_driver_sql(f"DROP SCHEMA IF EXISTS {schema_rand_prefix}")
         source_conn.exec_driver_sql(f"CREATE SCHEMA {schema_rand_prefix}")
@@ -464,7 +465,7 @@ def db_to_db_delete_insert_with_timerange(
 
     run("2022-01-01", "2022-01-02")  # dlt runs them with the end date exclusive
 
-    dest_engine = dbengine(dest_connection_url, poolclass=NullPool)
+    dest_engine = sqlalchemy.create_engine(dest_connection_url, poolclass=NullPool)
 
     def get_output_rows():
         with dest_engine.connect() as dest_conn:
@@ -604,7 +605,7 @@ def db_to_db_delete_insert_with_timerange(
 def custom_query_tests():
     def replace(source_connection_url, dest_connection_url):
         schema = f"testschema_cr_cust_{get_random_string(5)}"
-        engine = dbengine(source_connection_url, poolclass=NullPool)
+        engine = sqlalchemy.create_engine(source_connection_url, poolclass=NullPool)
         with engine.begin() as conn:
             conn.exec_driver_sql(f"DROP SCHEMA IF EXISTS {schema}")
             conn.exec_driver_sql(f"CREATE SCHEMA {schema}")
@@ -660,7 +661,9 @@ def custom_query_tests():
 
     def merge(source_connection_url, dest_connection_url):
         schema = f"testschema_merge_cust_{get_random_string(5)}"
-        source_engine = dbengine(source_connection_url, poolclass=NullPool)
+        source_engine = sqlalchemy.create_engine(
+            source_connection_url, poolclass=NullPool
+        )
         with source_engine.begin() as conn:
             conn.exec_driver_sql(f"DROP SCHEMA IF EXISTS {schema}")
             conn.exec_driver_sql(f"CREATE SCHEMA {schema}")
