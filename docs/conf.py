@@ -109,6 +109,7 @@ linkcheck_ignore = [
     r"https://developers.hubspot.com/",
     r"https://www.chess.com/",
     r"https://nextcloud.com/",
+    r"https://cloud.getbruin.com",
 ]
 linkcheck_anchors_ignore_for_url = [
     r"https://developers.zoom.us/",
