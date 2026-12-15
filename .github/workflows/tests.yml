@@ -148,7 +148,8 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - 'macos-latest'
+          # Intel (x64) lane; `macos-latest` is Apple Silicon.
+          - 'macos-26-intel'
           - 'windows-latest'
         python-version:
           - '3.10'
@@ -181,7 +182,7 @@ jobs:
           timezoneWindows: "European Standard Time"
 
       - name: Run Docker-free unit tests
-        # Calamine and mq-bridge load incompatible native runtimes on macOS ARM.
+        # Calamine and mq-bridge can load incompatible native runtimes.
         # Exercise both, but keep workbook tests in a separate interpreter process.
         run: |
           pytest -m "not integration" -k "not odbc" -p no:cacheprovider --ignore=tests/main/filesystem/test_spreadsheet.py
