@@ -224,7 +224,7 @@ optional-dependencies.test = [
   "pytest-cov<8",
   "pytest-mock<4",
   "pytest-xdist[psutil]<4",
-  "sqlalchemy-postgresql-relaxed @ git+https://github.com/pyveci/sqlalchemy-postgresql-relaxed.git@0d3913a539b549dc4f646f1a505950cfcccaed1a",
+  "sqlalchemy-postgresql-relaxed @ git+https://github.com/pyveci/sqlalchemy-postgresql-relaxed.git@c33ffb9b05af440515659db6d72111a370fa9183",
   "testcontainers[azurite,cratedb,mysql,postgres]>=4.15,<4.16",
   "types-requests<3",
   "xlsxwriter<4",

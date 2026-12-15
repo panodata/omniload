@@ -12,7 +12,7 @@ def dbengine(uri: str, **kwargs: Any) -> sa.Engine:
     """Create a SQLAlchemy engine, disabling transaction control for CrateDB."""
     # CrateDB does not support transaction control and rejects ROLLBACK.
     if str(uri).startswith("cratedb://"):
-        kwargs.setdefault("disable_transaction_control", True)
+        kwargs.setdefault("isolation_level", "AUTOCOMMIT")
     return sa.create_engine(uri, **kwargs)
 
 
