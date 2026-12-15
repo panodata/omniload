@@ -242,7 +242,7 @@ SCD2 spots a change by comparing the whole source table against the records it i
 
 `scd2` is accepted for SQL database sources only. Other sources can narrow what they read by themselves, for example to a default date window or to the records changed since a cursor they keep, in a way omniload cannot see before reading, so `scd2` is rejected for them. That includes the filesystem family and the sources that manage their own incrementality.
 
-The destination has to support SCD2 for the table as well. The SQL databases do, with two exceptions: Turso takes no merge strategy at all, and CrateDB accepts `scd2` but replaces the table on every merge, so it keeps no history ([CrateDB](../connect/database/cratedb.md)). MongoDB, Elasticsearch, the file and bucket destinations, and Delta Lake do not either, and `scd2` into any of them is rejected before anything is loaded, `--dry-run` included.
+The destination has to support SCD2 for the table as well. The SQL databases do, except Turso, which takes no merge strategy at all. MongoDB, Elasticsearch, the file and bucket destinations, and Delta Lake do not either, and `scd2` into any of them is rejected before anything is loaded, `--dry-run` included.
 
 Where the source table is an expression rather than a plain table name, such as a `query:` for a SQL source, that expression's result is the table SCD2 tracks and carries the same requirement: it must return the tracked rows in full on every run. An expression whose result varies for any reason other than the data changing, such as one carrying its own limit, retires the rows it omits.
 
@@ -359,7 +359,7 @@ omniload ingest \
 :::
 
 :::{note}
-Which destinations support `upsert` and `cdc` is up to dlt. With dlt 1.31, both work on BigQuery, Databricks, DuckDB 1.4 or later, MotherDuck, Microsoft SQL Server, Postgres, Snowflake, Athena with Iceberg tables, and Delta Lake (`file+delta://`, `s3+delta://` and the other `+delta` destinations). ClickHouse, CrateDB, Redshift, Synapse, Turso, MongoDB, the bucket destinations (`s3://`, `gs://`, `az://` and the like), and the destinations written through SQLAlchemy, such as MySQL and SQLite, support neither. omniload rejects either strategy before loading, `--dry-run` included, on a destination that has no such strategy for the table. CrateDB is the exception: it reports Postgres' strategies and fails when the load runs.
+Which destinations support `upsert` and `cdc` is up to dlt. With dlt 1.31, both work on BigQuery, Databricks, DuckDB 1.4 or later, MotherDuck, Microsoft SQL Server, Postgres, Snowflake, Athena with Iceberg tables, and Delta Lake (`file+delta://`, `s3+delta://` and the other `+delta` destinations). ClickHouse, CrateDB, Redshift, Synapse, Turso, MongoDB, the bucket destinations (`s3://`, `gs://`, `az://` and the like), and the destinations written through SQLAlchemy, such as MySQL and SQLite, support neither. omniload rejects either strategy before loading, `--dry-run` included, on a destination that has no such strategy for the table.
 :::
 
 (incremental-loading-filesystem)=

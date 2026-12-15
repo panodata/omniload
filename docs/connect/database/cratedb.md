@@ -121,9 +121,9 @@ uvx crash -c 'SELECT * FROM doc.sample'
 <img alt="CrateDB_img" src="../../media/cratedb-destination.png" />
 
 :::{warning}
-CrateDB supports the `replace` incremental materialization strategy, but
-currently does not support the `cdc`, `delete+insert`, `merge`, `scd2`, or `upsert`
-strategies.
+CrateDB supports the `replace` and `append` write dispositions, and the
+`delete+insert`, `merge`, and `scd2` merge strategies. The `cdc` and `upsert`
+strategies are not supported and are rejected before loading.
 :::
 
 ## Appendix
