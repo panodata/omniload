@@ -290,6 +290,65 @@ def db_to_db_merge_with_primary_key(
     ##############################
 
 
+def db_to_db_scd2(source_connection_url: str, dest_connection_url: str):
+    schema_rand_prefix = f"testschema_scd2_{get_random_string(5)}"
+    # Let dlt normalize the destination name, and make the test refresh/read
+    # the normalized table just like post_ingest does.
+    dest_table = f"{schema_rand_prefix}.SCD2Output"
+    dest_table_normalized = f"{schema_rand_prefix}.scd2_output"
+
+    source_engine = dbengine(source_connection_url)
+    with source_engine.begin() as conn:
+        conn.exec_driver_sql(f"DROP SCHEMA IF EXISTS {schema_rand_prefix}")
+        conn.exec_driver_sql(f"CREATE SCHEMA {schema_rand_prefix}")
+        conn.exec_driver_sql(
+            f"CREATE TABLE {schema_rand_prefix}.input "
+            "(id INTEGER NOT NULL, name VARCHAR(20), city VARCHAR(20))"
+        )
+        conn.exec_driver_sql(
+            f"INSERT INTO {schema_rand_prefix}.input VALUES "
+            "(1, 'Alice', 'Auckland'), (2, 'Bob', 'Wellington')"
+        )
+
+    def run():
+        result = invoke_ingest_command(
+            source_connection_url,
+            f"{schema_rand_prefix}.input",
+            dest_connection_url,
+            dest_table,
+            inc_strategy="scd2",
+            primary_key="id",
+            sql_backend="sqlalchemy",
+        )
+        assert result.exit_code == 0, result.stderr
+
+    def get_rows():
+        return get_query_result(
+            dest_connection_url,
+            f"select id, name, city, _dlt_valid_to is null "
+            f"from {dest_table_normalized} order by id, _dlt_valid_from",
+        )
+
+    run()
+    assert [tuple(row) for row in get_rows()] == [
+        (1, "Alice", "Auckland", True),
+        (2, "Bob", "Wellington", True),
+    ]
+
+    with source_engine.begin() as conn:
+        conn.exec_driver_sql(
+            f"UPDATE {schema_rand_prefix}.input SET city = 'Christchurch' WHERE id = 2"
+        )
+    source_engine.dispose()
+
+    run()
+    assert [tuple(row) for row in get_rows()] == [
+        (1, "Alice", "Auckland", True),
+        (2, "Bob", "Wellington", False),
+        (2, "Bob", "Christchurch", True),
+    ]
+
+
 def db_to_db_delete_insert_without_primary_key(
     source_connection_url: str, dest_connection_url: str
 ):

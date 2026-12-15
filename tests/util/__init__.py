@@ -205,7 +205,7 @@ def invoke_ingest_command(
         )
 
         if result.exit_code == 0:
-            post_ingest(dest_uri, dest_table)
+            post_ingest(dest_uri, dest_table, source_table)
 
         if result.exit_code != 0 and print_output:
             if result.exc_info is not None:
@@ -237,7 +237,7 @@ def invoke_ingest_command(
     result = Result(process.returncode, process.stdout, process.stderr)
 
     if result.exit_code == 0:
-        post_ingest(dest_uri, dest_table)
+        post_ingest(dest_uri, dest_table, source_table)
 
     if result.exit_code != 0 and print_output:
         print(result.stdout)
@@ -247,8 +247,27 @@ def invoke_ingest_command(
     return result
 
 
-def post_ingest(dest_uri, dest_table):
+def post_ingest(dest_uri, dest_table=None, source_table=None):
     # CrateDB only exposes writes on the next periodic refresh, so make the
     # table readable before the test queries it.
-    if dest_table and dest_uri.startswith("cratedb://"):
-        dbquery(dest_uri, f"REFRESH TABLE {dest_table}")
+    if not dest_uri.startswith("cratedb://"):
+        return
+
+    table = dest_table or source_table
+    if not table or any(marker in table for marker in "*?/\\:"):
+        return
+
+    # dlt snake-cases destination identifiers, so refresh the name it actually
+    # created instead of the spelling a test happened to pass in.
+    from dlt.common.normalizers.naming.snake_case import NamingConvention
+
+    naming = NamingConvention()
+    normalized = ".".join(
+        naming.normalize_identifier(part) for part in table.split(".")
+    )
+    try:
+        dbquery(dest_uri, f"REFRESH TABLE {normalized}")
+    except Exception:
+        if normalized == table:
+            raise
+        dbquery(dest_uri, f"REFRESH TABLE {table}")

@@ -126,6 +126,12 @@ CrateDB supports the `replace` and `append` write dispositions, and the
 strategies are not supported and are rejected before loading.
 :::
 
+:::{note}
+Lists arriving from document sources, for example MongoDB arrays, can land as
+CrateDB objects with an `array` key (`{"array": [...]}`) because dlt-cratedb
+serializes list values as `OBJECT(DYNAMIC)`.
+:::
+
 ## Appendix
 
 To start a single-node instance of CrateDB for evaluation purposes,
@@ -133,7 +139,7 @@ use Docker or Podman.
 ```shell
 docker run --rm -it --name=cratedb \
   --publish=4200:4200 --publish=5432:5432 \
-  --env=CRATE_HEAP_SIZE=2g crate/crate:nightly \
+  --env=CRATE_HEAP_SIZE=2g crate/crate:6.5.3 \
   -Cdiscovery.type=single-node
 ```
 

@@ -15,6 +15,7 @@ from tests.warehouse.operations import (
     db_to_db_delete_insert_with_timerange,
     db_to_db_delete_insert_without_primary_key,
     db_to_db_merge_with_primary_key,
+    db_to_db_scd2,
 )
 from tests.warehouse.settings import DESTINATIONS, SOURCES
 
@@ -171,6 +172,19 @@ def test_db_to_db_exclude_columns(source, dest):
     # Clean up
     source.stop()
     dest.stop()
+
+
+def test_scd2_cratedb():
+    source_instance = EphemeralDuckDb()
+    dest_instance = DESTINATIONS["cratedb"]
+    assert dest_instance is not None
+    source_uri = source_instance.start()
+    dest_uri = dest_instance.start()
+    try:
+        db_to_db_scd2(source_uri, dest_uri)
+    finally:
+        source_instance.stop()
+        dest_instance.stop()
 
 
 def test_sql_limit():
