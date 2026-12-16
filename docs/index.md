@@ -59,18 +59,11 @@ commands/*
 :maxdepth: 1
 :hidden:
 :glob:
-getting-started/core-concepts
-getting-started/quickstart
-getting-started/python-api
-getting-started/sql-backends
-connect/index
-```
-
-```{toctree}
-:caption: Features
-:maxdepth: 1
-:hidden:
+start/quick
+start/python-api
+concept/index
 feature/index
+connect/index
 ```
 
 ```{toctree}

@@ -160,9 +160,19 @@ redirects = {
     "supported-sources/sqs": "/connect/stream/sqs.html",
     "supported-sources/websocket": "/connect/stream/websocket.html",
     "supported-sources/zeromq": "/connect/stream/zeromq.html",
-    # Feature pages moved from getting-started
-    "getting-started/incremental-loading": "/feature/incremental-loading/index.html",
-    "getting-started/data-masking": "/feature/data-masking/index.html",
-    "getting-started/reshape-transforms": "/feature/reshape-transforms/index.html",
-    "getting-started/notifications": "/feature/notifications/index.html",
+    # Pages moved from getting-started
+    "getting-started/core-concepts": "/concept/index.html",
+    "getting-started/quickstart": "/start/quick.html",
+    "getting-started/python-api": "/start/python-api.html",
+    "getting-started/sql-backends": "/concept/sql-backend.html",
+    "getting-started/incremental-loading": "/concept/incremental-loading.html",
+    "getting-started/data-masking": "/feature/mask/index.html",
+    "getting-started/reshape-transforms": "/feature/transform/index.html",
+    "getting-started/notifications": "/feature/notify/index.html",
+    # Earlier feature paths
+    "feature/incremental-loading/index": "/concept/incremental-loading.html",
+    "feature/data-masking/index": "/feature/mask/index.html",
+    "feature/reshape-transforms/index": "/feature/transform/index.html",
+    "feature/notifications/index": "/feature/notify/index.html",
+    "feature/batteries-included/index": "/index.html",
 }

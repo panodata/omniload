@@ -120,8 +120,8 @@ the way down. Kudos.
 
 
 [dlt]: https://github.com/dlt-hub/dlt
-[quickstart documentation]: https://omniload.readthedocs.io/getting-started/quickstart.html
-[Python API documentation]: https://omniload.readthedocs.io/getting-started/python-api.html
+[quickstart documentation]: https://omniload.readthedocs.io/start/quick.html
+[Python API documentation]: https://omniload.readthedocs.io/start/python-api.html
 [ingestr]: https://bruin-data.github.io/ingestr/
 [Issues]: https://github.com/panodata/omniload/issues
 [LICENSE]: https://github.com/panodata/omniload/blob/main/LICENSE
