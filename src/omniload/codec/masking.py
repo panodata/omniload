@@ -1,7 +1,6 @@
 # ruff: noqa: S311, S324
 import hashlib
 import hmac
-import logging
 import random
 import re
 import string
@@ -10,8 +9,6 @@ import uuid
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any, Callable, Dict, Optional, Tuple, Union
-
-logger = logging.getLogger(__name__)
 
 # Algorithms that draw a fresh value on every run, so one source value does not mask
 # to a stable result across loads. Callers that compare a row against an earlier load
@@ -672,8 +669,11 @@ def create_masking_mapper(
                         if isinstance(data[column], timedelta):
                             # Left in place, the interval would load unmasked.
                             raise _interval_left_unmasked(column) from e
-                        logger.warning("Failed to mask column %s: %s", column, e)
-                        continue
+                        # Left in place, the value would load in clear. Fail the
+                        # run rather than exit successfully with unmasked data.
+                        raise ValueError(
+                            f"Failed to mask column {column!r}: {e}"
+                        ) from e
                     if isinstance(masked, timedelta):
                         raise _interval_left_unmasked(column)
                     data[column] = masked

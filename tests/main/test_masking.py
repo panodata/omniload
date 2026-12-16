@@ -3,7 +3,6 @@ import math
 import random
 import unittest
 from datetime import date, datetime
-from unittest.mock import patch
 
 import duckdb
 import pyarrow as pa
@@ -373,16 +372,19 @@ class TestCreateMaskingMapper(unittest.TestCase):
         # Score should be within noise range
         self.assertTrue(90 <= result["score"] <= 110)
 
-    @patch("builtins.print")
-    def test_create_masking_mapper_error_handling(self, mock_print):
+    def test_create_masking_mapper_error_handling(self):
         mask_configs = ["value:round:10"]  # round expects numeric
         mapper = create_masking_mapper(mask_configs)
 
-        row = {"value": "not_a_number"}
-        result = mapper(row)
+        # A number too large for a float makes the mask raise. The row must not
+        # load with the value in clear.
+        row = {"value": 10**400}
+        with self.assertRaisesRegex(
+            ValueError, "Failed to mask column 'value'"
+        ) as raised:
+            mapper(row)
 
-        # Should handle error gracefully and return unchanged
-        self.assertEqual(result["value"], "not_a_number")
+        self.assertIsInstance(raised.exception.__cause__, OverflowError)
 
         # But for valid numeric it should work
         row2 = {"value": 123}
