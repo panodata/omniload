@@ -1,0 +1,62 @@
+"""Source validation errors surface as `ValidationError`, not tracebacks."""
+
+import pytest
+
+from omniload import ValidationError, run_ingest
+from omniload.core.factory import SourceDestinationFactory
+from omniload.error import MissingValueError, UnsupportedResourceError
+from tests.util import invoke_ingest_command
+
+
+class _FailingSource:
+    def __init__(self, exc):
+        self.exc = exc
+
+    def handles_incrementality(self) -> bool:
+        return False
+
+    def dlt_source(self, uri, table, **kwargs):
+        raise self.exc
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ValueError("Resource 'nope' is not supported"),
+        MissingValueError("api_key", "Example"),
+        UnsupportedResourceError("nope", "Example"),
+    ],
+)
+def test_run_ingest_wraps_source_errors_as_validation_errors(
+    tmp_path, monkeypatch, error
+):
+    monkeypatch.setattr(
+        SourceDestinationFactory, "get_source", lambda self: _FailingSource(error)
+    )
+
+    with pytest.raises(ValidationError, match=str(error)) as excinfo:
+        run_ingest(
+            source_uri="file://placeholder.csv",
+            dest_uri=f"duckdb:///{tmp_path / 'warehouse.duckdb'}",
+            source_table="rows",
+            dest_table="main.rows",
+            progress="log",
+        )
+
+    assert excinfo.value.__cause__ is error
+
+
+def test_cli_reports_source_errors_as_validation_failures(tmp_path, caplog):
+    result = invoke_ingest_command(
+        "gorgias://acme",
+        "tickets",
+        f"duckdb:///{tmp_path / 'warehouse.duckdb'}",
+        "main.tickets",
+        print_output=False,
+    )
+
+    assert result.exit_code != 0
+    output = result.output + (result.stderr or "")
+    assert "Validation failed:" in caplog.text
+    assert "api_key" in caplog.text
+    assert "Traceback" not in output

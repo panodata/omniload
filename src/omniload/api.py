@@ -19,7 +19,14 @@ from typing import TYPE_CHECKING
 
 from omniload.core.report import Stage
 from omniload.core.tablename import split
-from omniload.error import IngestJobError, ValidationError
+from omniload.error import (
+    HTTPError,
+    IngestJobError,
+    MissingValueError,
+    ProcessingError,
+    UnsupportedResourceError,
+    ValidationError,
+)
 from omniload.model import (
     JSON_RETURNING_SOURCES,
     PARQUET_SUPPORTED_DESTINATIONS,
@@ -1097,11 +1104,26 @@ def _assemble_and_run(
             if key in consumed_run_options
         }
 
-    dlt_source = source.dlt_source(
-        uri=jr.source_uri,
-        table=source_table,
-        **run_options,
-    )
+    try:
+        dlt_source = source.dlt_source(
+            uri=jr.source_uri,
+            table=source_table,
+            **run_options,
+        )
+    except ValidationError:
+        raise
+    except (
+        MissingValueError,
+        UnsupportedResourceError,
+        HTTPError,
+        ProcessingError,
+        ValueError,
+    ) as exc:
+        # Connectors report bad source tables, missing credentials and invalid
+        # options as plain Python errors. `run_ingest` promises ValidationError
+        # for invalid parameters, and the CLI only turns that into a clean
+        # "Validation failed: ..." instead of a traceback.
+        raise ValidationError(str(exc)) from exc
 
     resource.for_each(dlt_source, lambda x: x.add_map(cast_set_to_list))
     if factory.source_scheme.startswith("mysql"):
