@@ -148,8 +148,8 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          # Intel (x64) lane; `macos-latest` is Apple Silicon,
-          # which is tested per `tests-macos-arm.yml`.
+          # Intel (x64) lane; `macos-latest` is Apple Silicon, which
+          # is tested in a separate `tests-macos-arm.yml` workflow.
           - 'macos-26-intel'
           - 'windows-latest'
         python-version:
