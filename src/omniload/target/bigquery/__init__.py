@@ -1,5 +1,6 @@
 import base64
 import json
+from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 import dlt
@@ -27,7 +28,7 @@ def _staging_destination(uri: str, staging_bucket: str):
     if not staging_bucket.startswith("gs://"):
         raise ValueError("Staging bucket must start with gs://")
 
-    kwargs = {"bucket_url": staging_bucket}
+    kwargs: dict[str, Any] = {"bucket_url": staging_bucket}
     credentials = _credentials_from_uri(uri)
     if credentials is not None:
         kwargs["credentials"] = credentials
@@ -64,7 +65,7 @@ class BigQueryDestination(GenericSqlDestination):
         )
 
         return dlt.destinations.bigquery(
-            credentials=credentials,  # type: ignore
+            credentials=credentials,
             location=location,  # type: ignore
             project_id=project_id,
             **kwargs,

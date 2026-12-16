@@ -15,6 +15,7 @@ from typing import (
     Type,
     TypeAlias,
     Union,
+    cast,
 )
 from urllib.parse import parse_qs, urlencode, urlparse
 
@@ -327,7 +328,7 @@ class SqlSourceRouter:
 
             else:
                 credentials_info = json.loads(
-                    base64.b64decode(cred_base64[0]).decode("utf-8")  # type: ignore[index]
+                    base64.b64decode(cast(List[str], cred_base64)[0]).decode("utf-8")
                 )
 
                 def spanner_credentials():
