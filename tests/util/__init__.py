@@ -6,6 +6,7 @@ import traceback
 from typer.testing import CliRunner
 
 from omniload.main import app
+from tests.util.db import dbquery
 
 # Sentinel for a required-but-positionally-late argument. `dest_uri` must stay
 # effectively required (omitting it is a caller bug), but `source_table` sits
@@ -202,6 +203,10 @@ def invoke_ingest_command(
             app,
             args,
         )
+
+        if result.exit_code == 0:
+            post_ingest(dest_uri, dest_table, source_table)
+
         if result.exit_code != 0 and print_output:
             if result.exc_info is not None:
                 traceback.print_exception(*result.exc_info)
@@ -231,9 +236,38 @@ def invoke_ingest_command(
 
     result = Result(process.returncode, process.stdout, process.stderr)
 
+    if result.exit_code == 0:
+        post_ingest(dest_uri, dest_table, source_table)
+
     if result.exit_code != 0 and print_output:
         print(result.stdout)
         print(result.stderr)
         # traceback.print_exception(result.exc_info)
 
     return result
+
+
+def post_ingest(dest_uri, dest_table=None, source_table=None):
+    # CrateDB only exposes writes on the next periodic refresh, so make the
+    # table readable before the test queries it.
+    if not dest_uri.startswith("cratedb://"):
+        return
+
+    table = dest_table or source_table
+    if not table or any(marker in table for marker in "*?/\\:"):
+        return
+
+    # dlt snake-cases destination identifiers, so refresh the name it actually
+    # created instead of the spelling a test happened to pass in.
+    from dlt.common.normalizers.naming.snake_case import NamingConvention
+
+    naming = NamingConvention()
+    normalized = ".".join(
+        naming.normalize_identifier(part) for part in table.split(".")
+    )
+    try:
+        dbquery(dest_uri, f"REFRESH TABLE {normalized}")
+    except Exception:
+        if normalized == table:
+            raise
+        dbquery(dest_uri, f"REFRESH TABLE {table}")

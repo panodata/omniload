@@ -305,9 +305,9 @@ def test_source_rejects_a_component_that_is_not_one_directory(table):
         DeltaLakeSource().dlt_source(uri="file+delta:///catalog", table=table)
 
 
-def test_source_rejects_an_unqualified_table_name(tmp_path):
+def test_source_rejects_an_unqualified_table_name():
     with pytest.raises(ValidationError, match="'Delta Lake' table name"):
-        DeltaLakeSource().dlt_source(uri=f"file+delta://{tmp_path}", table="events")
+        DeltaLakeSource().dlt_source(uri="file+delta:///catalog", table="events")
 
 
 def test_source_leaves_a_unity_catalog_table_name_alone():
