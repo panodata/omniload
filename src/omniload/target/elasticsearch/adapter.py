@@ -1,14 +1,16 @@
 """Elasticsearch destination helpers"""
 
 import logging
-from functools import lru_cache
-from json import dumps as json_dumps
-from typing import Any, Dict, Iterator, Set
+from typing import Any, Dict, Iterator
 from urllib.parse import urlparse
 
 import dlt
 from dlt.common import json
-from dlt.common.storages.load_package import load_package_state
+from dlt.common.storages.exceptions import CurrentLoadPackageStateNotAvailable
+from dlt.common.storages.load_package import (
+    commit_load_package_state,
+    destination_state,
+)
 from elasticsearch import Elasticsearch
 from elasticsearch.helpers import bulk
 
@@ -16,20 +18,29 @@ from elasticsearch.helpers import bulk
 logging.getLogger("elasticsearch.transport").setLevel(logging.WARNING)
 logging.getLogger("elastic_transport.transport").setLevel(logging.WARNING)
 
+#: Index names already cleared by a replace load, kept in the load package's
+#: destination state so a resumed package remembers what it deleted.
+_REPLACED_STATE_KEY = "elasticsearch_replaced_indices"
 
-def _load_scope() -> str:
-    """Return the current load package id, or a stable scope outside a load."""
+#: Bookkeeping for direct destination calls outside a dlt load package, where
+#: there is no load package state to hold or commit it.
+_standalone_replaced_indices: Dict[str, bool] = {}
+
+
+def _replaced_indices() -> Dict[str, bool]:
+    """Return the indices already cleared in the current load package."""
     try:
-        return load_package_state().get("load_id") or "<standalone>"
-    except Exception:
-        # The destination callable can be exercised directly, without a pipeline.
-        return "<standalone>"
+        return destination_state().setdefault(_REPLACED_STATE_KEY, {})
+    except CurrentLoadPackageStateNotAvailable:
+        return _standalone_replaced_indices
 
 
-@lru_cache(maxsize=8)
-def _cleared_indices(load_scope: str) -> Set[str]:
-    """Indices already replaced in one load package, not across the process."""
-    return set()
+def _commit_replaced_indices() -> None:
+    """Persist the replace bookkeeping, if a load package state is available."""
+    try:
+        commit_load_package_state()
+    except CurrentLoadPackageStateNotAvailable:
+        pass
 
 
 def process_file_items(file_path: str) -> Iterator[Dict[str, Any]]:
@@ -59,8 +70,9 @@ def process_iterable_items(items: Any) -> Iterator[Dict[str, Any]]:
     loader_file_format="typed-jsonl",
     batch_size=1000,
     naming_convention="snake_case",
-    # Replace must delete the index once per run, before any of its batches. Keep
-    # every load job of a run in one worker so the per-load bookkeeping is complete.
+    # Replace must delete the index before any of its batches. Keep every load job
+    # of a run in one worker so that ordering holds; the cleared-index bookkeeping
+    # itself lives in the load package state, so a retried package still knows.
     loader_parallelism_strategy="sequential",
 )
 def elasticsearch_insert(
@@ -122,22 +134,14 @@ def elasticsearch_insert(
     client = Elasticsearch(**es_config)
 
     if write_disposition == "replace":
-        cleared = _cleared_indices(_load_scope())
-        if index_name not in cleared:
+        replaced = _replaced_indices()
+        if index_name not in replaced:
             if client.indices.exists(index=index_name):
                 client.indices.delete(index=index_name)
-            cleared.add(index_name)
-    elif write_disposition == "merge":
-        merge_keys = [
-            column
-            for column, definition in table.get("columns", {}).items()
-            if isinstance(definition, dict) and definition.get("primary_key")
-        ]
-        if not merge_keys:
-            raise ValueError(
-                f"Elasticsearch merge loads require a primary key for index "
-                f"'{index_name}'."
-            )
+            replaced[index_name] = True
+            # Commit right after the delete: a resumed load package must not clear
+            # the index a second time, even if the rest of this load is retried.
+            _commit_replaced_indices()
     elif write_disposition != "append":
         raise ValueError(
             f"Unsupported write disposition '{write_disposition}' for the "
@@ -155,20 +159,8 @@ def elasticsearch_insert(
         for doc in documents:
             es_doc: Dict[str, Any] = {"_index": index_name, "_source": doc.copy()}
 
-            if write_disposition == "merge":
-                missing = [key for key in merge_keys if key not in doc]
-                if missing:
-                    raise ValueError(
-                        f"Cannot merge into Elasticsearch index '{index_name}': "
-                        f"document has no primary key column(s) {missing}."
-                    )
-                es_doc["_id"] = json_dumps(
-                    [doc[key] for key in merge_keys],
-                    default=str,
-                    separators=(",", ":"),
-                )
             # Use _id if present, otherwise let ES generate one
-            elif "_id" in doc:
+            if "_id" in doc:
                 es_doc["_id"] = str(doc["_id"])
                 # Remove _id from source since it's metadata
                 if "_id" in es_doc["_source"]:

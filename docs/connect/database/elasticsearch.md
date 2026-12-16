@@ -42,6 +42,24 @@ This command retrieves all documents from the test-index in Elasticsearch and co
 
 Elasticsearch can be used as a destination to load data from various sources. The `--dest-table` option specifies the index name where data will be loaded.
 
+### Write dispositions
+
+The destination honours the write disposition of the loaded resource:
+
+- `append` adds documents to the index, creating it if it does not exist. Sources in the filesystem family default to `append`, so repeated runs add another copy of the data.
+- `replace` deletes the index once per load package and then loads the data. Pass `--incremental-strategy replace` to clear the index:
+
+```bash
+omniload ingest \
+  --source-uri "file:///path/to/data.csv" \
+  --source-table "data" \
+  --dest-uri "elasticsearch://localhost:9200?secure=false" \
+  --dest-table "myindex" \
+  --incremental-strategy replace
+```
+
+`merge` and `delete+insert` are not supported for this destination yet; omniload refuses them before loading. `--full-refresh` is refused as well, because the destination cannot drop the index itself; use `--incremental-strategy replace` instead to reload an index from scratch.
+
 ### Elasticsearch Cloud (with authentication)
 
 ```bash
@@ -63,7 +81,8 @@ omniload ingest \
   --source-uri "file:///path/to/data.csv" \
   --source-table "data" \
   --dest-uri "elasticsearch://elastic:changeme@localhost:9200?secure=false" \
-  --dest-table "myindex"
+  --dest-table "myindex" \
+  --incremental-strategy replace
 ```
 
 ### Local Elasticsearch without authentication
@@ -73,9 +92,10 @@ omniload ingest \
   --source-uri "file:///path/to/data.csv" \
   --source-table "data" \
   --dest-uri "elasticsearch://localhost:9200?secure=false" \
-  --dest-table "myindex"
+  --dest-table "myindex" \
+  --incremental-strategy replace
 ```
 
 :::{tip}
-By default, omniload uses a "replace" strategy which deletes the existing index before loading new data. The target index will be created automatically if it doesn't exist.
+Use `--incremental-strategy replace` to clear an existing index before loading. Without it, a filesystem-family source appends to the index. The target index will be created automatically if it doesn't exist.
 :::

@@ -35,5 +35,21 @@ class ElasticsearchDestination:
             "table_name": parsed_table.table,
         }
 
+    def supports_merge(self) -> bool:
+        """Return ``False``: merge and delete+insert are not implemented yet.
+
+        ``run_ingest`` refuses a run whose effective write disposition merges
+        before loading, rather than silently appending or merging partially.
+        """
+        return False
+
+    def full_refresh_refusal(self) -> str:
+        """Refuse ``--full-refresh``, which the custom sink cannot implement."""
+        return (
+            "The 'elasticsearch' destination cannot run with '--full-refresh': "
+            "the sink cannot drop the index, so the run would append another copy "
+            "of the data. Use '--incremental-strategy replace' instead."
+        )
+
     def post_load(self):
         pass
