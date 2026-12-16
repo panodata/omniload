@@ -58,7 +58,7 @@ def test_cli_reports_source_errors_as_validation_failures(tmp_path, caplog):
 
     assert result.exit_code != 0
     assert has_exception(result.exception, ValidationError)
-    output = result.output + (result.stderr or "")
+    output = result.output + (getattr(result, "stderr", "") or "")
     assert "Validation failed:" in caplog.text
     assert "api_key" in caplog.text
     assert "Traceback" not in output
