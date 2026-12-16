@@ -9,6 +9,7 @@ already passed the merged filter.
 
 from datetime import datetime, timezone
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
@@ -63,7 +64,12 @@ def _incremental(last_value):
 )
 def test_load_documents_passes_the_incremental_filter(last_value):
     collection = FakeCollection()
-    loader = CollectionArrowLoader(None, collection, 100, _incremental(last_value))
+    loader = CollectionArrowLoader(
+        cast(Any, None),
+        cast(Any, collection),
+        100,
+        cast(Any, _incremental(last_value)),
+    )
 
     assert list(loader.load_documents({})) == []
 
@@ -73,7 +79,12 @@ def test_load_documents_passes_the_incremental_filter(last_value):
 def test_load_documents_merges_the_caller_filter_with_the_incremental_filter():
     last_value = datetime(2024, 1, 1, tzinfo=timezone.utc)
     collection = FakeCollection()
-    loader = CollectionArrowLoader(None, collection, 100, _incremental(last_value))
+    loader = CollectionArrowLoader(
+        cast(Any, None),
+        cast(Any, collection),
+        100,
+        cast(Any, _incremental(last_value)),
+    )
 
     assert list(loader.load_documents({"status": "active"})) == []
 
