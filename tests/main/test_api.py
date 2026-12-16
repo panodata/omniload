@@ -1,10 +1,15 @@
+import logging
+import os
 import sqlite3
+import tempfile
+from pathlib import Path
 
 import duckdb
 import pytest
 from dlt.common.pipeline import LoadInfo
 from sqlalchemy.exc import NoSuchTableError
 
+import omniload.api
 from omniload import ValidationError, run_ingest
 
 
@@ -221,3 +226,67 @@ def test_defaulted_dest_table_counts_quoted_components_not_dots(tmp_path):
     )
 
     assert result is None
+
+
+@pytest.fixture
+def undeletable_file(tmp_path, monkeypatch):
+    """Refuse to delete the staged file, as Windows does while it is open."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    unlink = os.unlink
+
+    def refuse(path, *args, **kwargs):
+        if os.path.basename(path) == "staged.parquet":
+            raise PermissionError(13, "The file is in use", str(path))
+        return unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "unlink", refuse)
+
+
+def _stage_then(monkeypatch, outcome):
+    """Replace the load with one that stages a file, then calls ``outcome``."""
+    seen = []
+
+    def load(jr, pipelines_dir, **kwargs):
+        seen.append(pipelines_dir)
+        Path(pipelines_dir, "staged.parquet").write_bytes(b"rows")
+        return outcome()
+
+    monkeypatch.setattr(omniload.api, "_run_ingest_with_remote_database", load)
+    return seen
+
+
+def test_a_failing_cleanup_does_not_replace_the_error_of_the_run(
+    undeletable_file, monkeypatch, caplog
+):
+    def fail():
+        raise RuntimeError("load failed")
+
+    seen = _stage_then(monkeypatch, fail)
+    with (
+        caplog.at_level(logging.WARNING),
+        pytest.raises(RuntimeError, match="load failed"),
+    ):
+        run_ingest(source_uri="csv://in.csv", dest_uri="duckdb:///out.duckdb")
+    assert seen[0] in caplog.text
+
+
+def test_a_failing_cleanup_does_not_fail_a_successful_run(
+    undeletable_file, monkeypatch, caplog
+):
+    loaded = object()
+    seen = _stage_then(monkeypatch, lambda: loaded)
+    with caplog.at_level(logging.WARNING):
+        info = run_ingest(source_uri="csv://in.csv", dest_uri="duckdb:///out.duckdb")
+    assert info is loaded
+    assert seen[0] in caplog.text
+
+
+def test_the_temporary_directory_is_deleted_without_a_warning(
+    tmp_path, monkeypatch, caplog
+):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    seen = _stage_then(monkeypatch, lambda: None)
+    with caplog.at_level(logging.WARNING):
+        run_ingest(source_uri="csv://in.csv", dest_uri="duckdb:///out.duckdb")
+    assert not os.path.exists(seen[0])
+    assert "temporary directory" not in caplog.text
