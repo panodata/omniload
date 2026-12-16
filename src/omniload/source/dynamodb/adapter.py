@@ -49,8 +49,7 @@ def validate_table(table, table_name: str) -> None:
         table.load()
     except (ClientError, BotoCoreError) as error:
         raise ValueError(
-            f"Unable to access DynamoDB table {table_name!r}. "
-            "Verify that it exists and that the credentials allow describing it."
+            f"Unable to access DynamoDB table {table_name!r}: {error}"
         ) from error
 
 

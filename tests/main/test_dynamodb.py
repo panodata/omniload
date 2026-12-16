@@ -2,7 +2,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError, EndpointConnectionError
 from dlt.common.configuration.specs import AwsCredentials
 
 from omniload.source.dynamodb import adapter
@@ -82,6 +82,23 @@ def test_client_error_from_load_becomes_value_error(monkeypatch):
     ) as exc_info:
         build_source(monkeypatch, table)
 
+    assert "Requested resource not found" in str(exc_info.value)
+    assert exc_info.value.__cause__ is error
+
+
+def test_connection_error_message_is_included(monkeypatch):
+    table = make_table()
+    error = EndpointConnectionError(endpoint_url="http://localhost:8000")
+    table.load.side_effect = error
+
+    with pytest.raises(
+        ValueError, match=r"Unable to access DynamoDB table 'events'"
+    ) as exc_info:
+        build_source(monkeypatch, table)
+
+    assert 'Could not connect to the endpoint URL: "http://localhost:8000"' in str(
+        exc_info.value
+    )
     assert exc_info.value.__cause__ is error
 
 
