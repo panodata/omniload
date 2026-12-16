@@ -206,3 +206,28 @@ class TestParseInsightsTableToSourceKwargs:
             "fields": ["campaign_id", "clicks"],
         }
         assert result == expected
+
+
+def test_filter_by_date_range_applies_start_and_end():
+    from omniload.source.facebook_ads.adapter import filter_by_date_range
+
+    records = [
+        {"id": "1", "updated_time": "2024-01-15T00:00:00+0000"},
+        {"id": "2", "updated_time": "2024-02-15T00:00:00+0000"},
+        {"id": "3", "updated_time": "2024-03-15T00:00:00+0000"},
+    ]
+
+    assert [
+        record["id"]
+        for record in filter_by_date_range(
+            records, "updated_time", "2024-02-01", "2024-02-29"
+        )
+    ] == ["2"]
+
+
+def test_updated_since_timestamp_accepts_date_and_timestamp_values():
+    from omniload.source.facebook_ads.adapter import updated_since_timestamp
+
+    assert updated_since_timestamp(None) is None
+    assert updated_since_timestamp(1704067200) == 1704067200
+    assert updated_since_timestamp("2024-01-01T00:00:00Z") == 1704067200

@@ -437,3 +437,83 @@ class TestParseTotalStats:
         assert results[0]["adsquad_id"] is None
         assert results[0]["impressions"] == 500
         assert results[0]["spend"] == 250
+
+
+def test_fetch_snapchat_data_paginates_and_applies_date_bounds(monkeypatch):
+    from omniload.source.snapchat_ads import helpers as snap_helpers
+
+    pages = [
+        {
+            "request_status": "SUCCESS",
+            "organizations": [
+                {
+                    "sub_request_status": "SUCCESS",
+                    "organization": {
+                        "id": "1",
+                        "updated_at": "2024-01-01T00:00:00Z",
+                    },
+                }
+            ],
+            "paging": {"next_link": "https://example.test?cursor=next-page"},
+        },
+        {
+            "request_status": "SUCCESS",
+            "organizations": [
+                {
+                    "sub_request_status": "SUCCESS",
+                    "organization": {
+                        "id": "2",
+                        "updated_at": "2024-02-15T00:00:00Z",
+                    },
+                }
+            ],
+        },
+    ]
+    calls = []
+
+    class FakeResponse:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self.payload
+
+    class FakeClient:
+        def get(self, url, headers, params):
+            calls.append(params.copy())
+            return FakeResponse(pages[len(calls) - 1])
+
+    class FakeAPI:
+        def get_headers(self):
+            return {}
+
+    monkeypatch.setattr(snap_helpers, "create_client", lambda: FakeClient())
+
+    items = list(
+        snap_helpers.fetch_snapchat_data(
+            FakeAPI(),
+            "https://example.test/organizations",
+            "organizations",
+            "organization",
+            "2024-02-01",
+            "2024-03-01",
+        )
+    )
+
+    assert [item["id"] for item in items] == ["2"]
+    assert calls[1]["cursor"] == "next-page"
+
+
+def test_item_in_date_range_keeps_items_without_a_timestamp():
+    from omniload.source.snapchat_ads.helpers import item_in_date_range
+
+    assert item_in_date_range({"id": 1}, "2024-02-01", "2024-03-01")
+    assert item_in_date_range(
+        {"updated_at": "2024-02-15T00:00:00Z"}, "2024-02-01", "2024-03-01"
+    )
+    assert not item_in_date_range(
+        {"updated_at": "2024-01-15T00:00:00Z"}, "2024-02-01", "2024-03-01"
+    )

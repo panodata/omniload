@@ -301,3 +301,26 @@ class TestCreateNestedResource(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_in_incremental_range_reads_top_level_and_nested_keys():
+    from omniload.source.mailchimp.helpers import in_incremental_range
+
+    item = {
+        "updated_at": "2024-02-15T00:00:00+00:00",
+        "last_message": {"timestamp": "2024-02-20T00:00:00+00:00"},
+    }
+
+    assert in_incremental_range(
+        item, "updated_at", "2024-02-01T00:00:00+00:00", "2024-03-01T00:00:00+00:00"
+    )
+    assert not in_incremental_range(
+        item, "updated_at", "2024-02-16T00:00:00+00:00", "2024-03-01T00:00:00+00:00"
+    )
+    assert in_incremental_range(
+        item,
+        "last_message.timestamp",
+        "2024-02-01T00:00:00+00:00",
+        "2024-03-01T00:00:00+00:00",
+    )
+    assert in_incremental_range({"id": "1"}, "updated_at", "2024-02-01", None)

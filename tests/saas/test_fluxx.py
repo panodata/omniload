@@ -285,3 +285,30 @@ def test_normalize_id_field_always_included():
 def test_get_base_url(instance, expected):
     """Test _get_base_url with various domain formats."""
     assert _get_base_url(instance) == expected
+
+
+def test_item_in_date_range_uses_updated_at():
+    import pendulum
+
+    from omniload.source.fluxx.helpers import item_in_date_range
+
+    start = pendulum.datetime(2024, 2, 1, tz="UTC")
+    end = pendulum.datetime(2024, 3, 1, tz="UTC")
+
+    assert item_in_date_range({"updated_at": "2024-02-01T00:00:00Z"}, start, end)
+    assert item_in_date_range({"updated_at": "2024-03-01T00:00:00Z"}, start, end)
+    assert not item_in_date_range({"updated_at": "2024-01-31T23:59:59Z"}, start, end)
+    assert not item_in_date_range({"updated_at": "2024-03-02T00:00:00Z"}, start, end)
+
+
+def test_item_in_date_range_falls_back_to_created_at_and_keeps_unknown_items():
+    import pendulum
+
+    from omniload.source.fluxx.helpers import item_in_date_range
+
+    start = pendulum.datetime(2024, 2, 1, tz="UTC")
+    end = pendulum.datetime(2024, 3, 1, tz="UTC")
+
+    assert item_in_date_range({"created_at": "2024-02-15T00:00:00Z"}, start, end)
+    assert not item_in_date_range({"created_at": "2024-01-15T00:00:00Z"}, start, end)
+    assert item_in_date_range({"id": 1}, start, end)

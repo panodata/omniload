@@ -9,7 +9,12 @@ from typing import Any, Iterable, Iterator, Optional
 import dlt
 from dlt.sources import DltResource
 
-from .helpers import MondayClient, normalize_dict
+from .helpers import (
+    MondayClient,
+    date_arg,
+    in_incremental_range,
+    normalize_dict,
+)
 
 
 @dlt.source(max_table_nesting=0, name="monday_source")
@@ -98,7 +103,11 @@ def monday_source(
         if len(params) != 0:
             raise ValueError("Boards table must be in the format `boards`")
 
-        yield from monday_client.get_boards()
+        for board in monday_client.get_boards():
+            if in_incremental_range(
+                board, "updated_at", updated_at.last_value, updated_at.end_value
+            ):
+                yield board
 
     @dlt.resource(
         name="workspaces",
@@ -149,7 +158,10 @@ def monday_source(
         if len(params) != 0:
             raise ValueError("Updates table must be in the format `updates`")
 
-        yield from monday_client.get_updates(start_date=start_date, end_date=end_date)
+        yield from monday_client.get_updates(
+            start_date=date_arg(updated_at.last_value) or start_date,
+            end_date=date_arg(updated_at.end_value) or end_date,
+        )
 
     @dlt.resource(
         name="teams",

@@ -1,7 +1,9 @@
 from dataclasses import dataclass
-from typing import Iterator
+from typing import Any, Iterator
 
 import requests
+
+from omniload.util.time import ensure_datetime_utc
 
 from .client import SnapchatAdsAPI, create_client
 
@@ -164,6 +166,26 @@ def get_account_ids(
     ]
 
 
+def item_in_date_range(item: dict, start_date=None, end_date=None) -> bool:
+    """Return whether an item's `updated_at` falls in the requested interval.
+
+    Items without a timestamp are kept: not every Snapchat resource reports one,
+    and dropping those would silently lose rows.
+    """
+    value: Any = item.get("updated_at")
+    if value in (None, ""):
+        return True
+    try:
+        moment = ensure_datetime_utc(value)
+    except (TypeError, ValueError):
+        return True
+    if start_date is not None and moment < ensure_datetime_utc(start_date):
+        return False
+    if end_date is not None and moment > ensure_datetime_utc(end_date):
+        return False
+    return True
+
+
 def fetch_snapchat_data(
     api: "SnapchatAdsAPI",
     url: str,
@@ -174,25 +196,21 @@ def fetch_snapchat_data(
 ) -> Iterator[dict]:
     """
     Generic helper to fetch data from Snapchat API.
+
+    Paginates through the response and applies the requested date bounds to each
+    item's `updated_at`, where the resource reports one.
     """
     client = create_client()
     headers = api.get_headers()
 
-    response = client.get(url, headers=headers)
-    response.raise_for_status()
+    for result in paginate(client, headers, url, page_size=1000):
+        items_data = result.get(resource_key, [])
 
-    result = response.json()
-
-    if result.get("request_status", "").upper() != "SUCCESS":
-        raise ValueError(f"Request failed: {result.get('request_status')} - {result}")
-
-    items_data = result.get(resource_key, [])
-
-    for item in items_data:
-        if item.get("sub_request_status", "").upper() == "SUCCESS":
-            data = item.get(item_key, {})
-            if data:
-                yield data
+        for item in items_data:
+            if item.get("sub_request_status", "").upper() == "SUCCESS":
+                data = item.get(item_key, {})
+                if data and item_in_date_range(data, start_date, end_date):
+                    yield data
 
 
 def fetch_snapchat_data_with_params(

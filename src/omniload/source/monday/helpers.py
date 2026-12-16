@@ -1,6 +1,7 @@
 from typing import Any, Dict, Iterator, Optional
 
 from omniload.util.http import create_client
+from omniload.util.time import ensure_datetime_utc
 
 from .settings import (
     ACCOUNT_QUERY,
@@ -17,6 +18,44 @@ from .settings import (
     WEBHOOKS_QUERY,
     WORKSPACES_QUERY,
 )
+
+
+def date_arg(value: Any = None) -> Optional[str]:
+    """Normalize an incremental cursor to the GraphQL API's date format."""
+    if value in (None, ""):
+        return None
+    return ensure_datetime_utc(value).to_date_string()
+
+
+def in_incremental_range(
+    item: Dict[str, Any],
+    key: str,
+    last_value: Any = None,
+    end_value: Any = None,
+) -> bool:
+    """Return whether an item's incremental timestamp lies in the run window."""
+    value = item.get(key)
+    if value in (None, ""):
+        return True
+    try:
+        moment = ensure_datetime_utc(value)
+    except (TypeError, ValueError):
+        return True
+    if last_value not in (None, ""):
+        try:
+            start = ensure_datetime_utc(last_value)
+        except (TypeError, ValueError):
+            start = None
+        if start is not None and moment < start:
+            return False
+    if end_value not in (None, ""):
+        try:
+            end = ensure_datetime_utc(end_value)
+        except (TypeError, ValueError):
+            end = None
+        if end is not None and moment > end:
+            return False
+    return True
 
 
 def _paginate(

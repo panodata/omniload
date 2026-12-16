@@ -44,6 +44,42 @@ from .settings import (
 )
 
 
+def _date_prefix(value) -> str:
+    if hasattr(value, "to_date_string"):
+        return value.to_date_string()
+    return str(value)[:10]
+
+
+def filter_by_date_range(records, time_field, start=None, end=None):
+    """Filter API records by the date prefix of their timestamp field."""
+    start_date = _date_prefix(start) if start else None
+    end_date = _date_prefix(end) if end else None
+    filtered = []
+    for record in records:
+        value = record.get(time_field)
+        if not value:
+            if end_date:
+                continue
+            filtered.append(record)
+            continue
+        record_date = str(value)[:10]
+        if start_date and record_date < start_date:
+            continue
+        if end_date and record_date > end_date:
+            continue
+        filtered.append(record)
+    return filtered
+
+
+def updated_since_timestamp(value):
+    """Coerce an incremental cursor value to the API's Unix timestamp."""
+    if value in (None, ""):
+        return None
+    if isinstance(value, (int, float)):
+        return int(value)
+    return int(pendulum.parse(str(value)).timestamp())
+
+
 def _create_facebook_insights_resource(
     accounts: list,
     start_date,
@@ -167,15 +203,6 @@ def facebook_ads_source(
         for acc_id in account_ids
     ]
 
-    def filter_by_end_date(records, time_field):
-        if not interval_end:
-            return records
-        return [
-            r
-            for r in records
-            if r.get(time_field) and r[time_field][:10] <= interval_end
-        ]
-
     @dlt.resource(primary_key="id", write_disposition="merge")
     def campaigns(
         fields: Sequence[str] = DEFAULT_CAMPAIGN_FIELDS,
@@ -184,11 +211,21 @@ def facebook_ads_source(
             "updated_time", initial_value=interval_start
         ),
     ) -> Iterator[TDataItems]:
+        updated_since = updated_since_timestamp(updated_at.last_value or interval_start)
         for account in accounts:
             for chunk in get_data_chunked(
-                account.get_campaigns, fields, states, chunk_size
+                account.get_campaigns,
+                fields,
+                states,
+                chunk_size,
+                updated_since=updated_since,
             ):
-                filtered = filter_by_end_date(chunk, "updated_time")
+                filtered = filter_by_date_range(
+                    chunk,
+                    "updated_time",
+                    updated_at.last_value,
+                    updated_at.end_value or interval_end,
+                )
                 if filtered:
                     yield filtered
 
@@ -206,7 +243,7 @@ def facebook_ads_source(
             for chunk in get_data_chunked(
                 account.get_ads, fields, states, chunk_size, updated_since=updated_since
             ):
-                filtered = filter_by_end_date(chunk, "updated_time")
+                filtered = filter_by_date_range(chunk, "updated_time", end=interval_end)
                 if filtered:
                     yield filtered
 
@@ -228,7 +265,7 @@ def facebook_ads_source(
                 chunk_size,
                 updated_since=updated_since,
             ):
-                filtered = filter_by_end_date(chunk, "updated_time")
+                filtered = filter_by_date_range(chunk, "updated_time", end=interval_end)
                 if filtered:
                     yield filtered
 
@@ -246,7 +283,12 @@ def facebook_ads_source(
         for item in items:
             ad = Ad(item["id"])
             for chunk in get_data_chunked(ad.get_leads, fields, states, chunk_size):
-                filtered = filter_by_end_date(chunk, "created_time")
+                filtered = filter_by_date_range(
+                    chunk,
+                    "created_time",
+                    updated_at.last_value,
+                    updated_at.end_value or interval_end,
+                )
                 if filtered:
                     yield filtered
 

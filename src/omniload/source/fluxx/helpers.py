@@ -7,6 +7,8 @@ import requests
 import tldextract
 from dlt.common import json
 
+from omniload.util.time import ensure_datetime_utc
+
 FLUXX_OAUTH_TOKEN_PATH = "/oauth/token"  # noqa: S105
 FLUXX_API_V2_PATH = "/api/rest/v2"
 
@@ -128,23 +130,29 @@ def paginate_fluxx_resource(
         page += 1
 
 
-def get_date_range(updated_at, start_date):
-    """Extract current start and end dates from incremental state."""
-    if updated_at.last_value:
-        current_start_date = pendulum.parse(updated_at.last_value)
-    else:
-        current_start_date = (
-            pendulum.parse(start_date)
-            if start_date
-            else pendulum.now().subtract(days=30)
-        )
+def item_in_date_range(
+    item: Dict[str, Any],
+    start_date: Optional[pendulum.DateTime] = None,
+    end_date: Optional[pendulum.DateTime] = None,
+) -> bool:
+    """Return whether an item's updated/created timestamp falls in the range.
 
-    if updated_at.end_value:
-        current_end_date = pendulum.parse(updated_at.end_value)
-    else:
-        current_end_date = pendulum.now(tz="UTC")
-
-    return current_start_date, current_end_date
+    The Fluxx list endpoints do not share one filterable timestamp column across
+    resources, so apply the run's interval to the response items. Items without a
+    known timestamp are kept rather than dropped.
+    """
+    value = item.get("updated_at") or item.get("created_at")
+    if value in (None, ""):
+        return True
+    try:
+        moment = ensure_datetime_utc(value)
+    except (TypeError, ValueError):
+        return True
+    if start_date is not None and moment < ensure_datetime_utc(start_date):
+        return False
+    if end_date is not None and moment > ensure_datetime_utc(end_date):
+        return False
+    return True
 
 
 def create_dynamic_resource(
@@ -180,7 +188,13 @@ def create_dynamic_resource(
             params=params,
             page_size=100,
         ):
-            yield [normalize_fluxx_item(item, fields_to_extract) for item in page]  # type: ignore
+            items = [
+                normalize_fluxx_item(item, fields_to_extract)  # type: ignore
+                for item in page
+                if item_in_date_range(item, start_date, end_date)
+            ]
+            if items:
+                yield items
 
     return fluxx_resource
 

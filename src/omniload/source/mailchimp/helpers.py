@@ -6,6 +6,8 @@ from typing import Any, Iterator
 
 import dlt
 
+from omniload.util.time import ensure_datetime_utc
+
 
 def fetch_paginated(
     session,
@@ -56,6 +58,52 @@ def fetch_paginated(
         offset += count
 
 
+def _nested_value(item: dict[str, Any], key: str) -> Any:
+    value: Any = item
+    for part in key.split("."):
+        if not isinstance(value, dict):
+            return None
+        value = value.get(part)
+    return value
+
+
+def in_incremental_range(
+    item: dict[str, Any],
+    key: str,
+    last_value: Any = None,
+    end_value: Any = None,
+) -> bool:
+    """Return whether an item's incremental key lies inside the run's window.
+
+    Mailchimp exposes its incremental timestamp under different names per
+    endpoint (including nested paths such as ``last_message.timestamp``). Items
+    without a usable timestamp are kept so a schema change cannot silently drop
+    data.
+    """
+    value = _nested_value(item, key)
+    if value in (None, ""):
+        return True
+    try:
+        moment = ensure_datetime_utc(value)
+    except (TypeError, ValueError):
+        return True
+    if last_value not in (None, ""):
+        try:
+            start = ensure_datetime_utc(last_value)
+        except (TypeError, ValueError):
+            start = None
+        if start is not None and moment < start:
+            return False
+    if end_value not in (None, ""):
+        try:
+            end = ensure_datetime_utc(end_value)
+        except (TypeError, ValueError):
+            end = None
+        if end is not None and moment > end:
+            return False
+    return True
+
+
 def create_merge_resource(
     base_url: str,
     session,
@@ -94,7 +142,11 @@ def create_merge_resource(
         ),
     ) -> Iterator[dict[str, Any]]:
         url = f"{base_url}/{path}"
-        yield from fetch_paginated(session, url, auth, data_key=key)
+        for item in fetch_paginated(session, url, auth, data_key=key):
+            if in_incremental_range(
+                item, ik, updated_at.last_value, updated_at.end_value
+            ):
+                yield item
 
     return fetch_data
 
