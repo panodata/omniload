@@ -1,9 +1,10 @@
 from typing import Any
 
-from testcontainers.clickhouse import ClickHouseContainer
-from testcontainers.mongodb import MongoDbContainer
-from testcontainers.mysql import MySqlContainer
-from testcontainers.postgres import PostgresContainer
+from testcontainers.community.clickhouse import ClickHouseContainer
+from testcontainers.community.cratedb import CrateDBContainer
+from testcontainers.community.mongodb import MongoDbContainer
+from testcontainers.community.mysql import MySqlContainer
+from testcontainers.community.postgres import PostgresContainer
 
 from tests.util.container.impl.clickhouse import ClickhouseService
 from tests.util.container.impl.duckdb import EphemeralDuckDb
@@ -38,6 +39,7 @@ COUCHBASE_IMAGE = "docker.io/couchbase:7.6.9"
 # Privileged, amd64 only and 12 GB unpacked, so tests/warehouse/db/test_exasol.py
 # starts it on demand and only when OMNILOAD_TEST_EXASOL is set.
 EXASOL_IMAGE = "docker.io/exasol/docker-db:2026.1.2"
+CRATEDB_IMAGE = "docker.io/crate/crate:6.5.3"
 FLOCI_IMAGE = "docker.io/floci/floci:1.5.25"
 GCS_FAKE_SERVER_IMAGE = "docker.io/fsouza/fake-gcs-server:1.55.1"
 KAFKA_IMAGE = "docker.io/confluentinc/cp-kafka:7.6.0"
@@ -98,6 +100,17 @@ def get_remote_filesystem_services() -> dict[str, DockerService]:
 registry = ServiceRegistry(
     clickhouse=ClickhouseService(
         "clickhouse", lambda: ClickHouseContainer(CLICKHOUSE_IMAGE)
+    ),
+    cratedb=DockerService(
+        "cratedb",
+        lambda: CrateDBContainer(
+            CRATEDB_IMAGE,
+            cmd_opts=[
+                # The test suite creates lots of tables which are currently not purged.
+                # Raise the default shard limit so the whole suite fits into one cluster.
+                ("cluster.max_shards_per_node", "10000"),
+            ],
+        ),
     ),
     duckdb_source=EphemeralDuckDb(),
     duckdb_destination=EphemeralDuckDb(),
