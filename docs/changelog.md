@@ -35,6 +35,10 @@
   on the same server. An incremental job that keeps its `--pipelines-dir` loads
   only new rows into the newly targeted collection after the upgrade; run once
   with `--full-refresh` to load the older rows into it too.
+- SQL: With `--sql-backend adbcbridge`, a password may hold any character. One
+  with a `}`, or with a `{` at its start, broke the ODBC connection string derived
+  from the source URI. For PostgreSQL and CrateDB, one with a `%` or a `+` was
+  URL-decoded a second time, and a user or database name with a `}` was not found.
 
 ## 2026/12/11 v0.26.0
 

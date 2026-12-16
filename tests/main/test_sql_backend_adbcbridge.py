@@ -80,6 +80,54 @@ def test_a_value_carrying_the_separator_is_braced():
     assert "Pwd={p;q};" in uri
 
 
+@pytest.mark.parametrize(
+    ("password", "expected"),
+    [
+        ("p}q", "{p}}q}"),
+        ("}", "{}}}"),
+        ("{pq}", "{{pq}}}"),
+        ("{pq", "{{pq}"),
+        ("a};b", "{a}};b}"),
+        (" p=q@ ", " p=q@ "),
+    ],
+)
+@pytest.mark.parametrize("scheme", ["crate", "mssql", "mysql", "postgresql"])
+def test_a_password_in_braces_doubles_the_closing_one(scheme, password, expected):
+    url = sqlalchemy.URL.create(scheme, "u", password, "h", database="d")
+    assert f"={expected};" in odbc_uri_from_url(url)
+
+
+@pytest.mark.parametrize(
+    ("scheme", "expected"),
+    [("postgresql", "Pwd={p%41+q};"), ("mssql", "Pwd=p%41+q;")],
+)
+def test_a_password_psqlodbc_would_decode_is_braced(scheme, expected):
+    """psqlodbc URL-decodes a password outside braces, and no other driver does."""
+    url = sqlalchemy.URL.create(scheme, "u", "p%41+q", "h", database="d")
+    assert expected in odbc_uri_from_url(url)
+
+
+@pytest.mark.parametrize(
+    ("scheme", "name", "expected"),
+    [
+        ("mssql", "a}b", "{a}}b}"),
+        ("mssql", "{ab}", "{{ab}}}"),
+        # psqlodbc does not take these two out of braces.
+        ("postgresql", "a}b", "a}b"),
+        ("postgresql", "{ab}", "{ab}"),
+        # It cannot be given this one, which must not connect as `a`.
+        ("postgresql", "a;b", "{a;b}"),
+    ],
+)
+def test_a_user_or_database_name_is_quoted_as_the_driver_reads_it(
+    scheme, name, expected
+):
+    uri = odbc_uri_from_url(sqlalchemy.URL.create(scheme, name, "p", "h", database="d"))
+    assert f"Uid={expected};" in uri
+    uri = odbc_uri_from_url(sqlalchemy.URL.create(scheme, "u", "p", "h", database=name))
+    assert f"Database={expected};" in uri
+
+
 def test_an_unknown_scheme_asks_for_an_explicit_odbc_uri():
     with pytest.raises(ValidationError, match="--sql-odbc-uri"):
         odbc_uri_from_url("sqlite:///some.db")

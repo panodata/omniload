@@ -14,6 +14,7 @@ import pytest
 import sqlalchemy
 
 from omniload import run_ingest
+from omniload.source.sql_database.odbc import odbc_uri_from_url
 from tests.util import invoke_ingest_command
 from tests.util.common import get_random_string
 from tests.util.db import get_query_result
@@ -93,6 +94,49 @@ def _sample_table(engine, schema):
 
 def _rows(uri, query):
     return get_query_result(uri, query)
+
+
+#: The end of a user name and a password, with what a connection string has to quote
+#: or must not. psqlodbc URL-decodes a password outside braces (`p%41+q`), and takes
+#: braces around a user name as part of it.
+CREDENTIALS = [
+    ("", "p}q"),
+    ("", "{pq}"),
+    ("", "{pq"),
+    ("", "a};b"),
+    ("", "p;q"),
+    ("", " pq "),
+    ("", "p%41+q"),
+    ("}", "plain"),
+]
+
+
+def _connects(source_uri: str, username: str, password: str) -> None:
+    import adbcbridge
+
+    url = sqlalchemy.make_url(source_uri).set(username=username, password=password)
+    with adbcbridge.connect(uri=odbc_uri_from_url(url), autocommit=True) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1")
+            assert cur.fetchone() == (1,)
+
+
+@needs_psqlodbc
+@pytest.mark.parametrize(("suffix", "password"), CREDENTIALS)
+def test_postgresql_takes_credentials_as_they_are(suffix, password):
+    source_uri = _postgresql_uri()
+    username = f"adbcbridge_{get_random_string(5)}{suffix}"
+    engine = sqlalchemy.create_engine(source_uri)
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            f"CREATE ROLE \"{username}\" LOGIN PASSWORD '{password.replace('%', '%%')}'"
+        )
+    try:
+        _connects(source_uri, username, password)
+    finally:
+        with engine.begin() as conn:
+            conn.exec_driver_sql(f'DROP ROLE "{username}"')
+        engine.dispose()
 
 
 @needs_psqlodbc
@@ -351,10 +395,38 @@ def test_cratedb_over_the_postgresql_wire(cratedb, monkeypatch, tmp_path):
     assert rows == [(1, 1.5, "héllo wörld"), (2, None, None), (3, 3.25, "plain")]
 
 
-@pytest.mark.skipif(
+needs_mssql = pytest.mark.skipif(
     registry.mssql is None or not _msodbcsql_available(),
     reason="SQL Server container or its ODBC driver not available",
 )
+
+
+@needs_mssql
+@pytest.mark.parametrize(("suffix", "password"), CREDENTIALS)
+def test_mssql_takes_credentials_as_they_are(suffix, password):
+    assert registry.mssql is not None
+    source_uri = registry.mssql.start()
+    username = f"adbcbridge_{get_random_string(5)}{suffix}"
+    engine = sqlalchemy.create_engine(source_uri)
+    quoted = f"[{username}]"
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            f"CREATE LOGIN {quoted} WITH PASSWORD = N'{password}', CHECK_POLICY = OFF"
+        )
+        database = conn.exec_driver_sql("SELECT DB_NAME()").scalar()
+        if database != "master":
+            conn.exec_driver_sql(f"CREATE USER {quoted} FOR LOGIN {quoted}")
+    try:
+        _connects(source_uri, username, password)
+    finally:
+        with engine.begin() as conn:
+            if database != "master":
+                conn.exec_driver_sql(f"DROP USER {quoted}")
+            conn.exec_driver_sql(f"DROP LOGIN {quoted}")
+        engine.dispose()
+
+
+@needs_mssql
 def test_mssql_reads_the_same_rows_as_the_sqlalchemy_backend(tmp_path):
     assert registry.mssql is not None
     source_uri = registry.mssql.start()

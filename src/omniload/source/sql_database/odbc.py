@@ -76,12 +76,29 @@ def _driver(family: str, url: URL) -> str:
     return DEFAULT_DRIVERS[family]
 
 
-def _keyword(key: str, value: t.Any) -> str:
+def _keyword(key: str, value: t.Any, special: str = ";{}") -> str:
+    """Render one ``key=value;`` pair, in braces if it holds a special character.
+
+    ODBC ends a braced value at the first single ``}``, so one inside it is doubled.
+    """
     text = str(value)
-    if ";" in text or "}" in text:
-        # ODBC's quoting rule for a value carrying the separator.
-        text = "{" + text + "}"
+    if any(character in text for character in special):
+        text = "{" + text.replace("}", "}}") + "}"
     return f"{key}={text};"
+
+
+def _psqlodbc_name(key: str, value: t.Any) -> str:
+    """Render a user or database name, where psqlodbc takes braces literally.
+
+    A name holding a ``;`` cannot be given to it at all. In braces the connection
+    fails, where the bare name would be cut short and name another user or database.
+    """
+    return _keyword(key, value, special=";")
+
+
+def _psqlodbc_password(value: t.Any) -> str:
+    """Render a password, which psqlodbc URL-decodes unless it is in braces."""
+    return _keyword("Pwd", value, special=";{}%+")
 
 
 def odbc_uri_from_url(
@@ -138,21 +155,21 @@ def odbc_uri_from_url(
         if port is None or port == CRATEDB_HTTP_PORT:
             port = CRATEDB_PG_PORT
         parts.append(_keyword("Port", port))
-        parts.append(_keyword("Database", url.database or "doc"))
-        parts.append(_keyword("Uid", url.username or "crate"))
+        parts.append(_psqlodbc_name("Database", url.database or "doc"))
+        parts.append(_psqlodbc_name("Uid", url.username or "crate"))
     else:
         parts.append(_keyword("Port", url.port or 5432))
         if url.database:
-            parts.append(_keyword("Database", url.database))
+            parts.append(_psqlodbc_name("Database", url.database))
         if url.username:
-            parts.append(_keyword("Uid", url.username))
+            parts.append(_psqlodbc_name("Uid", url.username))
         sslmode = url.query.get("sslmode")
         if sslmode:
             parts.append(
                 _keyword("SSLmode", sslmode if isinstance(sslmode, str) else sslmode[0])
             )
     if url.password:
-        parts.append(_keyword("Pwd", url.password))
+        parts.append(_psqlodbc_password(url.password))
     if text_cap is not None:
         parts.append(_keyword("MaxLongVarcharSize", text_cap))
         parts.append(_keyword("MaxVarcharSize", text_cap))
