@@ -33,7 +33,7 @@ embeddable Python API. These guidelines apply to the whole repository.
   with an italic disclaimer. Include the finding count and model name when known.
   Report tests or runtime checks only if performed. Omit unknown details; do not guess.
   For a review, include the reviewed commit, model, and review scope when known.
-  Example format (reply): *LLM-assisted reply using [model].
+  Example format (description and reply): *LLM-assisted {description,reply} using [model].
   [N] findings. Please verify.*
   Example format (review): *LLM-assisted review of [commit] using [model] ([scope]).
   [N] findings. Please verify.*
