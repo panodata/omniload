@@ -161,7 +161,7 @@ class CollectionLoader:
         if not isinstance(value, str):
             return [value]
 
-        if self.cursor_field == "_id" and _OBJECT_ID_HEX_PATTERN.fullmatch(value):
+        if _OBJECT_ID_HEX_PATTERN.fullmatch(value):
             return [value, ObjectId(value)]
 
         if self._cursor_field_is_decimal():

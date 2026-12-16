@@ -146,6 +146,40 @@ def test_object_id_cursor_filters_both_the_string_and_the_object_id():
     assert collection.probes == []
 
 
+def test_object_id_cursor_on_a_non_id_field_filters_both_representations():
+    """ObjectId values can be stored in any field, not only in `_id`."""
+    collection = FakeCollection()
+    loader = _loader(collection, _incremental(OBJECT_ID_START, cursor_path="ref"))
+
+    assert list(loader.load_documents({})) == []
+
+    assert collection.filters == [
+        {
+            "$or": [
+                {"ref": {"$gte": OBJECT_ID_START}},
+                {"ref": {"$gte": ObjectId(OBJECT_ID_START)}},
+            ]
+        }
+    ]
+
+
+def test_a_plain_24_character_hex_string_keeps_the_string_branch():
+    """A real text field with a 24-hex value still matches by its string."""
+    collection = FakeCollection()
+    loader = _loader(collection, _incremental(OBJECT_ID_START, cursor_path="code"))
+
+    assert list(loader.load_documents({})) == []
+
+    assert collection.filters == [
+        {
+            "$or": [
+                {"code": {"$gte": OBJECT_ID_START}},
+                {"code": {"$gte": ObjectId(OBJECT_ID_START)}},
+            ]
+        }
+    ]
+
+
 def test_object_id_cursor_converts_end_bounds_in_every_or_branch():
     collection = FakeCollection()
     loader = _loader(
