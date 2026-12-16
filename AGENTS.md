@@ -17,14 +17,17 @@ Use [uv] for Python. Create the Python environment and install the development,
 test, and connector extras:
 
 ```sh
-uv venv --python 3.13 --seed .venv
+uv venv --python 3.14 --seed .venv
 source .venv/bin/activate
 uv pip install --upgrade --editable='.[full,develop,test]'
 ```
 
 For core-only work, `.[develop,test]` is enough. Add a connector extra when you
-touch it, for example `uv pip install --editable='.[develop,test,oracle]'`. The
-documentation tasks below install `docs/requirements.txt` themselves.
+touch it, for example `uv pip install --editable='.[develop,test,oracle]'`.
+
+The Sphinx tasks below install `docs/requirements.txt` themselves. `poe docs-lint`
+also needs the [Vale] binary on `PATH`; install it separately, for example with
+`brew install vale` on macOS or from the [Vale releases].
 
 Non-interactive shells do not keep the activation. Prefix commands with `uv run`.
 
@@ -140,7 +143,9 @@ When adding a source or destination, read the closest existing connector first.
   load jobs.
 - Add sensible and concise docstrings on classes, methods, and functions. In
   situations that satisfy it, be more verbose but easy to understand.
-- Keep code compatible with Python 3.10. CI also tests Python 3.14 and 3.15.
+- Keep code compatible with Python 3.10 and newer; see `requires-python` in
+  `pyproject.toml` and the CI matrix in `.github/workflows/tests.yml` for the
+  versions currently tested.
 
 ## Tests
 
@@ -155,7 +160,6 @@ When adding a source or destination, read the closest existing connector first.
   `--numprocesses auto`; use `-n0 --no-cov` only for a focused run.
 - Markers are `integration` and `odbc`. Add the marker when a test needs Docker,
   external credentials, or an ODBC driver manager.
-- Keep code compatible with Python 3.10. CI runs 3.10, 3.14, and 3.15.
 
 ## Documentation
 
@@ -185,5 +189,7 @@ When adding a source or destination, read the closest existing connector first.
 
 [uv]: https://docs.astral.sh/uv/
 [dlt]: https://github.com/dlt-hub/dlt
-[dlt-filesystem]: https://github.com/panodata/dlt-filesystem
+[dlt-filesystem]: https://github.com/dlt-contrib/dlt-filesystem
 [PyPI]: https://pypi.org/
+[Vale]: https://vale.sh/docs/install
+[Vale releases]: https://github.com/errata-ai/vale/releases
