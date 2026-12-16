@@ -524,7 +524,7 @@ def test_a_valid_dry_run_sends_nothing(recorder, csv_load):
 
 
 def test_a_failing_dry_run_sends_nothing(recorder, csv_load):
-    with pytest.raises(NotImplementedError):
+    with pytest.raises(ValidationError, match="Unsupported destination scheme"):
         run_ingest(
             **{**csv_load, "dest_uri": "nope://x"},
             notify=[recorder.url()],
