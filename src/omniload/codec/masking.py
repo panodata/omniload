@@ -231,92 +231,85 @@ class MaskingEngine:
         return int(self.token_cache[val_str])
 
     # Numeric masking
-    def _round_number(self, value: Any, precision: int) -> Any:
-        if value is None:
-            return value
+    def _as_number(self, value: Any, algorithm: str) -> float:
+        """Read `value` as a number, or fail without printing the value."""
         try:
-            num = float(value)
-            return round(num / precision) * precision
-        except (ValueError, TypeError):
+            return float(value)
+        except (ValueError, TypeError) as exc:
+            raise ValueError(
+                f"Cannot apply {algorithm!r} mask: the value is not a number"
+            ) from exc
+
+    def _round_number(self, value: Any, precision: int) -> Any:
+        if _loads_as_null(value):
             return value
+        num = self._as_number(value, "round")
+        return round(num / precision) * precision
 
     def _range_mask(self, value: Any, bucket_size: int) -> Any:
-        if value is None:
+        if _loads_as_null(value):
             return value
-        try:
-            num = float(value)
-            lower = int(num // bucket_size) * bucket_size
-            upper = lower + bucket_size
-            return f"{lower}-{upper}"
-        except (ValueError, TypeError):
-            return value
+        num = self._as_number(value, "range")
+        lower = int(num // bucket_size) * bucket_size
+        upper = lower + bucket_size
+        return f"{lower}-{upper}"
 
     def _add_noise(self, value: Any, noise_level: float) -> Any:
-        if value is None:
+        if _loads_as_null(value):
             return value
-        try:
-            num = float(value)
-            noise = random.uniform(-noise_level, noise_level) * abs(num)
-            result = num + noise
-            if isinstance(value, int):
-                return int(result)
-            return result
-        except (ValueError, TypeError):
-            return value
+        num = self._as_number(value, "noise")
+        noise = random.uniform(-noise_level, noise_level) * abs(num)
+        result = num + noise
+        if isinstance(value, int):
+            return int(result)
+        return result
 
     # Date masking
-    def _date_shift(self, value: Any, max_days: int) -> Any:
-        if value is None:
-            return value
+    def _as_date(self, value: Any, algorithm: str) -> datetime:
+        """Read `value` as a date string, or fail without printing the value."""
+        try:
+            from dateutil import parser
 
+            if not isinstance(value, str):
+                raise TypeError("not a date string")
+            return parser.parse(value)
+        except (ValueError, TypeError) as exc:
+            raise ValueError(
+                f"Cannot apply {algorithm!r} mask: the value is not a date"
+            ) from exc
+
+    def _date_shift(self, value: Any, max_days: int) -> Any:
         if isinstance(value, (date, datetime)):
             shift_days = random.randint(-max_days, max_days)
             return value + timedelta(days=shift_days)
 
-        # Try to parse string dates
-        try:
-            from dateutil import parser
-
-            dt = parser.parse(str(value))
-            shift_days = random.randint(-max_days, max_days)
-            result = dt + timedelta(days=shift_days)
-            if isinstance(value, str):
-                return result.strftime("%Y-%m-%d")
-            return result
-        except Exception:
+        if _loads_as_null(value):
             return value
+
+        dt = self._as_date(value, "date_shift")
+        shift_days = random.randint(-max_days, max_days)
+        # An out-of-range shift fails the run rather than loading the date in clear.
+        result = dt + timedelta(days=shift_days)
+        return result.strftime("%Y-%m-%d")
 
     def _year_only(self, value: Any) -> Any:
-        if value is None:
-            return value
-
         if isinstance(value, (date, datetime)):
             return value.year
 
-        # Try to parse string dates
-        try:
-            from dateutil import parser
-
-            dt = parser.parse(str(value))
-            return dt.year
-        except Exception:
+        if _loads_as_null(value):
             return value
+
+        return self._as_date(value, "year_only").year
 
     def _month_year(self, value: Any) -> Any:
-        if value is None:
-            return value
-
         if isinstance(value, (date, datetime)):
             return f"{value.year}-{value.month:02d}"
 
-        # Try to parse string dates
-        try:
-            from dateutil import parser
-
-            dt = parser.parse(str(value))
-            return f"{dt.year}-{dt.month:02d}"
-        except Exception:
+        if _loads_as_null(value):
             return value
+
+        dt = self._as_date(value, "month_year")
+        return f"{dt.year}-{dt.month:02d}"
 
 
 def non_deterministic_masks(mask_configs: list[str]) -> list[str]:

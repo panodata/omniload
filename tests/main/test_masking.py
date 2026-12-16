@@ -179,9 +179,13 @@ class TestMaskingEngine(unittest.TestCase):
         result = self.engine._round_number(37.5, 10)
         self.assertEqual(result, 40)
 
-        # Test non-numeric value
-        result = self.engine._round_number("not_a_number", 10)
-        self.assertEqual(result, "not_a_number")
+        # A value that is not a number cannot be masked: fail without naming it.
+        for text in ("not_a_number", ""):
+            with self.assertRaises(ValueError) as raised:
+                self.engine._round_number(text, 10)
+            self.assertIn("round", str(raised.exception))
+            if text:
+                self.assertNotIn(text, str(raised.exception))
 
         # Test None handling
         self.assertIsNone(self.engine._round_number(None, 10))
@@ -193,9 +197,13 @@ class TestMaskingEngine(unittest.TestCase):
         result = self.engine._range_mask(234, 100)
         self.assertEqual(result, "200-300")
 
-        # Test non-numeric value
-        result = self.engine._range_mask("not_a_number", 100)
-        self.assertEqual(result, "not_a_number")
+        # A value that is not a number cannot be masked: fail without naming it.
+        for text in ("not_a_number", ""):
+            with self.assertRaises(ValueError) as raised:
+                self.engine._range_mask(text, 100)
+            self.assertIn("range", str(raised.exception))
+            if text:
+                self.assertNotIn(text, str(raised.exception))
 
         # Test None handling
         self.assertIsNone(self.engine._range_mask(None, 100))
@@ -215,9 +223,13 @@ class TestMaskingEngine(unittest.TestCase):
         result = self.engine._add_noise(100.5, 0.1)
         self.assertIsInstance(result, float)
 
-        # Test non-numeric value
-        result = self.engine._add_noise("not_a_number", 0.1)
-        self.assertEqual(result, "not_a_number")
+        # A value that is not a number cannot be masked: fail without naming it.
+        for text in ("not_a_number", ""):
+            with self.assertRaises(ValueError) as raised:
+                self.engine._add_noise(text, 0.1)
+            self.assertIn("noise", str(raised.exception))
+            if text:
+                self.assertNotIn(text, str(raised.exception))
 
         # Test None handling
         self.assertIsNone(self.engine._add_noise(None, 0.1))
@@ -235,9 +247,13 @@ class TestMaskingEngine(unittest.TestCase):
         result = self.engine._year_only("2024-03-15")
         self.assertEqual(result, 2024)
 
-        # Test invalid date string
-        result = self.engine._year_only("not_a_date")
-        self.assertEqual(result, "not_a_date")
+        # A value that is not a date cannot be masked: fail without naming it.
+        for text in ("not_a_date", ""):
+            with self.assertRaises(ValueError) as raised:
+                self.engine._year_only(text)
+            self.assertIn("year_only", str(raised.exception))
+            if text:
+                self.assertNotIn(text, str(raised.exception))
 
         # Test None handling
         self.assertIsNone(self.engine._year_only(None))
@@ -255,12 +271,35 @@ class TestMaskingEngine(unittest.TestCase):
         result = self.engine._month_year("2024-03-15")
         self.assertEqual(result, "2024-03")
 
-        # Test invalid date string
-        result = self.engine._month_year("not_a_date")
-        self.assertEqual(result, "not_a_date")
+        # A value that is not a date cannot be masked: fail without naming it.
+        for text in ("not_a_date", ""):
+            with self.assertRaises(ValueError) as raised:
+                self.engine._month_year(text)
+            self.assertIn("month_year", str(raised.exception))
+            if text:
+                self.assertNotIn(text, str(raised.exception))
 
         # Test None handling
         self.assertIsNone(self.engine._month_year(None))
+
+    def test_date_shift(self):
+        random.seed(42)
+        result = self.engine._date_shift(date(2024, 3, 15), 0)
+        self.assertEqual(result, date(2024, 3, 15))
+
+        result = self.engine._date_shift("2024-03-15", 0)
+        self.assertEqual(result, "2024-03-15")
+
+        # A value that is not a date cannot be masked: fail without naming it.
+        for text in ("not_a_date", ""):
+            with self.assertRaises(ValueError) as raised:
+                self.engine._date_shift(text, 30)
+            self.assertIn("date_shift", str(raised.exception))
+            if text:
+                self.assertNotIn(text, str(raised.exception))
+
+        # Test None handling
+        self.assertIsNone(self.engine._date_shift(None, 30))
 
     def test_get_masking_function(self):
         # Test hash algorithms
@@ -390,6 +429,34 @@ class TestCreateMaskingMapper(unittest.TestCase):
         row2 = {"value": 123}
         result2 = mapper(row2)
         self.assertEqual(result2["value"], 120)
+
+    def test_a_text_value_a_numeric_mask_cannot_read_fails_the_dict_row(self):
+        # A text column configured as `note:round:10` must not load its values in
+        # clear: the message names the column and the mask, never the value.
+        mapper = create_masking_mapper(["note:round:10"])
+
+        for text in ("Alice's private note", ""):
+            with self.assertRaises(ValueError) as raised:
+                mapper({"note": text, "id": 1})
+            message = str(raised.exception)
+            self.assertIn("note", message)
+            self.assertIn("round", message)
+            if text:
+                self.assertNotIn(text, message)
+
+    def test_a_text_value_a_numeric_mask_cannot_read_fails_an_arrow_item(self):
+        import pyarrow as pa
+
+        mapper = create_masking_mapper(["note:round:10"])
+        for kind in (pa.table, pa.record_batch):
+            for text in ("Alice's private note", ""):
+                item = kind({"note": [text], "id": [1]})
+                with self.assertRaises(ValueError) as raised:
+                    mapper(item)
+                message = str(raised.exception)
+                self.assertIn("round", message)
+                if text:
+                    self.assertNotIn(text, message)
 
     def test_create_masking_mapper_arrow_items(self):
         import pyarrow as pa
@@ -526,11 +593,12 @@ class TestMaskingArrowParity(unittest.TestCase):
             self.assertEqual(result.column("v").to_pylist(), ["REDACTED"])
             self.assertNotIn(b"pandas", result.schema.metadata or {})
 
-    def test_a_column_the_mask_returns_unchanged_is_kept_as_it_is(self):
+    def test_a_value_the_mask_cannot_read_is_refused(self):
         import pyarrow as pa
 
         stamp = pa.scalar(1_700_000_000_123_456_789, pa.timestamp("ns", tz="UTC"))
-        # Each mask here does not apply to the values and returns them as they are.
+        # Each mask here cannot read these values, so they fail the run rather
+        # than loading in clear as they are.
         cases = [
             ("year_only", pa.array([2**63 + 1, None], pa.uint64())),
             ("round", pa.array([stamp, None], stamp.type)),
@@ -546,10 +614,10 @@ class TestMaskingArrowParity(unittest.TestCase):
             field = pa.field("v", array.type, metadata={"k": "v"})
             for kind in (pa.Table, pa.RecordBatch):
                 item = kind.from_arrays([array], schema=pa.schema([field]))
-                result = create_masking_mapper([f"v:{algorithm}"])(item)
+                with self.assertRaises(ValueError) as raised:
+                    create_masking_mapper([f"v:{algorithm}"])(item)
 
-                self.assertEqual(result.schema.field("v"), field)
-                self.assertTrue(result.column("v").equals(item.column("v")))
+                self.assertIn(algorithm, str(raised.exception))
 
     def test_an_all_null_masked_column_takes_the_null_type(self):
         # Kept, it would carry its source type into a load whose other batches
@@ -571,16 +639,16 @@ class TestMaskingArrowParity(unittest.TestCase):
                 self.assertEqual(result.column("v").null_count, len(array))
 
     def test_an_all_null_masked_column_takes_the_type_the_mask_gave_it_before(self):
-        # Whether the mask changes the type (sha256) or hands the values back
-        # (round), a later all-NULL column matches what earlier items carried.
+        # Whether the mask changes the type (sha256, range) or keeps it (round,
+        # date_shift), a later all-NULL column matches what earlier items carried.
         import pyarrow as pa
 
         day = date(2024, 1, 2)
         cases = [
             ("sha256", pa.array([1, 2], pa.int64())),
-            ("round", pa.array([day, day], pa.date64())),
-            ("round", pa.array([day, day]).dictionary_encode()),
-            ("round", pa.array([[1], [2]], pa.list_(pa.int64()))),
+            ("round", pa.array([0, 10], pa.int64())),
+            ("range", pa.array([1, 2], pa.int64())),
+            ("date_shift:0", pa.array([day, day], pa.date64())),
         ]
         for algorithm, values in cases:
             for kind in (pa.Table, pa.RecordBatch):
@@ -623,7 +691,9 @@ class TestMaskingArrowParity(unittest.TestCase):
         self.assertEqual(str(two_fields), str(one_field))
         self.assertFalse(two_fields.equals(one_field))
 
-        mapper = create_masking_mapper(["v:round"])
+        # The hash masks either struct, so only a type matched by equality can
+        # give the second one the masked type the first remembered.
+        mapper = create_masking_mapper(["v:sha256"])
         mapper(pa.table({"v": pa.array([{"a": 1, "b": 2}], two_fields)}))
         nulls = mapper(pa.table({"v": pa.nulls(2, one_field), "id": [1, 2]}))
 
@@ -649,7 +719,7 @@ class TestMaskingArrowParity(unittest.TestCase):
         cases = []
         for column_type, large in widths.items():
             batches = [[0, 0, 0], [10, 20, None], [large, 5]]
-            for algorithm in ("round:10", "noise:0", "noise", "year_only"):
+            for algorithm in ("round:10", "noise:0", "noise"):
                 cases.append((column_type, algorithm, batches))
         for column_type in (pa.float16(), pa.float32(), pa.float64()):
             batches = [[0.0, 0.0], [math.nan, math.nan], [1.5, None], [12_345.5, 9.0]]
@@ -758,14 +828,14 @@ class TestMaskingArrowParity(unittest.TestCase):
                 self.assertEqual(later.schema.field("v").type, masked_type)
 
     def test_a_typed_leading_batch_matches_a_column_the_mask_keeps(self):
-        # `round` hands dates back as they are, so the column keeps its own
-        # type, dictionary included; the leading all-NULL batch takes it too.
+        # `email` hands an empty value back as it is, so the binary column keeps
+        # its own type, dictionary included; the leading all-NULL batch takes it.
         import pyarrow as pa
 
-        day = date(2024, 1, 2)
-        for values in (pa.array([day]), pa.array([day]).dictionary_encode()):
+        empty = b""
+        for values in (pa.array([empty]), pa.array([empty]).dictionary_encode()):
             for kind in (pa.Table, pa.RecordBatch):
-                mapper = create_masking_mapper(["v:round"])
+                mapper = create_masking_mapper(["v:email"])
                 nulls = pa.nulls(2, values.type)
                 first = mapper(kind.from_arrays([nulls], ["v"]))
                 later = mapper(kind.from_arrays([values], ["v"]))
@@ -872,14 +942,14 @@ class TestMaskingArrowParity(unittest.TestCase):
             value = result.column("v")[0].as_py()
             self.assertTrue(2**63 < value < 2**64 and value != big)
 
-    def test_dates_beside_values_of_another_kind_are_refused(self):
+    def test_values_of_another_kind_beside_dates_are_refused(self):
         import pyarrow as pa
 
-        # `date_shift` shifts what parses as a date and returns the rest unchanged,
-        # which Arrow would read as microseconds since the epoch.
+        # `date_shift` reads dates and date strings; a number beside them fails
+        # the run rather than loading in clear as microseconds since the epoch.
         for kind in (pa.Table, pa.RecordBatch):
             item = kind.from_arrays([pa.array([2024, 12345678, None])], ["v"])
-            with self.assertRaisesRegex(ValueError, "dates or times"):
+            with self.assertRaisesRegex(ValueError, "date_shift"):
                 create_masking_mapper(["v:date_shift"])(item)
 
     def test_a_datetime_beside_a_date_is_refused(self):
@@ -898,13 +968,22 @@ class TestMaskingArrowParity(unittest.TestCase):
     def test_a_nan_beside_dates_reads_as_null(self):
         import pyarrow as pa
 
-        # `date_shift` returns a NaN as it is, which loads as NULL.
+        # `date_shift` returns a NaN as it is, which loads as NULL rather than
+        # failing as a value it cannot read as a date.
+        both = pa.UnionArray.from_dense(
+            pa.array([0, 1, 1], pa.int8()),
+            pa.array([0, 0, 1], pa.int32()),
+            [
+                pa.array([date(2024, 1, 2)]),
+                pa.array([float("nan"), None]),
+            ],
+        )
         for kind in (pa.Table, pa.RecordBatch):
-            item = kind.from_arrays([pa.array([1.0, float("nan"), None])], ["v"])
+            item = kind.from_arrays([both], ["v"])
             result = create_masking_mapper(["v:date_shift:0"])(item)
 
             self.assertEqual(result.column("v").null_count, 2)
-            self.assertTrue(pa.types.is_timestamp(result.schema.field("v").type))
+            self.assertTrue(pa.types.is_date(result.schema.field("v").type))
 
     def test_a_nat_beside_a_date_reads_as_null(self):
         import pyarrow as pa
@@ -1103,7 +1182,7 @@ def test_a_masked_int32_column_loads_whether_a_batch_changes_or_not(
     assert counts == (20_000, 20_000, 10_000, "BIGINT")
 
 
-@pytest.mark.parametrize("algorithm", ["round:10", "range", "noise:0", "year_only"])
+@pytest.mark.parametrize("algorithm", ["round:10", "range", "noise:0"])
 @pytest.mark.parametrize("nans", ["first", "last", "only"])
 def test_a_masked_float_column_nan_in_a_whole_batch_loads(tmp_path, algorithm, nans):
     # Each row group reaches the mask as its own record batch, one with nothing
