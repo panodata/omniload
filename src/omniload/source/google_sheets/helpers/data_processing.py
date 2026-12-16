@@ -204,7 +204,9 @@ def get_range_headers(headers_metadata: List[DictStrAny], range_name: str) -> Li
     return headers
 
 
-def get_data_types(data_row_metadata: List[DictStrAny]) -> List[TDataType]:
+def get_data_types(
+    data_row_metadata: List[DictStrAny],
+) -> List[Optional[TDataType]]:
     """
     Determines if each column in the first line of a range contains datetime objects.
 
@@ -217,7 +219,7 @@ def get_data_types(data_row_metadata: List[DictStrAny]) -> List[TDataType]:
 
     # get data for 1st column and process them, if empty just return an empty list
     try:
-        data_types: List[TDataType] = []
+        data_types: List[Optional[TDataType]] = []
         for _idx, val_dict in enumerate(data_row_metadata):
             try:
                 data_type = val_dict["effectiveFormat"]["numberFormat"]["type"]
@@ -226,7 +228,7 @@ def get_data_types(data_row_metadata: List[DictStrAny]) -> List[TDataType]:
                 elif data_type == "DATE":
                     data_types.append("date")
             except KeyError:
-                data_types.append(None)  # ty: ignore[invalid-argument-type]
+                data_types.append(None)
         return data_types
     except IndexError:
         return []
@@ -258,7 +260,9 @@ def serial_date_to_datetime(
 
 
 def process_range(
-    sheet_values: List[List[Any]], headers: List[str], data_types: List[TDataType]
+    sheet_values: List[List[Any]],
+    headers: List[str],
+    data_types: List[Optional[TDataType]],
 ) -> Iterator[DictStrAny]:
     """
     Yields lists of values as dictionaries, converts data times and handles empty rows and cells. Please note:
