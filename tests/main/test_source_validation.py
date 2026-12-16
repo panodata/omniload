@@ -6,6 +6,7 @@ from omniload import ValidationError, run_ingest
 from omniload.core.factory import SourceDestinationFactory
 from omniload.error import MissingValueError, UnsupportedResourceError
 from tests.util import invoke_ingest_command
+from tests.util.common import has_exception
 
 
 class _FailingSource:
@@ -56,6 +57,7 @@ def test_cli_reports_source_errors_as_validation_failures(tmp_path, caplog):
     )
 
     assert result.exit_code != 0
+    assert has_exception(result.exception, ValidationError)
     output = result.output + (result.stderr or "")
     assert "Validation failed:" in caplog.text
     assert "api_key" in caplog.text
