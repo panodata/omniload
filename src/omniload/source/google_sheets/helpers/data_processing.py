@@ -227,6 +227,10 @@ def get_data_types(
                     data_types.append("timestamp")
                 elif data_type == "DATE":
                     data_types.append("date")
+                else:
+                    # Non-date formats still need an entry, otherwise every
+                    # following column reads the previous column's type.
+                    data_types.append(None)
             except KeyError:
                 data_types.append(None)
         return data_types

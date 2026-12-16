@@ -1,9 +1,11 @@
 from types import SimpleNamespace
 
 import dlt
+import pendulum
 import pytest
 
 from omniload.source.google_sheets.helpers.data_processing import (
+    get_data_types,
     get_range_headers,
     process_range,
 )
@@ -105,4 +107,33 @@ def test_process_range_drops_values_beyond_headers():
 
     assert list(process_range(rows, headers, [None, None])) == [
         {"name": "alice", "age": 42}
+    ]
+
+
+def test_get_data_types_keeps_one_entry_per_column():
+    data_row = [
+        {"effectiveFormat": {"numberFormat": {"type": "NUMBER"}}},
+        {"effectiveFormat": {"numberFormat": {"type": "DATE_TIME"}}},
+        {"effectiveFormat": {"numberFormat": {"type": "TEXT"}}},
+        {"effectiveFormat": {"numberFormat": {"type": "DATE"}}},
+    ]
+
+    assert get_data_types(data_row) == [None, "timestamp", None, "date"]
+
+
+def test_get_data_types_keeps_number_before_date_aligned():
+    headers = ["count", "created_at"]
+    rows = [[42, 45000]]
+    data_types = get_data_types(
+        [
+            {"effectiveFormat": {"numberFormat": {"type": "NUMBER"}}},
+            {"effectiveFormat": {"numberFormat": {"type": "DATE_TIME"}}},
+        ]
+    )
+
+    assert list(process_range(rows, headers, data_types)) == [
+        {
+            "count": 42,
+            "created_at": pendulum.datetime(2023, 3, 15, tz="UTC"),
+        }
     ]
