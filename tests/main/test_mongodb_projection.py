@@ -8,6 +8,7 @@ handle single-string primary keys.
 """
 
 from types import SimpleNamespace
+from typing import Any, cast
 from unittest import mock
 
 from omniload.source.mongodb.helpers import CollectionLoader
@@ -23,7 +24,9 @@ def make_loader(primary_key):
         row_order="asc",
         primary_key=primary_key,
     )
-    return CollectionLoader(None, None, 10, incremental)
+    return CollectionLoader(
+        cast(Any, None), cast(Any, None), 10, cast(Any, incremental)
+    )
 
 
 def test_inclusion_projection_adds_single_string_primary_key():

@@ -863,13 +863,15 @@ def client_from_credentials(connection_url: str) -> TMongoClient:
     return client
 
 
-def _primary_key_fields(primary_key: Union[str, Iterable[str], None]) -> List[str]:
+def _primary_key_fields(primary_key: Any) -> List[str]:
     """Normalize an incremental primary key to its field names.
 
     `incremental.primary_key` is a single field name, a sequence of field names
-    for a composite key, or `None` when no primary key was configured.
+    for a composite key, a callable that derives the key from each item, or
+    `None` when no primary key was configured. A projection cannot resolve a
+    callable before seeing the data, so there is nothing to add for it.
     """
-    if primary_key is None:
+    if primary_key is None or callable(primary_key):
         return []
     if isinstance(primary_key, str):
         return [primary_key]
