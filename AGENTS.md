@@ -37,6 +37,7 @@ embeddable Python API. These guidelines apply to the whole repository.
   [N] findings. Please verify.*
   Example format (review): *LLM-assisted review of [commit] using [model] ([scope]).
   [N] findings. Please verify.*
+  Example (scope): `direct, diff + codebase + tests + runtime + cross-validated: GPT-6.1-Sol`
 
 ## Setup
 
