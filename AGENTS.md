@@ -166,7 +166,7 @@ When adding a source or destination, read the closest existing connector first.
 - Document public modules, classes, and functions with Python docstrings.
 - For a new connector, add a page under
   `docs/connect/{api,database,filesystem,format,stream}/` and link it from that
-  category's index. For features, add a page or section under `docs/` in MyST
+  category's index. For features, add a page or section under `docs/feature` in MyST
   Markdown.
 - Verify documentation with `poe docs-html`. Run `poe docs-lint` for prose and
   `poe docs-linkcheck` when changing links.
