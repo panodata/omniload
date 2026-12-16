@@ -1,11 +1,14 @@
 """Elasticsearch destination helpers"""
 
 import logging
+from functools import lru_cache
+from json import dumps as json_dumps
 from typing import Any, Dict, Iterator, Set
 from urllib.parse import urlparse
 
 import dlt
 from dlt.common import json
+from dlt.common.storages.load_package import load_package_state
 from elasticsearch import Elasticsearch
 from elasticsearch.helpers import bulk
 
@@ -13,7 +16,20 @@ from elasticsearch.helpers import bulk
 logging.getLogger("elasticsearch.transport").setLevel(logging.WARNING)
 logging.getLogger("elastic_transport.transport").setLevel(logging.WARNING)
 
-_cleared_indices: Set[str] = set()
+
+def _load_scope() -> str:
+    """Return the current load package id, or a stable scope outside a load."""
+    try:
+        return load_package_state().get("load_id") or "<standalone>"
+    except Exception:
+        # The destination callable can be exercised directly, without a pipeline.
+        return "<standalone>"
+
+
+@lru_cache(maxsize=8)
+def _cleared_indices(load_scope: str) -> Set[str]:
+    """Indices already replaced in one load package, not across the process."""
+    return set()
 
 
 def process_file_items(file_path: str) -> Iterator[Dict[str, Any]]:
@@ -43,6 +59,9 @@ def process_iterable_items(items: Any) -> Iterator[Dict[str, Any]]:
     loader_file_format="typed-jsonl",
     batch_size=1000,
     naming_convention="snake_case",
+    # Replace must delete the index once per run, before any of its batches. Keep
+    # every load job of a run in one worker so the per-load bookkeeping is complete.
+    loader_parallelism_strategy="sequential",
 )
 def elasticsearch_insert(
     items, table, connection_string: str = dlt.secrets.value
@@ -95,14 +114,35 @@ def elasticsearch_insert(
 
     # Get index name from table metadata
     index_name = table["name"]
+    write_disposition = table.get("write_disposition") or "append"
+    if isinstance(write_disposition, dict):
+        write_disposition = write_disposition.get("disposition", "append")
 
     # Connect to Elasticsearch
     client = Elasticsearch(**es_config)
 
-    if index_name not in _cleared_indices:
-        if client.indices.exists(index=index_name):
-            client.indices.delete(index=index_name)
-        _cleared_indices.add(index_name)
+    if write_disposition == "replace":
+        cleared = _cleared_indices(_load_scope())
+        if index_name not in cleared:
+            if client.indices.exists(index=index_name):
+                client.indices.delete(index=index_name)
+            cleared.add(index_name)
+    elif write_disposition == "merge":
+        merge_keys = [
+            column
+            for column, definition in table.get("columns", {}).items()
+            if isinstance(definition, dict) and definition.get("primary_key")
+        ]
+        if not merge_keys:
+            raise ValueError(
+                f"Elasticsearch merge loads require a primary key for index "
+                f"'{index_name}'."
+            )
+    elif write_disposition != "append":
+        raise ValueError(
+            f"Unsupported write disposition '{write_disposition}' for the "
+            f"Elasticsearch destination."
+        )
 
     # Process and insert documents
     if isinstance(items, str):
@@ -115,8 +155,20 @@ def elasticsearch_insert(
         for doc in documents:
             es_doc: Dict[str, Any] = {"_index": index_name, "_source": doc.copy()}
 
+            if write_disposition == "merge":
+                missing = [key for key in merge_keys if key not in doc]
+                if missing:
+                    raise ValueError(
+                        f"Cannot merge into Elasticsearch index '{index_name}': "
+                        f"document has no primary key column(s) {missing}."
+                    )
+                es_doc["_id"] = json_dumps(
+                    [doc[key] for key in merge_keys],
+                    default=str,
+                    separators=(",", ":"),
+                )
             # Use _id if present, otherwise let ES generate one
-            if "_id" in doc:
+            elif "_id" in doc:
                 es_doc["_id"] = str(doc["_id"])
                 # Remove _id from source since it's metadata
                 if "_id" in es_doc["_source"]:
