@@ -379,15 +379,27 @@ def test_mongodb_source(mongodb_function, dest):
         )
         assert len(res) == 5
 
-        # convert string to json if needed. this is a particular case for Clickhouse which does not have json types by default.
+        def normalize(value):
+            # ClickHouse does not have JSON types by default.
+            if isinstance(value, str):
+                value = json.loads(value)
+            # CrateDB stores lists as objects with an "array" key.
+            if (
+                dest_uri.startswith("cratedb://")
+                and isinstance(value, dict)
+                and set(value) == {"array"}
+            ):
+                value = value["array"]
+            return value
+
         res = [
             (
                 row[0],
                 row[1],
                 row[2],
-                json.loads(row[3]) if isinstance(row[3], str) else row[3],
-                json.loads(row[4]) if isinstance(row[4], str) else row[4],
-                json.loads(row[5]) if isinstance(row[5], str) else row[5],
+                normalize(row[3]),
+                normalize(row[4]),
+                normalize(row[5]),
                 row[6],
             )
             for row in res
@@ -576,9 +588,11 @@ def mongodb_custom_query_test_cases():
 
             assert result.exit_code == 0
 
+            # CrateDB renames the reserved `_id` column to `__id`.
+            id_column = "__id" if dest_uri.startswith("cratedb://") else "_id"
             res = get_query_result(
                 dest_uri,
-                f"select _id, total_value, event_count from {schema_rand_prefix}.user_stats order by _id",
+                f"select {id_column}, total_value, event_count from {schema_rand_prefix}.user_stats order by {id_column}",
             )
 
             assert len(res) == 2
@@ -778,5 +792,6 @@ def mongodb_custom_query_test_cases():
 )
 def test_mongodb_custom_query(testcase, mongodb_function, dest):
     """Test MongoDB custom aggregation queries"""
-    testcase(mongodb_function, dest.start())
+    dest_uri = dest.start()
+    testcase(mongodb_function, dest_uri)
     dest.stop()

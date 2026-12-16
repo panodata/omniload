@@ -6,6 +6,10 @@
   builds it from source. The upper bound `<5` excluded every calendar-versioned
   release after 4.x. The cx_Oracle compatibility shim now handles the `version`
   attribute as a string instead of treating it as a module.
+- Core: On Windows, a load that fails while dlt still holds a staged file open
+  reports its own error. Deleting the temporary pipelines directory failed, and
+  `run_ingest()` raised that `PermissionError` (`NotADirectoryError` on Python
+  3.10) instead. A directory that cannot be deleted is now named in a warning.
 - MongoDB: `--dest-table` now uses the documented `database.collection` form and
   is required explicitly. Previously the whole name was treated as a collection in
   the URI database, so `mydb.users` wrote to `omniload_db.mydb_users`. Jobs that
