@@ -630,6 +630,13 @@ def test_scd2_rejects_a_destination_that_keeps_no_history(
             progress="log",
         )
     scheme = dest_uri.split(":", 1)[0]
+    if scheme == "elasticsearch":
+        assert str(exc.value) == (
+            "The 'elasticsearch' destination cannot load with a merge write "
+            "disposition, which the requested incremental strategy uses. To load, "
+            "use '--incremental-strategy append' or 'replace'."
+        )
+        return
     assert str(exc.value) == (
         f"The '{scheme}' destination does not support incremental strategy 'scd2' "
         f"for this table. {message}"
