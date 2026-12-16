@@ -4,7 +4,7 @@
 (destinations)=
 (sources-and-destinations)=
 
-# Supported sources & destinations
+# Connectors
 
 Browse connectors by category: {ref}`Filesystem <connectors-filesystem>`,
 {ref}`Format <connectors-format>`, {ref}`Database <connectors-database>`, {ref}`API <connectors-api>`,
