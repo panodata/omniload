@@ -156,21 +156,25 @@ class CollectionLoader:
         projection_dict = dict(_fields_list_to_dict(projection, "projection"))
 
         if self.incremental:
+            primary_keys = _primary_key_fields(self.incremental.primary_key)
+
             # this is an inclusion projection
             if any(v == 1 for v in projection_dict.values()):
                 # ensure primary_key is included
-                projection_dict.update(m={self.incremental.primary_key: 1})
+                for primary_key in primary_keys:
+                    projection_dict.setdefault(primary_key, 1)
             # this is an exclusion projection
             else:
-                try:
-                    # ensure primary_key isn't excluded
-                    projection_dict.pop(self.incremental.primary_key)  # ty: ignore[invalid-argument-type]
-                except KeyError:
-                    pass  # primary_key was properly not included in exclusion projection
-                else:
-                    dlt.common.logger.warn(
-                        f"Primary key `{self.incremental.primary_key}` was removed from exclusion projection"
-                    )
+                for primary_key in primary_keys:
+                    try:
+                        # ensure primary_key isn't excluded
+                        projection_dict.pop(primary_key)
+                    except KeyError:
+                        pass  # primary_key was properly not included in exclusion projection
+                    else:
+                        dlt.common.logger.warn(
+                            f"Primary key `{primary_key}` was removed from exclusion projection"
+                        )
 
         return projection_dict
 
@@ -857,6 +861,19 @@ def client_from_credentials(connection_url: str) -> TMongoClient:
         connection_url, uuidRepresentation="standard", tz_aware=True
     )
     return client
+
+
+def _primary_key_fields(primary_key: Union[str, Iterable[str], None]) -> List[str]:
+    """Normalize an incremental primary key to its field names.
+
+    `incremental.primary_key` is a single field name, a sequence of field names
+    for a composite key, or `None` when no primary key was configured.
+    """
+    if primary_key is None:
+        return []
+    if isinstance(primary_key, str):
+        return [primary_key]
+    return list(primary_key)
 
 
 def _raise_if_intersection(filter1: Dict[str, Any], filter2: Dict[str, Any]) -> None:

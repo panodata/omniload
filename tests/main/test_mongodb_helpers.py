@@ -1,0 +1,104 @@
+"""Regression tests for MongoDB projection handling.
+
+`CollectionLoader._projection_op` must merge every component of the incremental
+primary key into an inclusion projection, and remove every component from an
+exclusion projection. It previously inserted a literal field named `m` holding a
+nested dict, which is not a valid MongoDB projection, and it only knew how to
+handle single-string primary keys.
+"""
+
+from types import SimpleNamespace
+from unittest import mock
+
+from omniload.source.mongodb.helpers import CollectionLoader
+
+
+def make_loader(primary_key):
+    """Build a loader around a fake incremental object, without a MongoDB server."""
+    incremental = SimpleNamespace(
+        cursor_path="updated_at",
+        last_value="2024-01-01T00:00:00Z",
+        end_value=None,
+        last_value_func=max,
+        row_order="asc",
+        primary_key=primary_key,
+    )
+    return CollectionLoader(None, None, 10, incremental)
+
+
+def test_inclusion_projection_adds_single_string_primary_key():
+    loader = make_loader("id")
+
+    assert loader._projection_op({"name": 1, "age": 1}) == {
+        "name": 1,
+        "age": 1,
+        "id": 1,
+    }
+
+
+def test_inclusion_projection_adds_composite_primary_key():
+    loader = make_loader(("tenant_id", "id"))
+
+    assert loader._projection_op({"name": 1}) == {
+        "name": 1,
+        "tenant_id": 1,
+        "id": 1,
+    }
+
+
+def test_inclusion_projection_accepts_field_lists():
+    loader = make_loader("id")
+
+    assert loader._projection_op(["name", "age"]) == {
+        "name": 1,
+        "age": 1,
+        "id": 1,
+    }
+
+
+def test_inclusion_projection_without_primary_key():
+    loader = make_loader(None)
+
+    assert loader._projection_op({"name": 1}) == {"name": 1}
+
+
+def test_exclusion_projection_removes_primary_key_and_warns():
+    loader = make_loader("id")
+
+    with mock.patch("dlt.common.logger.warn") as warn:
+        projection = loader._projection_op({"password": 0, "id": 0})
+
+    assert projection == {"password": 0}
+    warn.assert_called_once()
+    assert "id" in warn.call_args.args[0]
+
+
+def test_exclusion_projection_removes_composite_primary_key():
+    loader = make_loader(("tenant_id", "id"))
+
+    with mock.patch("dlt.common.logger.warn") as warn:
+        projection = loader._projection_op({"tenant_id": 0, "id": 0, "password": 0})
+
+    assert projection == {"password": 0}
+    assert warn.call_count == 2
+
+
+def test_exclusion_projection_only_warns_for_explicitly_excluded_keys():
+    loader = make_loader(("tenant_id", "id"))
+
+    with mock.patch("dlt.common.logger.warn") as warn:
+        projection = loader._projection_op({"tenant_id": 0, "password": 0})
+
+    assert projection == {"password": 0}
+    warn.assert_called_once()
+    assert "tenant_id" in warn.call_args.args[0]
+
+
+def test_projection_never_contains_a_literal_m_field():
+    inclusion = make_loader("id")._projection_op({"name": 1})
+    exclusion = make_loader("id")._projection_op({"password": 0})
+
+    assert inclusion is not None
+    assert exclusion is not None
+    assert "m" not in inclusion
+    assert "m" not in exclusion
