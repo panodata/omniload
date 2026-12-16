@@ -180,9 +180,14 @@ jobs:
           timezoneMacos: "Europe/Berlin"
           timezoneWindows: "European Standard Time"
 
+      # Calamine and mq-bridge load incompatible native runtimes on macOS ARM.
+      # Exercise both, but keep workbook tests in a separate interpreter process.
+      # Each run is a step of its own: PowerShell, the default shell on Windows,
+      # carries on after a failed command and reports the status of the last one.
       - name: Run Docker-free unit tests
-        # Calamine and mq-bridge load incompatible native runtimes on macOS ARM.
-        # Exercise both, but keep workbook tests in a separate interpreter process.
         run: |
           pytest -m "not integration" -k "not odbc" -p no:cacheprovider --ignore=tests/main/filesystem/test_spreadsheet.py
+
+      - name: Run Docker-free workbook tests
+        run: |
           pytest -m "not integration" -k "not odbc" -p no:cacheprovider tests/main/filesystem/test_spreadsheet.py -n1

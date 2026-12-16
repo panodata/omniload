@@ -6,6 +6,10 @@
   builds it from source. The upper bound `<5` excluded every calendar-versioned
   release after 4.x. The cx_Oracle compatibility shim now handles the `version`
   attribute as a string instead of treating it as a module.
+- Core: On Windows, a load that fails while dlt still holds a staged file open
+  reports its own error. Deleting the temporary pipelines directory failed, and
+  `run_ingest()` raised that `PermissionError` (`NotADirectoryError` on Python
+  3.10) instead. A directory that cannot be deleted is now named in a warning.
 
 ## 2026/12/11 v0.26.0
 
