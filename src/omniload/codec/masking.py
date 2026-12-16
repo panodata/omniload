@@ -235,10 +235,11 @@ class MaskingEngine:
         """Read `value` as a number, or fail without printing the value."""
         try:
             return float(value)
-        except (ValueError, TypeError) as exc:
+        except (ValueError, TypeError):
             raise ValueError(
-                f"Cannot apply {algorithm!r} mask: the value is not a number"
-            ) from exc
+                f"Cannot apply {algorithm!r} mask: the value is not a number "
+                f"(got {type(value).__name__})"
+            ) from None
 
     def _round_number(self, value: Any, precision: int) -> Any:
         if _loads_as_null(value):
@@ -273,10 +274,11 @@ class MaskingEngine:
             if not isinstance(value, str):
                 raise TypeError("not a date string")
             return parser.parse(value)
-        except (ValueError, TypeError) as exc:
+        except (ValueError, TypeError):
             raise ValueError(
-                f"Cannot apply {algorithm!r} mask: the value is not a date"
-            ) from exc
+                f"Cannot apply {algorithm!r} mask: the value is not a date "
+                f"(got {type(value).__name__})"
+            ) from None
 
     def _date_shift(self, value: Any, max_days: int) -> Any:
         if isinstance(value, (date, datetime)):
