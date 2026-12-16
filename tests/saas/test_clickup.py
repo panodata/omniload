@@ -8,9 +8,11 @@ from omniload.source.clickup.adapter import clickup_source
 
 
 def _tasks_incremental(source):
-    return inspect.signature(
-        source.resources["tasks"]._pipe.gen
-    ).parameters["date_updated"].default
+    return (
+        inspect.signature(source.resources["tasks"]._pipe.gen)
+        .parameters["date_updated"]
+        .default
+    )
 
 
 def test_tasks_incremental_honours_interval_end():
