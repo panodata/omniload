@@ -86,7 +86,7 @@ dependencies = [
   "databricks-sqlalchemy<3",
   "dataclasses-json<0.7",
   "dlt[deltalake]>=1.31,<1.34",
-  "dlt-cratedb<0.3",
+  "dlt-cratedb>=0.2,<0.3",
   "dlt-filesystem>=0.29.5",
   "duckdb<2.1",
   "duckdb-engine<0.18",
@@ -224,7 +224,8 @@ optional-dependencies.test = [
   "pytest-cov<8",
   "pytest-mock<4",
   "pytest-xdist[psutil]<4",
-  "testcontainers[azurite,mysql,postgres]>=4.9.1,<4.16",
+  "sqlalchemy-postgresql-relaxed<0.2",
+  "testcontainers[azurite,cratedb,mysql,postgres]>=4.15,<4.16",
   "types-requests<3",
   "xlsxwriter<4",
 ]
