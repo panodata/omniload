@@ -212,6 +212,24 @@ def _require_primary_key(
         )
 
 
+def _has_table_key(resource) -> bool:
+    """Return whether ``resource``'s table schema declares a primary or merge key.
+
+    A resource whose table hints depend on the data cannot be inspected before it is
+    read, so it is left to dlt's own check at the load step.
+    """
+    from dlt.extract.exceptions import DataItemRequiredForDynamicTableHints
+
+    try:
+        columns = resource.compute_table_schema().get("columns", {})
+    except DataItemRequiredForDynamicTableHints:
+        return True
+    return any(
+        column.get("primary_key") or column.get("merge_key")
+        for column in columns.values()
+    )
+
+
 def run_ingest(**kwargs) -> LoadInfo | None:
     """Load data from ``source_uri`` into ``dest_uri`` and return the dlt ``LoadInfo``.
 
@@ -1198,6 +1216,23 @@ def _assemble_and_run(
         original_incremental_strategy == IncrementalStrategy.delete_insert
         and incremental_strategy != IncrementalStrategy.none
     ):
+        # Without a key to match on, dlt downgrades the merge to an append and the run
+        # silently accumulates a second copy of every row. A CLI key reaches the
+        # resources through `column_hints`; otherwise a resource must carry a key of
+        # its own, as a SQL table with a declared key does by reflection.
+        if not (jr.incremental_key or jr.primary_key):
+            keyed = []
+            resource.for_each(
+                dlt_source,
+                lambda x: keyed.append(_has_table_key(x)),
+            )
+            if not any(keyed):
+                raise ValidationError(
+                    "Incremental strategy 'delete+insert' needs a primary or merge key "
+                    "to match records on, and the selected resources declare none. Name "
+                    "the key columns with '--incremental-key' or '--primary-key', or use "
+                    "'--incremental-strategy append' or 'replace'."
+                )
 
         def set_primary_key(x):
             incremental = getattr(x, "incremental", None)
