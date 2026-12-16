@@ -190,7 +190,10 @@ When adding a source or destination, read the closest existing connector first.
   `Security: ...`; the list is not exhaustive. Do not add entries for minor
   changes or refactorings, but _do_ add entries for bugfixes. Also remember
   to dial down temperature and verboseness.
-
+- If you control a PR description and the patch touches the documentation,
+  please include a single link like 
+  `[Documentation preview](https://omniload--546.org.readthedocs.build/install/managed/aws-lambda.html)`
+  that points to a RTD preview URL closest to the changed files in `docs/` of that PR.
 
 [uv]: https://docs.astral.sh/uv/
 [dlt]: https://github.com/dlt-hub/dlt
