@@ -170,10 +170,6 @@ When adding a source or destination, read the closest existing connector first.
   Markdown.
 - Verify documentation with `poe docs-html`. Run `poe docs-lint` for prose and
   `poe docs-linkcheck` when changing links.
-- Add an entry to `docs/changelog.md` under `## in progress` for features and
-  important user-visible changes. Start entries with the affected area, e.g.
-  `- Core: ...`, `- SQL: ...`, `- Oracle: ...`, or `- Masking: ...`.
-- Please do not add entries to `docs/changelog.md` for minor changes or refactorings.
 - Do not hand-edit generated files under `docs/_build` or `dist`.
 
 ## Before finishing
@@ -181,10 +177,18 @@ When adding a source or destination, read the closest existing connector first.
 - Run `poe lint` and the relevant tests.
 - Confirm new behavior has test coverage.
 - Update documentation and `docs/changelog.md` when needed.
-- Use `Category: Imperative summary` for commit messages, with categories one of
-  `Core:`, `Source:`, `Target:`, `Codec:`, `Tests:`, `Docs:`, `OCI:`,
-  `Dependencies:`, or `Release:`. Example: `Docs: Add AGENTS.md`, and keep each
+- Use [Conventional Commits] for commit messages:
+  `type(scope): Imperative summary`. Types include `feat`, `fix`, `chore`,
+  `docs`, `test`, `ci`, `build`, `perf`, and `refactor`; the scope names the
+  touched area, such as `core`, `api`, `saas`, `source/<name>`, or
+  `target/<name>`. Example:
+  `fix(api): report source validation errors as ValidationError`. Keep each
   commit focused.
+- Add an entry to `docs/changelog.md` under `## in progress` for features and
+  important user-visible changes. Prefix the summary with the affected area,
+  e.g. `Core: ...`, `SQL: ...`, `Oracle: ...`, `Masking: ...`, or
+  `Security: ...`; the list is not exhaustive. Do not add entries for minor
+  changes or refactorings.
 
 
 [uv]: https://docs.astral.sh/uv/
@@ -193,3 +197,4 @@ When adding a source or destination, read the closest existing connector first.
 [PyPI]: https://pypi.org/
 [Vale]: https://vale.sh/docs/install
 [Vale releases]: https://github.com/errata-ai/vale/releases
+[Conventional Commits]: https://www.conventionalcommits.org/en/v1.0.0/
