@@ -2,11 +2,11 @@ from typing import Callable, Iterable
 
 import pendulum
 import pytest
-import sqlalchemy
 
 from omniload.error import UnsupportedResourceError
 from tests.util import invoke_ingest_command
 from tests.util.common import get_random_string, has_exception
+from tests.util.db import dbengine
 from tests.warehouse.settings import DESTINATIONS
 
 
@@ -104,7 +104,7 @@ def frankfurter_test_cases() -> Iterable[Callable]:
         )
         assert result.exit_code == 0, f"Ingestion failed: {result.output}"
 
-        dest_engine = sqlalchemy.create_engine(dest_uri)
+        dest_engine = dbengine(dest_uri)
         query = f"SELECT rate FROM {dest_table} WHERE currency_code = 'GBP'"
         with dest_engine.connect() as conn:
             rows = conn.exec_driver_sql(query).fetchall()

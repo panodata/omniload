@@ -2,13 +2,12 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-import sqlalchemy
 from sqlalchemy.pool import NullPool
 
 from tests.util import invoke_ingest_command
 from tests.util.common import as_datetime, get_random_string
 from tests.util.container.impl.duckdb import EphemeralDuckDb
-from tests.util.db import get_query_result
+from tests.util.db import dbengine, get_query_result
 from tests.warehouse.operations import (
     custom_query_tests,
     db_to_db_append,
@@ -16,6 +15,7 @@ from tests.warehouse.operations import (
     db_to_db_delete_insert_with_timerange,
     db_to_db_delete_insert_without_primary_key,
     db_to_db_merge_with_primary_key,
+    db_to_db_scd2,
 )
 from tests.warehouse.settings import DESTINATIONS, SOURCES
 
@@ -124,7 +124,7 @@ def test_db_to_db_exclude_columns(source, dest):
 
     schema_rand_prefix = f"testschema_db_to_db_exclude_columns_{get_random_string(5)}"
 
-    source_engine = sqlalchemy.create_engine(source_uri)
+    source_engine = dbengine(source_uri)
     with source_engine.begin() as conn:
         conn.exec_driver_sql(f"DROP SCHEMA IF EXISTS {schema_rand_prefix}")
         conn.exec_driver_sql(f"CREATE SCHEMA {schema_rand_prefix}")
@@ -174,6 +174,19 @@ def test_db_to_db_exclude_columns(source, dest):
     dest.stop()
 
 
+def test_scd2_cratedb():
+    source_instance = EphemeralDuckDb()
+    dest_instance = DESTINATIONS["cratedb"]
+    assert dest_instance is not None
+    source_uri = source_instance.start()
+    dest_uri = dest_instance.start()
+    try:
+        db_to_db_scd2(source_uri, dest_uri)
+    finally:
+        source_instance.stop()
+        dest_instance.stop()
+
+
 def test_sql_limit():
     source_instance = EphemeralDuckDb()
     dest_instance = EphemeralDuckDb()
@@ -182,7 +195,7 @@ def test_sql_limit():
     dest_uri = dest_instance.start()
 
     schema_rand_prefix = f"test_sql_limit_{get_random_string(5)}"
-    source_engine = sqlalchemy.create_engine(source_uri, poolclass=NullPool)
+    source_engine = dbengine(source_uri, poolclass=NullPool)
     with source_engine.begin() as conn:
         conn.exec_driver_sql(f"DROP SCHEMA IF EXISTS {schema_rand_prefix}")
         conn.exec_driver_sql(f"CREATE SCHEMA {schema_rand_prefix}")
@@ -214,7 +227,7 @@ def test_sql_limit():
         traceback.print_exception(*result.exc_info)
     assert result.exit_code == 0
 
-    dest_engine = sqlalchemy.create_engine(dest_uri, poolclass=NullPool)
+    dest_engine = dbengine(dest_uri, poolclass=NullPool)
     with dest_engine.connect() as dest_conn:
         res = dest_conn.exec_driver_sql(
             f"select id, val, updated_at from {schema_rand_prefix}.output order by id asc"
@@ -245,7 +258,7 @@ def test_date_coercion_issue():
     dest_uri = dest_instance.start()
 
     schema_rand_prefix = f"test_date_coercion_{get_random_string(5)}"
-    source_engine = sqlalchemy.create_engine(source_uri, poolclass=NullPool)
+    source_engine = dbengine(source_uri, poolclass=NullPool)
     with source_engine.begin() as conn:
         conn.exec_driver_sql(f"DROP SCHEMA IF EXISTS {schema_rand_prefix}")
         conn.exec_driver_sql(f"CREATE SCHEMA {schema_rand_prefix}")
@@ -285,7 +298,7 @@ def test_date_coercion_issue():
         traceback.print_exception(*result.exc_info)
     assert result.exit_code == 0
 
-    dest_engine = sqlalchemy.create_engine(dest_uri, poolclass=NullPool)
+    dest_engine = dbengine(dest_uri, poolclass=NullPool)
     with dest_engine.connect() as dest_conn:
         res = dest_conn.exec_driver_sql(
             f"select id, val, updated_at from {schema_rand_prefix}.output order by id asc"
