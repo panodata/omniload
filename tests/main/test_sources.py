@@ -17,6 +17,7 @@ from omniload.source.couchbase.api import CouchbaseSource
 from omniload.source.fluxx.api import FluxxSource
 from omniload.source.google_sheets.api import GoogleSheetsSource
 from omniload.source.mongodb.api import MongoDbSource
+from tests.util.common import get_etc_path
 
 
 class SqlSourceTest(unittest.TestCase):
@@ -225,6 +226,28 @@ class SqlSourceTest(unittest.TestCase):
 
         self.assertEqual(os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"), before)
         self.assertTrue(callable(captured["engine_adapter_callback"]))
+
+    def test_spanner_callback_passes_credentials_to_each_connection(self):
+        from sqlalchemy import create_engine
+
+        captured = {}
+
+        def sql_table(**kwargs):
+            captured.update(kwargs)
+            return dlt.resource()
+
+        credentials_path = str(get_etc_path() / "fakebqcredentials.json")
+        uri = (
+            "spanner://?project_id=project&instance_id=instance&database=database"
+            f"&credentials_path={credentials_path}"
+        )
+        source = SqlSourceRouter(table_builder=sql_table)
+
+        source.dlt_source(uri, "events")
+
+        engine = captured["engine_adapter_callback"](create_engine("sqlite://"))
+        with pytest.raises(TypeError, match="credentials"):
+            engine.connect()
 
     def test_table_instance_is_created_with_incremental(self):
         uri = "bigquery://my-project"
