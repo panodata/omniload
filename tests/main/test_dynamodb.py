@@ -3,6 +3,7 @@ from unittest import mock
 
 import pytest
 from botocore.exceptions import ClientError
+from dlt.common.configuration.specs import AwsCredentials
 
 from omniload.source.dynamodb import adapter
 from omniload.source.dynamodb.adapter import dynamodb, parseSchema
@@ -12,7 +13,7 @@ COMPOSITE_KEY_SCHEMA = [
     {"AttributeName": "ts", "KeyType": "RANGE"},
 ]
 
-CREDENTIALS = SimpleNamespace(
+CREDENTIALS = AwsCredentials(
     aws_access_key_id="test-access-key",
     aws_secret_access_key="test-secret-key",  # noqa: S106 - fake credential
     region_name="us-east-1",

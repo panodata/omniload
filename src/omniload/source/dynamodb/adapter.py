@@ -69,7 +69,7 @@ def dynamodb(
     table = db.Table(table_name)
     validate_table(table, table_name)
     schema = parseSchema(table)
-    resource = dlt.resource(  # ty: ignore[no-matching-overload]
+    resource = dlt.resource(
         dynamodb_table,
         primary_key=build_primary_key(schema),
     )
