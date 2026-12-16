@@ -188,8 +188,8 @@ When adding a source or destination, read the closest existing connector first.
   important user-visible changes. Prefix the summary with the affected area,
   e.g. `Core: ...`, `SQL: ...`, `Oracle: ...`, `Masking: ...`, or
   `Security: ...`; the list is not exhaustive. Do not add entries for minor
-  changes or refactorings, and remember to dial down temperature and
-  verboseness.
+  changes or refactorings, but _do_ add entries for bugfixes. Also remember
+  to dial down temperature and verboseness.
 
 
 [uv]: https://docs.astral.sh/uv/
