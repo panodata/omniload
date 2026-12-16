@@ -79,4 +79,5 @@ def test_suppressed_delete_insert_leaves_the_resource_incremental_alone(
     )
 
     assert source.resource is not None
+    assert source.resource.incremental is not None
     assert source.resource.incremental.primary_key == "id"
