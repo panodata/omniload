@@ -1,0 +1,675 @@
+"""The ``arrow_odbc`` SQL backend, with the driver stubbed.
+
+Docker-free, and without an ODBC driver manager. The cross-OS unit jobs deselect
+every test with ``odbc`` in its module, name or parameters, since most of those need
+one, so the names here spell the backend another way.
+"""
+
+import datetime as dt
+import sys
+import types
+import uuid
+from decimal import Decimal
+
+import dlt
+import pendulum
+import pyarrow as pa
+import pytest
+import sqlalchemy as sa
+from dlt.sources.sql_database.helpers import get_table_loader_class
+from dlt.sources.sql_database.schema_types import table_to_columns
+from sqlalchemy.dialects import mssql, mysql, oracle, postgresql, sqlite
+from sqlalchemy.dialects.postgresql import psycopg
+
+from omniload import ValidationError
+from omniload.source.sql_database import arrow_odbc as backend
+from omniload.source.sql_database.arrow_odbc import (
+    BACKEND_NAME,
+    ArrowOdbcTableLoader,
+    compile_with_parameters,
+    register,
+)
+from omniload.source.sql_database.odbc import family_of_dialect, odbc_uri_from_url
+
+UTC = dt.timezone.utc
+PARIS = dt.timezone(dt.timedelta(hours=2))
+PLENTY = pa.record_batch({"id": pa.array([1], pa.int32())})
+
+
+class DriverError(Exception):
+    """Stands in for ``arrow_odbc.Error``."""
+
+
+class FakeConnection:
+    """Records what reaches the driver, and answers with the given batches."""
+
+    def __init__(self, batches, session_error=None, read_error=None):
+        self.batches = batches
+        self.session_error = session_error
+        self.read_error = read_error
+        self.uri = None
+        self.calls = []
+        self.read = {}
+
+    def execute(self, statement):
+        self.calls.append(statement)
+        if self.session_error:
+            raise self.session_error
+
+    def read_arrow_batches(self, query, **options):
+        self.calls.append("read")
+        self.read = {"query": query, **options}
+        yield from self.batches
+        if self.read_error:
+            raise self.read_error
+
+
+@pytest.fixture
+def driver(monkeypatch):
+    """Install a stub ``arrow_odbc`` package; returns a function that arms it."""
+
+    def arm(*batches, **errors):
+        conn = FakeConnection(batches or [PLENTY], **errors)
+        module = types.ModuleType("arrow_odbc")
+
+        def connect(uri):
+            conn.uri = uri
+            return conn
+
+        module.__dict__.update(
+            connect=connect,
+            Error=DriverError,
+            TextEncoding=types.SimpleNamespace(UTF16="utf-16"),
+        )
+        monkeypatch.setitem(sys.modules, "arrow_odbc", module)
+        return conn
+
+    return arm
+
+
+def engine_for(name):
+    """An object with the two engine attributes the loader reads, and no DBAPI."""
+    dialects = {
+        "postgresql": postgresql.dialect,
+        "mssql": mssql.dialect,
+        "mysql": mysql.dialect,
+        "oracle": oracle.dialect,
+        "sqlite": sqlite.dialect,
+    }
+    dialect = dialects[name]() if name in dialects else postgresql.dialect()
+    dialect.name = name
+    return types.SimpleNamespace(
+        dialect=dialect, url=sa.make_url("postgresql://u:p@db/shop")
+    )
+
+
+def loader(columns, name="postgresql", level="full", **options):
+    table = sa.Table(
+        "t", sa.MetaData(), *(sa.Column(key, kind) for key, kind in columns.items())
+    )
+    hints = table_to_columns(table, level)
+    options.setdefault("chunk_size", 100)
+    return ArrowOdbcTableLoader(engine_for(name), "pyarrow", table, hints, **options)
+
+
+def read(columns, arrays, driver, name="postgresql", level="full"):
+    """Run one batch through the loader and return it."""
+    driver(pa.record_batch(arrays, names=[f"DRIVER_{i}" for i in range(len(arrays))]))
+    (batch,) = loader(columns, name, level).load_rows()
+    return batch
+
+
+# --- registration -----------------------------------------------------------
+
+
+def test_register_is_idempotent_and_reaches_dlt(driver):
+    driver()
+    register()
+    register()
+    assert get_table_loader_class(BACKEND_NAME) is ArrowOdbcTableLoader
+
+
+def test_a_missing_package_names_the_extra(monkeypatch):
+    monkeypatch.setattr(backend, "_registered", False)
+    monkeypatch.setitem(sys.modules, "arrow_odbc", None)
+    with pytest.raises(ValidationError, match=r"omniload\[arrow-odbc\]"):
+        register()
+
+
+def test_a_missing_driver_manager_is_not_a_raw_loader_error(monkeypatch):
+    """The package loads the driver manager's library when it is imported."""
+
+    class Finder:
+        def find_spec(self, name, path=None, target=None):
+            if name == "arrow_odbc":
+                raise OSError("libodbc.so.2: cannot open shared object file")
+
+    monkeypatch.delitem(sys.modules, "arrow_odbc", raising=False)
+    monkeypatch.setattr(sys, "meta_path", [Finder(), *sys.meta_path])
+    with pytest.raises(ValidationError, match="driver manager.*libodbc.so.2"):
+        register()
+
+
+# --- bound parameters -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, None),
+        ("héllo", "héllo"),
+        (True, "1"),
+        (False, "0"),
+        (7, "7"),
+        (1.5, "1.5"),
+        (Decimal("1E+3"), "1000"),
+        (Decimal("0.0000000001"), "0.0000000001"),
+        (dt.date(2022, 1, 2), "2022-01-02"),
+        # Three digits unless the value needs six: SQL Server's `datetime` takes no more.
+        (dt.datetime(2022, 1, 2, 3, 4, 5), "2022-01-02T03:04:05.000"),
+        (dt.datetime(2022, 1, 2, 3, 4, 5, 123000), "2022-01-02T03:04:05.123"),
+        (dt.datetime(2022, 1, 2, 3, 4, 5, 123456), "2022-01-02T03:04:05.123456"),
+        (dt.datetime(1, 1, 1), "0001-01-01T00:00:00.000"),
+        (dt.datetime(2022, 1, 2, 1, tzinfo=PARIS), "2022-01-01T23:00:00.000"),
+        (pendulum.datetime(2022, 1, 2, 3, tz="UTC"), "2022-01-02T03:00:00.000"),
+        (dt.time(3, 4, 5), "03:04:05.000"),
+        (dt.time(3, 4, 5, 6), "03:04:05.000006"),
+    ],
+)
+def test_a_parameter_is_rendered_as_text(value, expected):
+    assert backend._render_parameter(value) == expected
+
+
+def test_a_parameter_of_an_unknown_type_is_refused():
+    with pytest.raises(ValidationError, match="bytes"):
+        backend._render_parameter(b"\x00")
+
+
+ITEMS = sa.Table(
+    "t%a",
+    sa.MetaData(),
+    sa.Column("id", sa.Integer),
+    sa.Column("a%b", sa.String),
+)
+
+
+@pytest.mark.parametrize(
+    ("dialect", "expected", "limit"),
+    [
+        (
+            postgresql.dialect(),
+            'SELECT "t%a".id, "t%a"."a%b" FROM "t%a" '
+            'WHERE "t%a"."a%b" LIKE \'50%\' AND "t%a".id > ? LIMIT ?',
+            ["3"],
+        ),
+        (
+            mysql.dialect(),
+            "SELECT `t%a`.id, `t%a`.`a%b` FROM `t%a` "
+            "WHERE `t%a`.`a%b` LIKE '50%' AND `t%a`.id > ? LIMIT ?",
+            ["3"],
+        ),
+        (
+            mssql.dialect(),
+            "SELECT TOP 3 [t%a].id, [t%a].[a%b] FROM [t%a] "
+            "WHERE [t%a].[a%b] LIKE '50%' AND [t%a].id > ?",
+            [],
+        ),
+        (
+            oracle.dialect(),
+            'SELECT "t%a".id, "t%a"."a%b" FROM "t%a" '
+            'WHERE "t%a"."a%b" LIKE \'50%\' AND "t%a".id > ? '
+            "FETCH FIRST 3 ROWS ONLY",
+            [],
+        ),
+        (
+            sqlite.dialect(),
+            'SELECT "t%a".id, "t%a"."a%b" FROM "t%a" '
+            'WHERE "t%a"."a%b" LIKE \'50%\' AND "t%a".id > ? LIMIT ? OFFSET ?',
+            ["3", "0"],
+        ),
+    ],
+    ids=["postgresql", "mysql", "mssql", "oracle", "sqlite"],
+)
+def test_a_query_compiles_to_question_marks(dialect, expected, limit):
+    style = dialect.paramstyle
+    query = (
+        ITEMS.select()
+        .where(ITEMS.c["a%b"].like(sa.literal_column("'50%'")))
+        .where(ITEMS.c.id > 7)
+        .limit(3)
+    )
+    sql, parameters = compile_with_parameters(query, dialect)
+    assert " ".join(sql.split()) == expected
+    assert parameters == ["7", *limit]
+    # The engine goes on using its own dialect.
+    assert dialect.paramstyle == style
+    assert dialect.identifier_preparer.dialect is dialect
+
+
+def test_db2_compiles_to_question_marks():
+    ibm = pytest.importorskip("ibm_db_sa.ibm_db")
+    sql, parameters = compile_with_parameters(
+        ITEMS.select().where(ITEMS.c.id > 7), ibm.dialect()
+    )
+    assert sql.endswith("> ?")
+    assert parameters == ["7"]
+
+
+def test_a_connected_dialect_is_copied_with_what_it_knows():
+    engine = sa.create_engine("sqlite://")
+    with engine.connect():
+        pass
+    sql, parameters = compile_with_parameters(
+        ITEMS.select().where(ITEMS.c.id > 7), engine.dialect
+    )
+    assert (sql.count("?"), parameters) == (1, ["7"])
+
+
+@pytest.mark.parametrize("dialect", [postgresql.dialect(), mssql.dialect()])
+def test_parameters_follow_the_placeholders(dialect):
+    """A value bound twice, an expanded list, and a limit's neighbours in order."""
+    twice = sa.bindparam("twice", "b")
+    query = (
+        ITEMS.select()
+        .where(ITEMS.c.id >= 5)
+        .where(sa.or_(ITEMS.c["a%b"] == twice, ITEMS.c["a%b"] > twice))
+        .where(ITEMS.c["a%b"].in_(["c", "d"]))
+        .where(ITEMS.c.id < 9)
+    )
+    sql, parameters = compile_with_parameters(query, dialect)
+    assert parameters == ["5", "b", "b", "c", "d", "9"]
+    assert sql.count("?") == len(parameters)
+
+
+@pytest.mark.parametrize("expanded", [False, True])
+def test_a_column_name_sqlalchemy_escapes_keeps_its_value(expanded):
+    """An expanded list in the query changes the names SQLAlchemy files values under."""
+    table = sa.Table("t", sa.MetaData(), sa.Column("at (x): y", sa.Integer))
+    column = table.c["at (x): y"]
+    query = table.select().where(column >= 5).where(column < 9)
+    if expanded:
+        query = query.where(column.in_([6, 7]))
+    _, parameters = compile_with_parameters(query, postgresql.dialect())
+    assert parameters == ["5", "9", "6", "7"][: 4 if expanded else 2]
+
+
+def test_a_dialect_that_casts_its_parameters_still_does():
+    sql, parameters = compile_with_parameters(
+        ITEMS.select().where(ITEMS.c.id > 7).limit(3), psycopg.dialect()
+    )
+    assert "> ?::INTEGER" in sql
+    assert parameters == ["7", "3"]
+
+
+def test_an_incremental_range_reaches_the_driver_in_order(driver):
+    conn = driver()
+    start, end = dt.datetime(2022, 1, 1), dt.datetime(2023, 1, 1)
+    incremental = dlt.sources.incremental(
+        "seen", initial_value=start, end_value=end, row_order="asc"
+    )
+    columns = {"seen": sa.DateTime, "id": sa.Integer}
+    driver_batch = pa.record_batch(
+        [pa.array([start], pa.timestamp("us")), pa.array([1], pa.int32())],
+        names=["seen", "id"],
+    )
+    conn.batches = [driver_batch]
+    (batch,) = loader(
+        columns,
+        incremental=incremental,
+        query_adapter_callback=lambda query, table: query.limit(3),
+    ).load_rows()
+    assert " ".join(conn.read["query"].split()) == (
+        "SELECT t.seen, t.id FROM t WHERE t.seen >= ? AND t.seen < ? "
+        "ORDER BY t.seen ASC LIMIT ?"
+    )
+    assert conn.read["parameters"] == [
+        "2022-01-01T00:00:00.000",
+        "2023-01-01T00:00:00.000",
+        "3",
+    ]
+    assert batch.num_rows == 1
+
+
+# --- connection, session and read -------------------------------------------
+
+
+def test_text_sizes_reach_the_postgresql_driver_only_on_request():
+    uri = "postgresql://u:p@db/shop"
+    plain = odbc_uri_from_url(uri)
+    assert odbc_uri_from_url(uri, text_cap=4096) == (
+        plain + "MaxLongVarcharSize=4096;MaxVarcharSize=4096;NumericAs=12;"
+    )
+    assert odbc_uri_from_url("crate://db/", text_cap=1).endswith("NumericAs=12;")
+    assert "Varchar" not in odbc_uri_from_url("mssql://u:p@db/shop", text_cap=4096)
+
+
+def test_an_unknown_scheme_names_this_backend():
+    with pytest.raises(ValidationError, match=f"'{BACKEND_NAME}'.*--sql-odbc-uri"):
+        odbc_uri_from_url("sqlite:///some.db", BACKEND_NAME)
+
+
+def test_the_family_is_keyed_on_the_dialect_name():
+    assert family_of_dialect("crate") == "cratedb"
+    assert family_of_dialect("mariadb") == "mysql"
+    assert family_of_dialect("oracle") is None
+
+
+def test_the_connection_string_is_derived_or_taken_as_given(driver):
+    conn = driver()
+    columns = {"id": sa.Integer}
+    list(loader(columns).load_rows())
+    assert conn.uri == odbc_uri_from_url("postgresql://u:p@db/shop", text_cap=1 << 20)
+    list(loader(columns).load_rows({"odbc_uri": "DSN=mine;"}))
+    assert conn.uri == "DSN=mine;"
+
+
+@pytest.mark.parametrize(
+    ("name", "calls"),
+    [
+        ("postgresql", ["SET TIME ZONE 'UTC'", "read"]),
+        ("crate", ["SET TIME ZONE 'UTC'", "read"]),
+        ("mssql", ["read"]),
+        ("mysql", ["read"]),
+        ("oracle", ["read"]),
+    ],
+)
+def test_the_session_is_in_utc_before_the_read(driver, name, calls):
+    conn = driver()
+    list(loader({"id": sa.Integer}, name).load_rows())
+    assert conn.calls == calls
+
+
+def test_a_failing_session_statement_stops_the_read(driver):
+    conn = driver(session_error=DriverError("no such setting"))
+    with pytest.raises(ValidationError, match="postgresql: .*TIME ZONE.*no such"):
+        list(loader({"id": sa.Integer}).load_rows())
+    assert "read" not in conn.calls
+
+
+def test_page_size_is_the_batch_size_when_there_is_one(driver):
+    conn = driver()
+    columns = {"id": sa.Integer}
+    list(loader(columns, chunk_size=7).load_rows())
+    assert conn.read["batch_size"] == 7
+    list(loader(columns, chunk_size=None).load_rows())
+    assert "batch_size" not in conn.read
+
+
+def test_value_sizes_have_a_default_and_an_override(driver, monkeypatch):
+    conn = driver()
+    columns = {"id": sa.Integer}
+    list(loader(columns).load_rows())
+    assert conn.read["max_text_size"] == conn.read["max_binary_size"] == 1 << 20
+    monkeypatch.setenv("OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE", "4096")
+    monkeypatch.setenv("OMNILOAD_ARROW_ODBC_MAX_BINARY_SIZE", "8192")
+    list(loader(columns).load_rows())
+    assert (conn.read["max_text_size"], conn.read["max_binary_size"]) == (4096, 8192)
+    assert "MaxVarcharSize=4096;" in conn.uri
+
+
+@pytest.mark.parametrize("size", ["0", "-1", "1MB", "²"])
+def test_a_value_size_that_is_not_a_size_is_refused(driver, monkeypatch, size):
+    driver()
+    monkeypatch.setenv("OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE", size)
+    with pytest.raises(ValidationError, match="OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE"):
+        list(loader({"id": sa.Integer}).load_rows())
+
+
+def test_the_read_buffer_holds_at_least_one_row(driver):
+    conn = driver()
+    list(loader({"id": sa.Integer}).load_rows())
+    assert conn.read["max_bytes_per_batch"] == 128 * 1024 * 1024
+    width = 300
+    wide = {f"c{i}": sa.Text for i in range(width)}
+    conn.batches = [pa.record_batch({f"c{i}": ["x"] for i in range(width)})]
+    list(loader(wide).load_rows())
+    assert conn.read["max_bytes_per_batch"] > width * 2 * (1 << 20)
+
+
+def test_only_a_parameter_beyond_ascii_is_sent_as_utf16(driver):
+    conn = driver(pa.record_batch({"name": ["x"]}))
+    columns = {"name": sa.Text}
+
+    def after(value):
+        return loader(
+            columns, query_adapter_callback=lambda q, t: q.where(t.c.name > value)
+        )
+
+    list(after("plain").load_rows())
+    assert "payload_text_encoding" not in conn.read
+    list(after("世").load_rows())
+    assert conn.read["payload_text_encoding"] == "utf-16"
+
+
+def test_a_value_over_the_limit_names_the_settings(driver):
+    driver(
+        read_error=DriverError(
+            "A value (at least one) is too large to be written into the allocated "
+            "buffer without truncation."
+        )
+    )
+    with pytest.raises(ValidationError, match="OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE"):
+        list(loader({"id": sa.Integer}).load_rows())
+
+
+def test_another_driver_error_passes_through(driver):
+    driver(read_error=DriverError("deadlock"))
+    with pytest.raises(DriverError, match="deadlock"):
+        list(loader({"id": sa.Integer}).load_rows())
+
+
+@pytest.mark.parametrize(
+    ("name", "setting"),
+    [("postgresql", "OMNILOAD_ODBC_DRIVER_POSTGRESQL"), ("db2", "--sql-odbc-uri")],
+    ids=["postgresql", "db2"],
+)
+def test_a_missing_driver_names_the_settings(driver, name, setting):
+    driver()
+
+    def connect(uri):
+        raise DriverError("Data source name not found (IM002)")
+
+    sys.modules["arrow_odbc"].__dict__["connect"] = connect
+    with pytest.raises(ValidationError, match=setting) as info:
+        list(loader({"id": sa.Integer}, name).load_rows({"odbc_uri": "Driver={x};"}))
+    assert "IM002" in str(info.value)
+    assert ("OMNILOAD_ODBC_DRIVER" in str(info.value)) == (name == "postgresql")
+
+
+# --- the types dlt reflected ------------------------------------------------
+
+
+def test_columns_take_the_reflected_names_and_types(driver):
+    batch = read(
+        {"id": sa.BigInteger, "amount": sa.Numeric(10, 2)},
+        [pa.array([1], pa.int32()), pa.array(["12.5"])],
+        driver,
+    )
+    assert batch.schema.names == ["id", "amount"]
+    assert batch.schema.types == [pa.int64(), pa.decimal128(10, 2)]
+    assert batch.to_pylist() == [{"id": 1, "amount": Decimal("12.50")}]
+
+
+def test_a_column_count_that_differs_is_refused(driver):
+    with pytest.raises(ValidationError, match="returned 2 columns.*selects 1"):
+        read({"id": sa.Integer}, [pa.array([1]), pa.array([2])], driver)
+
+
+@pytest.mark.parametrize("level", ["minimal", "full"])
+@pytest.mark.parametrize("name", ["postgresql", "crate"])
+def test_a_naive_instant_is_utc_where_the_session_is(driver, name, level):
+    batch = read(
+        {"at": sa.DateTime(timezone=True)},
+        [pa.array([dt.datetime(2022, 1, 1, 10), None], pa.timestamp("ms"))],
+        driver,
+        name,
+        level,
+    )
+    assert batch.column(0).type.tz == "UTC"
+    assert batch.column(0).to_pylist() == [
+        dt.datetime(2022, 1, 1, 10, tzinfo=UTC),
+        None,
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "sql_type"),
+    [
+        ("mssql", mssql.DATETIMEOFFSET()),
+        ("oracle", sa.DateTime(timezone=True)),
+        ("oracle", oracle.TIMESTAMP(local_timezone=True)),
+    ],
+    ids=["mssql", "oracle", "oracle-local"],
+)
+def test_a_naive_instant_is_refused_elsewhere(driver, name, sql_type):
+    with pytest.raises(ValidationError, match="'at' is time-zone-aware.*pyarrow"):
+        read(
+            {"at": sql_type},
+            [pa.array([dt.datetime(2022, 1, 1)], pa.timestamp("us"))],
+            driver,
+            name,
+        )
+
+
+@pytest.mark.parametrize("level", ["minimal", "full"])
+def test_an_instant_with_its_offset_as_text_becomes_utc(driver, level):
+    batch = read(
+        {"at": mssql.DATETIMEOFFSET()},
+        [
+            pa.array(
+                [
+                    "2022-01-01 12:00:00.1234567 +02:00",
+                    "2022-01-01 12:00:00 -05:30",
+                    "9999-12-31 23:59:59.9999999 +00:00",
+                    None,
+                ]
+            )
+        ],
+        driver,
+        "mssql",
+        level,
+    )
+    assert batch.schema.types == [pa.timestamp("us", "UTC")]
+    assert batch.column(0).to_pylist() == [
+        dt.datetime(2022, 1, 1, 10, 0, 0, 123456, UTC),
+        dt.datetime(2022, 1, 1, 17, 30, tzinfo=UTC),
+        dt.datetime(9999, 12, 31, 23, 59, 59, 999999, UTC),
+        None,
+    ]
+
+
+def test_an_instant_as_text_without_an_offset_is_refused(driver):
+    with pytest.raises(ValidationError, match="Column 'at' arrived.*pyarrow"):
+        read(
+            {"at": mssql.DATETIMEOFFSET()},
+            [pa.array(["2022-01-01 12:00:00"])],
+            driver,
+            "mssql",
+        )
+
+
+def test_types_that_lose_a_value_are_corrected_before_the_read(driver):
+    """In nanoseconds the driver fails on the year 9999, in 32 bits 0.1 changes."""
+    conn = driver()
+    list(loader({"id": sa.Integer}).load_rows())
+    derived = {
+        "a": pa.timestamp("ns"),
+        "b": pa.timestamp("ms"),
+        "c": pa.time64("ns"),
+        "d": pa.timestamp("ns", "UTC"),
+        "e": pa.float32(),
+        "f": pa.int32(),
+    }
+    asked = conn.read["map_schema"](pa.schema(derived))
+    assert dict(zip(asked.names, asked.types)) == {
+        **derived,
+        "a": pa.timestamp("us"),
+        "d": pa.timestamp("us", "UTC"),
+        "e": pa.float64(),
+    }
+
+
+@pytest.mark.parametrize("level", ["minimal", "full"])
+def test_a_time_is_cut_to_microseconds(driver, level):
+    nanoseconds = 3_723_123_456_700
+    batch = read(
+        {"at": sa.Time},
+        [pa.array([nanoseconds], pa.time64("ns"))],
+        driver,
+        "mssql",
+        level,
+    )
+    assert batch.column(0).to_pylist() == [dt.time(1, 2, 3, 123456)]
+
+
+@pytest.mark.parametrize("sql_type", [mssql.UNIQUEIDENTIFIER(), postgresql.UUID()])
+def test_a_uuid_is_in_lower_case_as_from_the_other_backends(driver, sql_type):
+    value = uuid.UUID("6f1f1a5e-0000-4000-8000-00000000000a")
+    batch = read(
+        {"key": sql_type, "name": sa.Text},
+        [pa.array([str(value).upper()]), pa.array(["UPPER"])],
+        driver,
+    )
+    assert batch.to_pylist() == [{"key": str(value), "name": "UPPER"}]
+
+
+def test_a_numeric_the_driver_cut_is_refused(driver):
+    cut = pa.array([Decimal("1.123456")], pa.decimal128(28, 6))
+    with pytest.raises(ValidationError, match="'n' is a numeric.*NumericAs=12"):
+        read({"n": sa.Numeric}, [cut], driver)
+    # With a precision, the driver's description is the column's own.
+    assert read({"n": sa.Numeric(28, 6)}, [cut], driver).num_rows == 1
+
+
+def test_a_numeric_without_precision_is_exact_or_refused(driver):
+    columns = {"n": sa.Numeric}
+    batch = read(columns, [pa.array(["1.123456789"])], driver)
+    assert batch.to_pylist() == [{"n": Decimal("1.123456789")}]
+    with pytest.raises(ValidationError, match="Column 'n' arrived"):
+        read(columns, [pa.array(["1.1234567891"])], driver)
+
+
+@pytest.mark.parametrize(
+    ("level", "expected"),
+    [("minimal", [pa.int32(), pa.string()]), ("full", [pa.int64(), pa.string()])],
+)
+def test_a_column_without_a_hint_keeps_the_type_of_the_driver(driver, level, expected):
+    """dlt has no type for an interval at any level, and for nothing at `minimal`."""
+    batch = read(
+        {"id": sa.BigInteger, "span": postgresql.INTERVAL()},
+        [pa.array([1], pa.int32()), pa.array(["1 day 02:00:00"])],
+        driver,
+        level=level,
+    )
+    assert batch.schema.types == expected
+    assert batch.to_pylist() == [{"id": 1, "span": "1 day 02:00:00"}]
+
+
+def test_an_arrow_type_dlt_cannot_cast_names_the_column(driver):
+    with pytest.raises(ValidationError, match="Column 'id' arrived.*pyarrow"):
+        read(
+            {"id": sa.Integer},
+            [pa.array([pa.MonthDayNano([1, 2, 3])])],
+            driver,
+        )
+
+
+def test_an_empty_source_yields_nothing(driver):
+    """dlt takes an empty Arrow item for a loaded table, and `replace` clears it."""
+    conn = driver()
+    for batches in ([], [PLENTY.slice(0, 0)]):
+        conn.batches = batches
+        assert list(loader({"id": sa.Integer}).load_rows()) == []
+
+
+def test_closing_the_reader_releases_the_connection(driver):
+    import gc
+    import weakref
+
+    conn = weakref.ref(driver(PLENTY, PLENTY))
+    rows = loader({"id": sa.Integer}).load_rows()
+    next(rows)
+    rows.close()
+    del sys.modules["arrow_odbc"]
+    gc.collect()
+    assert conn() is None
