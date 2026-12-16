@@ -1,0 +1,189 @@
+# Agent Guidelines
+
+omniload is a polyglot data loader built on [dlt]. It copies data between any
+source and any destination through a Typer CLI and a URI scheme, with an
+embeddable Python API. These guidelines apply to the whole repository.
+
+## General
+
+- Respond and write prose in concise language, active voice, and avoid yapping / without filler.
+- Prefer small, focused changes. Leave touched code better than you found it.
+- Keep this file current when project conventions change.
+- When someone says "submit a patch", they usually mean "please commit, push, and create or update a PR".
+
+## Setup
+
+Use [uv] for Python. Create the Python environment and install the development,
+test, and connector extras:
+
+```sh
+uv venv --python 3.13 --seed .venv
+source .venv/bin/activate
+uv pip install --upgrade --editable='.[full,develop,test]'
+```
+
+For core-only work, `.[develop,test]` is enough. Add a connector extra when you
+touch it, for example `uv pip install --editable='.[develop,test,oracle]'`. The
+documentation tasks below install `docs/requirements.txt` themselves.
+
+Non-interactive shells do not keep the activation. Prefix commands with `uv run`.
+
+Integration tests start databases and emulators with `testcontainers`; Docker
+must be running. Credential-backed tests read `OMNILOAD_TEST_*` variables; use
+`test.env.template` as the list and export what you need. Never commit
+credentials or force-add ignored local files such as `test.env` or `secrets.toml`.
+
+## Commands
+
+Use the `poe` tasks instead of ad-hoc invocations:
+
+```sh
+poe check           # run lint and tests
+poe lint            # validate pyproject.toml, run ruff, and run ty
+poe test            # run the full pytest suite, with coverage and xdist
+poe test-fast       # run the Docker-free lane, excluding `integration` tests
+poe format          # format pyproject.toml and Python code
+poe docs-html       # build documentation with warnings as errors
+poe docs-linkcheck  # check external links
+poe docs-lint       # lint prose with Vale
+poe docs-autobuild  # rebuild and serve documentation on change
+poe release         # build and upload the package (maintainers)
+poe docker-shell    # open an interactive container for manual checks
+```
+
+Run a single Python test by node ID:
+
+```sh
+poe test 'tests/main/test_api.py::test_run_ingest_sqlite_to_duckdb'
+```
+
+Add `-n0 --no-cov` while iterating when you do not need coverage:
+
+```sh
+poe test 'tests/main/test_api.py::test_run_ingest_sqlite_to_duckdb' -n0 --no-cov
+```
+
+## Architecture
+
+- `src/omniload/core` contains connector protocols, the lazy connector registry
+  and factory, the SQL source router, table-name parsing, and run reporting.
+- `src/omniload/source` contains one package per source. Most have an `api.py`
+  entry class implementing `SourceProtocol.dlt_source()`, plus optional
+  `adapter.py`, `helpers.py`, `model.py`, or `settings.py` modules. Register new
+  sources in `sources` in `src/omniload/core/registry.py`.
+- `src/omniload/target` contains one package per destination. SQL destinations
+  subclass `GenericSqlDestination` from `src/omniload/target/model.py`; other
+  destinations implement `DestinationProtocol`. Register new destinations in
+  `destinations` in `src/omniload/core/registry.py`.
+- `src/omniload/codec` contains masking, filtering, and reshape transforms.
+- `src/omniload/util` contains shared authentication, HTTP, logging,
+  notification, spinner, time, and Turso helpers.
+- `src/omniload/api.py` contains `run_ingest`, the single programmatic ingest
+  implementation. `src/omniload/main.py` is the Typer CLI, `src/omniload/model.py`
+  holds `LoadRequest`, enums, and shared constants, and `src/omniload/error.py`
+  holds the public exceptions.
+- The filesystem family (`file://`, `s3://`, `gs://`, ...) comes from
+  [dlt-filesystem] and is registered in the same registry. Use its shared
+  readers instead of adding a parallel file-format implementation.
+- `tests/main` contains core and unit tests, `tests/warehouse` the database and
+  filesystem integration matrix, and `tests/saas`, `tests/stream`, and
+  `tests/rsync` connector-specific suites.
+- `docs` contains the Sphinx/MyST documentation. `release/oci` contains the OCI
+  image build, published by `.github/workflows/release-oci.yml` to the GitHub
+  Container Registry; `.github/workflows/release-pypi.yml` publishes packages to
+  PyPI. `examples` contains deployment recipes such as AWS Lambda.
+
+## By example
+
+When adding a source or destination, read the closest existing connector first.
+
+- `src/omniload/source/asana` — SaaS REST API with resource selection and a
+  credential in the URI.
+- `src/omniload/source/sql_database` — SQL sources across the SQLAlchemy,
+  PyArrow, ConnectorX, and adbcbridge backends.
+- `src/omniload/source/csv` — a narrow format-restricted subclass of the shared
+  filesystem source.
+- `src/omniload/source/mongodb` — Arrow-batch source used by masking and reshape.
+- `src/omniload/source/kafka` — stream source with message decoding.
+- `src/omniload/target/postgresql` — SQL destination built on
+  `GenericSqlDestination`.
+- `src/omniload/target/elasticsearch` — custom destination adapter.
+
+## Programming anything
+
+- Write concise and modular code.
+- Add brief inline comments across the board to explain code concisely.
+- Before writing _any_ code, do an expert search on [PyPI] to check if existing
+  code can be reused. Prefer the standard library and dlt before adding a
+  dependency.
+- Keep heavy and optional imports lazy, inside the function that needs them, so
+  `import omniload` and the CLI stay fast. Use `LazyRegistry` for connectors.
+- Put optional connector dependencies in an extra in `pyproject.toml`, import
+  them lazily, and keep the base install working without them.
+
+## Programming Python
+
+- Use dataclasses and enums for transient entities; `LoadRequest` in
+  `src/omniload/model.py` is the canonical request model. Use `attrs` only where
+  the surrounding package already does.
+- Implement connectors against `SourceProtocol` and `DestinationProtocol` in
+  `src/omniload/core/model.py`. Subclass `GenericSqlDestination` for ordinary SQL
+  destinations.
+- Prefer object-oriented code for connector and domain logic. Follow Typer
+  idioms — functions and `Annotated` options — for the CLI. Keep `run_ingest` as
+  the single ingest implementation; `main.py` translates CLI input and reports
+  errors.
+- Use object composition instead of overloading classes with too much functionality.
+- Extract shared logic when a second caller appears (DRY); avoid abstractions for a single caller.
+- Refactor only code you are already changing. Avoid drive-by rewrites.
+- Raise `ValidationError` for invalid requests and `IngestJobError` for failed
+  load jobs.
+- Add sensible and concise docstrings on classes, methods, and functions. In
+  situations that satisfy it, be more verbose but easy to understand.
+- Keep code compatible with Python 3.10. CI also tests Python 3.14 and 3.15.
+
+## Tests
+
+- Prefer integration tests over unit tests, and use the real fixtures in
+  `tests/conftest.py` instead of mocks. The shared fixtures boot the selected
+  databases and emulators once per session.
+- `tests/warehouse` is marked `integration` automatically and needs Docker.
+  `poe test-fast` skips that lane; `poe test` includes it.
+- Some connector tests need credentials. They read `OMNILOAD_TEST_*` variables
+  listed in `test.env.template` and skip when the variable is unset.
+- The suite runs under pytest-xdist with coverage by default. `poe test` passes
+  `--numprocesses auto`; use `-n0 --no-cov` only for a focused run.
+- Markers are `integration` and `odbc`. Add the marker when a test needs Docker,
+  external credentials, or an ODBC driver manager.
+- Keep code compatible with Python 3.10. CI runs 3.10, 3.14, and 3.15.
+
+## Documentation
+
+- Document public modules, classes, and functions with Python docstrings.
+- For a new connector, add a page under
+  `docs/connect/{api,database,filesystem,format,stream}/` and link it from that
+  category's index. For features, add a page or section under `docs/` in MyST
+  Markdown.
+- Verify documentation with `poe docs-html`. Run `poe docs-lint` for prose and
+  `poe docs-linkcheck` when changing links.
+- Add an entry to `docs/changelog.md` under `## in progress` for features and
+  important user-visible changes. Start entries with the affected area, e.g.
+  `- Core: ...`, `- SQL: ...`, `- Oracle: ...`, or `- Masking: ...`.
+- Please do not add entries to `docs/changelog.md` for minor changes or refactorings.
+- Do not hand-edit generated files under `docs/_build` or `dist`.
+
+## Before finishing
+
+- Run `poe lint` and the relevant tests.
+- Confirm new behavior has test coverage.
+- Update documentation and `docs/changelog.md` when needed.
+- Use `Category: Imperative summary` for commit messages, with categories one of
+  `Core:`, `Source:`, `Target:`, `Codec:`, `Tests:`, `Docs:`, `OCI:`,
+  `Dependencies:`, or `Release:`. Example: `Docs: Add AGENTS.md`, and keep each
+  commit focused.
+
+
+[uv]: https://docs.astral.sh/uv/
+[dlt]: https://github.com/dlt-hub/dlt
+[dlt-filesystem]: https://github.com/panodata/dlt-filesystem
+[PyPI]: https://pypi.org/
