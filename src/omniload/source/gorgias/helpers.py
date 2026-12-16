@@ -1,5 +1,6 @@
 """Gorgias source helpers"""
 
+import logging
 import time
 from typing import Any, Iterable, Optional, Tuple
 
@@ -12,7 +13,25 @@ from requests.auth import HTTPBasicAuth
 from omniload.error import MissingValueError
 from omniload.util.time import ensure_datetime_utc
 
+logger = logging.getLogger(__name__)
+
 RETRY_COUNT = 10
+DEFAULT_RETRY_AFTER = 10
+REQUEST_TIMEOUT = 30
+
+
+def _get_retry_after(response: Optional[requests.Response]) -> int:
+    """Return the numeric Retry-After header, or a sensible default."""
+    if response is not None:
+        retry_after = response.headers.get("Retry-After")
+        if retry_after is not None:
+            try:
+                return int(retry_after)
+            except (TypeError, ValueError):
+                logger.warning(
+                    f"Invalid Retry-After header from Gorgias API: {retry_after!r}"
+                )
+    return DEFAULT_RETRY_AFTER
 
 
 def get_max_datetime_from_datetime_fields(
@@ -117,40 +136,65 @@ class GorgiasApi:
         while True:
             limiter.try_acquire(f"gorgias-{self.domain}")
 
-            # this is to retry a back-off if we get a 429
+            response = None
+            last_exception = None
+            # Retry connection errors and rate limits before giving up.
             for _ in range(RETRY_COUNT):
+                response = None
                 try:
                     response = requests.get(
-                        url, params=params, auth=HTTPBasicAuth(self.email, self.api_key)
+                        url,
+                        params=params,
+                        auth=HTTPBasicAuth(self.email, self.api_key),
+                        timeout=REQUEST_TIMEOUT,
                     )
-                except Exception as e:
-                    retry_after = int(response.headers.get("Retry-After", 10))
-                    print(
-                        f"Got an error from Gorgias API, retrying after {retry_after} seconds",
-                        e,
+                except requests.RequestException as exc:
+                    last_exception = exc
+                    retry_after = _get_retry_after(exc.response)
+                    logger.warning(
+                        "Got an error from Gorgias API, retrying after "
+                        f"{retry_after} seconds: {exc}"
                     )
                     time.sleep(retry_after)
                     continue
 
+                if response.status_code == 429:
+                    retry_after = _get_retry_after(response)
+                    logger.warning(
+                        "Got a rate limit response from Gorgias API, retrying "
+                        f"after {retry_after} seconds"
+                    )
+                    time.sleep(retry_after)
+                    continue
+
+                response.raise_for_status()
+                break
+            else:
+                if last_exception is not None:
+                    raise last_exception
+                if response is not None:
+                    response.raise_for_status()
+                raise RuntimeError(
+                    f"Gorgias API request to {url} failed after {RETRY_COUNT} attempts"
+                )
+
+            payload = response.json()
+            data = payload.get("data") or []
+            if len(data) == 0:
                 break
 
-            if len(response.json()["data"]) == 0:
-                break
-
-            json = response.json()
-
-            items = self.__filter_items_in_range(json["data"], start_date, end_date)
+            items = self.__filter_items_in_range(data, start_date, end_date)
             if len(items) > 0:
                 yield items
 
             # if there is no cursor, yield the items first and then break the loop
-            cursor = json.get("meta", {}).get("next_cursor")
+            cursor = (payload.get("meta") or {}).get("next_cursor")
             params["cursor"] = cursor
             if not cursor:
                 break
 
             if start_date_obj:
-                max_datetime = find_latest_timestamp_from_page(json["data"])
+                max_datetime = find_latest_timestamp_from_page(data)
                 if max_datetime is None:
                     raise MissingValueError("max_datetime", "Gorgias")
                 if start_date_obj > ensure_datetime_utc(max_datetime):
