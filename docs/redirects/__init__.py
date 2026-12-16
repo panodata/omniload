@@ -160,4 +160,9 @@ redirects = {
     "supported-sources/sqs": "/connect/stream/sqs.html",
     "supported-sources/websocket": "/connect/stream/websocket.html",
     "supported-sources/zeromq": "/connect/stream/zeromq.html",
+    # Feature pages moved from getting-started
+    "getting-started/incremental-loading": "/feature/incremental-loading/index.html",
+    "getting-started/data-masking": "/feature/data-masking/index.html",
+    "getting-started/reshape-transforms": "/feature/reshape-transforms/index.html",
+    "getting-started/notifications": "/feature/notifications/index.html",
 }

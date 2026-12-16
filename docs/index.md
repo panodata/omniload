@@ -62,12 +62,15 @@ commands/*
 getting-started/core-concepts
 getting-started/quickstart
 getting-started/python-api
-getting-started/incremental-loading
 getting-started/sql-backends
-getting-started/data-masking
-getting-started/reshape-transforms
-getting-started/notifications
 connect/index
+```
+
+```{toctree}
+:caption: Features
+:maxdepth: 1
+:hidden:
+feature/index
 ```
 
 ```{toctree}

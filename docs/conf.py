@@ -6,8 +6,8 @@
 import sys
 from pathlib import Path
 
-# Redirects for pages moved from supported-sources/ to connect/. The mapping
-# lives in its own module to keep this configuration file focused.
+# Redirects for moved pages. The mapping lives in its own module to keep this
+# configuration file focused.
 sys.path.insert(0, str(Path(__file__).parent))
 from redirects import redirects as redirects  # noqa: E402
 

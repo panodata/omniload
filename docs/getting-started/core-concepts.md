@@ -54,5 +54,5 @@ A defaulted `--dest-table` carries the source's spelling, which a destination th
 ## Incremental loading
 omniload supports incremental loading, which means you can choose to append, merge or delete+insert data into the destination table. Incremental loading allows you to ingest only the new rows from the source table into the destination table, which means that you don't have to ingest the entire table every time you run omniload.
 
-Incremental loading requires various identifiers in the source table to understand what has changed when, so that the new rows can be ingested into the destination table. Read more in the {ref}`Incremental Loading <incremental-loading>` section.
+Incremental loading requires various identifiers in the source table to understand what has changed when, so that the new rows can be ingested into the destination table. Read more in the [Incremental Loading](/feature/incremental-loading/index.md) section.
 
