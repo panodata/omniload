@@ -21,7 +21,7 @@ embeddable Python API. These guidelines apply to the whole repository.
   `target/<name>`. Example:
   `fix(api): report source validation errors as ValidationError`. Keep each
   commit focused.
-- If you control a PR description and the patch touches the documentation,
+- If you control a PR description and the patch touches the documentation under `docs/`,
   include a section like the following. The link points to the Read the Docs
   preview URL closest to the changed files in `docs/` of that PR:
 
