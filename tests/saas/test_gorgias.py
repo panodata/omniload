@@ -5,9 +5,7 @@ import requests
 from dlt.common.pendulum import pendulum
 
 from omniload.source.gorgias.helpers import (
-    DEFAULT_RETRY_AFTER,
     REQUEST_TIMEOUT,
-    RETRY_COUNT,
     GorgiasApi,
     convert_datetime_fields,
     find_latest_timestamp_from_page,
@@ -69,51 +67,25 @@ def test_find_latest_timestamp_from_page():
     assert actual == pendulum.datetime(2024, 6, 20, 7, 40, 21, 123123, tz="UTC")
 
 
-def test_get_pages_retries_connection_error():
+@pytest.mark.parametrize("status_code", [401, 403, 500])
+def test_get_pages_raises_http_error_after_one_request(status_code):
     client = GorgiasApi("example", "user@example.com", "api-key")
-    connection_error = requests.ConnectionError("connection refused")
-    success_response = _make_response({"data": [], "meta": {}})
+    error_response = _make_response({"error": "nope"}, status_code=status_code)
 
     with (
         mock.patch(
             "omniload.source.gorgias.helpers.requests.get",
-            side_effect=[connection_error, success_response],
+            return_value=error_response,
         ) as get,
-        mock.patch("omniload.source.gorgias.helpers.time.sleep") as sleep,
         mock.patch("omniload.source.gorgias.helpers.Limiter"),
     ):
-        pages = list(client.get_pages("tickets"))
+        with pytest.raises(requests.HTTPError):
+            list(client.get_pages("tickets"))
 
-    assert pages == []
-    assert get.call_count == 2
-    for call in get.call_args_list:
-        assert call.kwargs["timeout"] == REQUEST_TIMEOUT
-    sleep.assert_called_once_with(DEFAULT_RETRY_AFTER)
+    assert get.call_count == 1
 
 
-def test_get_pages_retries_rate_limit():
-    client = GorgiasApi("example", "user@example.com", "api-key")
-    rate_limited_response = _make_response(
-        {"data": []}, status_code=429, headers={"Retry-After": "7"}
-    )
-    success_response = _make_response({"data": [], "meta": {}})
-
-    with (
-        mock.patch(
-            "omniload.source.gorgias.helpers.requests.get",
-            side_effect=[rate_limited_response, success_response],
-        ) as get,
-        mock.patch("omniload.source.gorgias.helpers.time.sleep") as sleep,
-        mock.patch("omniload.source.gorgias.helpers.Limiter"),
-    ):
-        pages = list(client.get_pages("tickets"))
-
-    assert pages == []
-    assert get.call_count == 2
-    sleep.assert_called_once_with(7)
-
-
-def test_get_pages_raises_last_exception_after_retries():
+def test_get_pages_propagates_connection_error_after_one_request():
     client = GorgiasApi("example", "user@example.com", "api-key")
     connection_error = requests.ConnectionError("connection refused")
 
@@ -122,10 +94,66 @@ def test_get_pages_raises_last_exception_after_retries():
             "omniload.source.gorgias.helpers.requests.get",
             side_effect=connection_error,
         ) as get,
-        mock.patch("omniload.source.gorgias.helpers.time.sleep"),
         mock.patch("omniload.source.gorgias.helpers.Limiter"),
     ):
         with pytest.raises(requests.ConnectionError, match="connection refused"):
             list(client.get_pages("tickets"))
 
-    assert get.call_count == RETRY_COUNT
+    assert get.call_count == 1
+
+
+@pytest.mark.parametrize("payload", [{}, {"meta": {}}, [{"id": 1}]])
+def test_get_pages_rejects_response_without_data(payload):
+    client = GorgiasApi("example", "user@example.com", "api-key")
+    response = _make_response(payload)
+
+    with (
+        mock.patch(
+            "omniload.source.gorgias.helpers.requests.get",
+            return_value=response,
+        ) as get,
+        mock.patch("omniload.source.gorgias.helpers.Limiter"),
+    ):
+        with pytest.raises(ValueError, match="data"):
+            list(client.get_pages("tickets"))
+
+    assert get.call_count == 1
+
+
+def test_get_pages_parses_pages_and_passes_timeout():
+    client = GorgiasApi("example", "user@example.com", "api-key")
+    first_page = _make_response(
+        {
+            "data": [
+                {
+                    "id": 1,
+                    "updated_datetime": "2024-06-20T07:39:36.514848+00:00",
+                }
+            ],
+            "meta": {"next_cursor": "next-page"},
+        }
+    )
+    last_page = _make_response({"data": [], "meta": {}})
+
+    with (
+        mock.patch(
+            "omniload.source.gorgias.helpers.requests.get",
+            side_effect=[first_page, last_page],
+        ) as get,
+        mock.patch("omniload.source.gorgias.helpers.Limiter"),
+    ):
+        pages = list(client.get_pages("tickets"))
+
+    assert pages == [
+        [
+            {
+                "id": 1,
+                "updated_datetime": pendulum.datetime(
+                    2024, 6, 20, 7, 39, 36, 514848, tz="UTC"
+                ),
+            }
+        ]
+    ]
+    assert get.call_count == 2
+    for call in get.call_args_list:
+        assert call.kwargs["timeout"] == REQUEST_TIMEOUT

@@ -1,7 +1,5 @@
 """Gorgias source helpers"""
 
-import logging
-import time
 from typing import Any, Iterable, Optional, Tuple
 
 from dlt.common.pendulum import pendulum
@@ -13,25 +11,7 @@ from requests.auth import HTTPBasicAuth
 from omniload.error import MissingValueError
 from omniload.util.time import ensure_datetime_utc
 
-logger = logging.getLogger(__name__)
-
-RETRY_COUNT = 10
-DEFAULT_RETRY_AFTER = 10
 REQUEST_TIMEOUT = 30
-
-
-def _get_retry_after(response: Optional[requests.Response]) -> int:
-    """Return the numeric Retry-After header, or a sensible default."""
-    if response is not None:
-        retry_after = response.headers.get("Retry-After")
-        if retry_after is not None:
-            try:
-                return int(retry_after)
-            except (TypeError, ValueError):
-                logger.warning(
-                    f"Invalid Retry-After header from Gorgias API: {retry_after!r}"
-                )
-    return DEFAULT_RETRY_AFTER
 
 
 def get_max_datetime_from_datetime_fields(
@@ -136,49 +116,29 @@ class GorgiasApi:
         while True:
             limiter.try_acquire(f"gorgias-{self.domain}")
 
-            response = None
-            last_exception = None
-            # Retry connection errors and rate limits before giving up.
-            for _ in range(RETRY_COUNT):
-                response = None
-                try:
-                    response = requests.get(
-                        url,
-                        params=params,
-                        auth=HTTPBasicAuth(self.email, self.api_key),
-                        timeout=REQUEST_TIMEOUT,
-                    )
-                except requests.RequestException as exc:
-                    last_exception = exc
-                    retry_after = _get_retry_after(exc.response)
-                    logger.warning(
-                        "Got an error from Gorgias API, retrying after "
-                        f"{retry_after} seconds: {exc}"
-                    )
-                    time.sleep(retry_after)
-                    continue
+            # dlt's requests wrapper already retries connection errors, 429 and 5xx
+            # responses, honoring Retry-After, so only a single request is made here.
+            response = requests.get(
+                url,
+                params=params,
+                auth=HTTPBasicAuth(self.email, self.api_key),
+                timeout=REQUEST_TIMEOUT,
+            )
+            response.raise_for_status()
 
-                if response.status_code == 429:
-                    retry_after = _get_retry_after(response)
-                    logger.warning(
-                        "Got a rate limit response from Gorgias API, retrying "
-                        f"after {retry_after} seconds"
-                    )
-                    time.sleep(retry_after)
-                    continue
+            try:
+                payload = response.json()
+            except ValueError:
+                raise ValueError(
+                    "Gorgias API returned a response that is not valid JSON"
+                ) from None
 
-                response.raise_for_status()
-                break
-            else:
-                if last_exception is not None:
-                    raise last_exception
-                if response is not None:
-                    response.raise_for_status()
-                raise RuntimeError(
-                    f"Gorgias API request to {url} failed after {RETRY_COUNT} attempts"
+            if not isinstance(payload, dict) or "data" not in payload:
+                raise ValueError(
+                    "Gorgias API returned an unexpected response: "
+                    "expected a JSON object with a 'data' field"
                 )
 
-            payload = response.json()
             data = payload.get("data") or []
             if len(data) == 0:
                 break
