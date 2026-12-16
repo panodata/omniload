@@ -2,6 +2,12 @@
 
 ## in progress
 
+- MongoDB: `--dest-table` now uses the documented `database.collection` form and
+  is required explicitly. Previously the whole name was treated as a collection in
+  the URI database, so `mydb.users` wrote to `omniload_db.mydb_users`. Jobs that
+  already name a database now target that database; omitting `--dest-table` is
+  refused because the defaulted source name could overwrite the source collection
+  on the same server.
 - Oracle: `oracledb` 26.x can be installed again, so Python 3.15 no longer
   builds it from source. The upper bound `<5` excluded every calendar-versioned
   release after 4.x. The cx_Oracle compatibility shim now handles the `version`

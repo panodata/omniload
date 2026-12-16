@@ -7,6 +7,9 @@ class MongoDBDestination:
     table_capability = prefix_split(
         "mongodb", ("database", "collection"), min_components=1
     )
+    # The destination name selects the database as well as the collection, so a
+    # defaulted name could overwrite the source itself on the same server.
+    requires_explicit_table = True
 
     def dlt_dest(self, uri: str, **kwargs):
         from omniload.source.mongodb.adapter import mongodb_insert

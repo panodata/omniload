@@ -121,8 +121,14 @@ def test_mongodb_dest_table_selects_the_database(tmp_path, monkeypatch):
     """`--dest-table database.collection` selects the MongoDB database itself."""
     source = tmp_path / "people.csv"
     source.write_text("id,name\n1,Alice\n")
+    databases = {}
+
+    def get_database(name):
+        return databases.setdefault(name, MagicMock())
+
     client = MagicMock()
     client.__enter__.return_value = client
+    client.__getitem__.side_effect = get_database
     monkeypatch.setattr("pymongo.MongoClient", lambda uri: client)
 
     run_ingest(
@@ -134,7 +140,7 @@ def test_mongodb_dest_table_selects_the_database(tmp_path, monkeypatch):
         progress="log",
     )
 
-    collection = client["table_db"]["people"]
+    collection = databases["table_db"]["people"]
     collection.delete_many.assert_called_once_with({})
     documents = [
         document
@@ -142,6 +148,21 @@ def test_mongodb_dest_table_selects_the_database(tmp_path, monkeypatch):
         for document in call.args[0]
     ]
     assert [(doc["id"], doc["name"]) for doc in documents] == [(1, "Alice")]
+    assert "uri_db" not in databases
+
+
+def test_mongodb_destination_requires_an_explicit_table(tmp_path):
+    source = tmp_path / "people.csv"
+    source.write_text("id,name\n1,Alice\n")
+
+    with pytest.raises(ValidationError, match="requires an explicit --dest-table"):
+        run_ingest(
+            source_uri=f"csv://{source}",
+            source_table="people",
+            dest_uri="mongodb://localhost:1/db",
+            incremental_strategy="replace",
+            progress="log",
+        )
 
 
 @pytest.mark.parametrize("loader_file_format", [None, "parquet"])

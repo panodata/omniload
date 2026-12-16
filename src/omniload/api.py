@@ -595,6 +595,15 @@ def _assemble_and_run(
     destination = factory.get_destination()
     on_destination(destination)
 
+    if dest_table_was_defaulted and getattr(
+        destination, "requires_explicit_table", False
+    ):
+        raise ValidationError(
+            f"The '{factory.destination_scheme}' destination requires an explicit "
+            "--dest-table: its name selects the destination target, which the "
+            "source table's spelling need not match. Give --dest-table explicitly."
+        )
+
     produces_multiple_tables = getattr(
         source, "produces_multiple_tables", lambda uri, table: False
     )(jr.source_uri, source_table)
