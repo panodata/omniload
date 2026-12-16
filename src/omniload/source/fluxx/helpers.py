@@ -175,7 +175,7 @@ def create_dynamic_resource(
                 columns[field_name] = {"data_type": data_type}
 
     @dlt.resource(name=resource_name, write_disposition="replace", columns=columns)  # type: ignore
-    def fluxx_resource() -> Iterator[Dict[str, Any]]:
+    def fluxx_resource() -> Iterator[List[Dict[str, Any]]]:
         params = {}
         if fields_to_extract:
             field_names = list(fields_to_extract.keys())
@@ -189,7 +189,7 @@ def create_dynamic_resource(
             page_size=100,
         ):
             items = [
-                normalize_fluxx_item(item, fields_to_extract)  # type: ignore
+                normalize_fluxx_item(item, fields_to_extract)
                 for item in page
                 if item_in_date_range(item, start_date, end_date)
             ]

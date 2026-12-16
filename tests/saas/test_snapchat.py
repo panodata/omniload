@@ -1,5 +1,6 @@
 import os
 from datetime import date, timedelta
+from typing import Any, cast
 
 import duckdb
 import pytest
@@ -494,7 +495,7 @@ def test_fetch_snapchat_data_paginates_and_applies_date_bounds(monkeypatch):
 
     items = list(
         snap_helpers.fetch_snapchat_data(
-            FakeAPI(),
+            cast(Any, FakeAPI()),
             "https://example.test/organizations",
             "organizations",
             "organization",

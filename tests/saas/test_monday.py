@@ -1,5 +1,7 @@
 """Monday.com incremental filtering and update windows."""
 
+from typing import Any, cast
+
 import dlt
 
 from omniload.source.monday.helpers import in_incremental_range
@@ -51,7 +53,7 @@ def test_boards_resource_applies_the_incremental_window(monkeypatch):
         end_value="2024-03-01T00:00:00Z",
     )
 
-    boards = list(source.resources["boards"]._pipe.gen(incremental))
+    boards = list(cast(Any, source.resources["boards"]._pipe.gen)(incremental))
 
     assert [board["id"] for board in boards] == ["2"]
 
@@ -70,7 +72,7 @@ def test_updates_resource_uses_the_incremental_window(monkeypatch):
         end_value="2024-02-29T00:00:00Z",
     )
 
-    list(source.resources["updates"]._pipe.gen(incremental))
+    list(cast(Any, source.resources["updates"]._pipe.gen)(incremental))
 
     assert FakeMondayClient.instances[0].calls == [
         {"start_date": "2024-02-01", "end_date": "2024-02-29"}

@@ -77,7 +77,7 @@ def updated_since_timestamp(value):
         return None
     if isinstance(value, (int, float)):
         return int(value)
-    return int(pendulum.parse(str(value)).timestamp())
+    return int(ensure_datetime_utc(value).timestamp())
 
 
 def _create_facebook_insights_resource(
