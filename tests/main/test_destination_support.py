@@ -117,6 +117,33 @@ def test_mongodb_loads_rows_with_a_resolved_destination(
     assert [(doc["id"], doc["name"]) for doc in documents] == [(1, "Alice")]
 
 
+def test_mongodb_dest_table_selects_the_database(tmp_path, monkeypatch):
+    """`--dest-table database.collection` selects the MongoDB database itself."""
+    source = tmp_path / "people.csv"
+    source.write_text("id,name\n1,Alice\n")
+    client = MagicMock()
+    client.__enter__.return_value = client
+    monkeypatch.setattr("pymongo.MongoClient", lambda uri: client)
+
+    run_ingest(
+        source_uri=f"csv://{source}",
+        source_table="people",
+        dest_uri="mongodb://localhost:1/uri_db",
+        dest_table="table_db.people",
+        incremental_strategy="replace",
+        progress="log",
+    )
+
+    collection = client["table_db"]["people"]
+    collection.delete_many.assert_called_once_with({})
+    documents = [
+        document
+        for call in collection.insert_many.call_args_list
+        for document in call.args[0]
+    ]
+    assert [(doc["id"], doc["name"]) for doc in documents] == [(1, "Alice")]
+
+
 @pytest.mark.parametrize("loader_file_format", [None, "parquet"])
 def test_athena_accepts_its_staging_format(source_db, loader_file_format):
     _ingest(
