@@ -69,6 +69,17 @@ except ImportError:
 _OBJECT_ID_HEX_PATTERN = re.compile(r"[0-9a-fA-F]{24}")
 
 
+def _coerce_cursor_bound(value: Any, reference: Any) -> Any:
+    """Convert an end bound to the BSON type of its `$or` branch."""
+    if isinstance(reference, ObjectId):
+        return value if isinstance(value, ObjectId) else ObjectId(value)
+    if isinstance(reference, Decimal128):
+        return value if isinstance(value, Decimal128) else Decimal128(value)
+    if isinstance(reference, str) and isinstance(value, (ObjectId, Decimal128)):
+        return str(value)
+    return value
+
+
 class CollectionLoader:
     def __init__(
         self,
@@ -916,17 +927,6 @@ def client_from_credentials(connection_url: str) -> TMongoClient:
         connection_url, uuidRepresentation="standard", tz_aware=True
     )
     return client
-
-
-def _coerce_cursor_bound(value: Any, reference: Any) -> Any:
-    """Convert an end bound to the BSON type of its `$or` branch."""
-    if isinstance(reference, ObjectId):
-        return value if isinstance(value, ObjectId) else ObjectId(value)
-    if isinstance(reference, Decimal128):
-        return value if isinstance(value, Decimal128) else Decimal128(value)
-    if isinstance(reference, str) and isinstance(value, (ObjectId, Decimal128)):
-        return str(value)
-    return value
 
 
 def _raise_if_intersection(filter1: Dict[str, Any], filter2: Dict[str, Any]) -> None:
