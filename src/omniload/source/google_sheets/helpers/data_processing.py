@@ -15,6 +15,7 @@
 """This is a helper module that contains function which validate and process data"""
 
 import re
+from collections import Counter
 from typing import Any, Iterator, List, NamedTuple, Optional, Tuple, Union
 
 import dlt
@@ -143,52 +144,62 @@ def get_range_headers(headers_metadata: List[DictStrAny], range_name: str) -> Li
     """
     Retrieves the headers for columns from the metadata of a range.
 
+    Blank or missing header cells are auto-named ``col_N``. Non-string header
+    values and duplicate header names (after normalization) are rejected so
+    that data is never silently lost.
+
     Args:
         headers_metadata (List[DictStrAny]): Metadata for the first 2 rows of a range.
         range_name (str): The name of the range as appears in the metadata.
 
     Returns:
-        List[str]: A list of headers.
+        List[str]: A list of headers, one per column.
+
+    Raises:
+        ValueError: If a header cell contains a non-string value, or if the
+            header names are not unique after normalization.
     """
     headers = []
     for idx, header in enumerate(headers_metadata):
         header_val: Optional[str] = None
-        if header:
-            if "stringValue" in header.get("effectiveValue", {}):
-                header_val = header["formattedValue"]
-            else:
-                header_val = header.get("formattedValue", None)
-                # if there's no formatted value then the cell is empty (no empty string as well!) in that case add auto name and move on
-                if header_val is None:
-                    header_val = str(f"col_{idx + 1}")
-                else:
-                    logger.warning(
-                        f"In range {range_name}, header value: {header_val} at position {idx + 1} is not a string!"
-                    )
-                    # FIXME: Review: Shouldn't this raise an exception?
-                    return []
-        else:
-            logger.warning(
-                f"In range {range_name}, header at position {idx + 1} is not missing!"
+        effective_value = header.get("effectiveValue", {}) if header else {}
+        if "stringValue" in effective_value:
+            header_val = header["formattedValue"]
+        elif effective_value or (header and "formattedValue" in header):
+            # a cell with a number, boolean, error, ... is not a usable header
+            value = header.get("formattedValue", effective_value)
+            raise ValueError(
+                f"In range {range_name}, header value {value!r} at position "
+                f"{idx + 1} is not a string! Header cells must contain text."
             )
-            # FIXME: Review: Shouldn't this raise an exception?
-            return []
+        # if there's no formatted value then the cell is empty (no empty string
+        # as well!) in that case add an auto name and move on
+        if not header_val:
+            header_val = f"col_{idx + 1}"
+            logger.warning(
+                f"In range {range_name}, header at position {idx + 1} is empty. "
+                f"Using auto-generated header {header_val!r}."
+            )
         headers.append(header_val)
 
     # make sure that headers are unique, first normalize the headers
-    header_mappings = {
-        h: dlt.current.source_schema().naming.normalize_identifier(h) for h in headers
-    }
-    if len(set(header_mappings.values())) != len(headers):
-        logger.warning(
-            "Header names must be unique otherwise you risk that data in columns with duplicate header names to be lost. Note that several destinations require "
-            + "that column names are normalized ie. must be lower or upper case and without special characters. dlt normalizes those names for you but it may "
-            + f"result in duplicate column names. Headers in range {range_name} are mapped as follows: "
-            + ", ".join([f"{k}->{v}" for k, v in header_mappings.items()])
-            + ". Please use make your header names unique."
+    normalize_identifier = dlt.current.source_schema().naming.normalize_identifier
+    normalized_headers = [normalize_identifier(header) for header in headers]
+    header_mappings = dict(zip(headers, normalized_headers))
+    normalized_counts = Counter(normalized_headers)
+    duplicates = sorted(
+        normalized for normalized, count in normalized_counts.items() if count > 1
+    )
+    if duplicates:
+        mappings = ", ".join(
+            f"{header}->{normalized}" for header, normalized in header_mappings.items()
         )
-        # FIXME: Review: Shouldn't this raise an exception?
-        return []
+        raise ValueError(
+            f"Header names in range {range_name} must be unique after "
+            "normalization, otherwise data in columns with duplicate header "
+            f"names can be lost. Duplicate normalized headers: {duplicates}. "
+            f"Header mappings: {mappings}. Please make your header names unique."
+        )
 
     return headers
 
@@ -253,7 +264,8 @@ def process_range(
     Yields lists of values as dictionaries, converts data times and handles empty rows and cells. Please note:
     1. empty rows get ignored
     2. empty cells are converted to None (and then to NULL by dlt)
-    3. data in columns without headers will be dropped
+    3. rows shorter than the headers are padded with None
+    4. data in columns without headers will be dropped
 
     Args:
         sheet_val (List[List[Any]]): range values without the header row
@@ -270,7 +282,11 @@ def process_range(
             continue
         table_dict = {}
         # process both rows and check for differences to spot dates
-        for val, header, data_type in zip(row, headers, data_types):
+        for idx, header in enumerate(headers):
+            # rows can be shorter than the header row; pad missing trailing
+            # cells with None instead of truncating the row
+            val = row[idx] if idx < len(row) else None
+            data_type = data_types[idx] if idx < len(data_types) else None
             # 3 main cases: null cell value, datetime value, every other value
             # handle null values properly. Null cell values are returned as empty strings, this will cause dlt to create new columns and fill them with empty strings
             if val == "":
