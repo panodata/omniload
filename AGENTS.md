@@ -171,6 +171,7 @@ When adding a source or destination, read the closest existing connector first.
 - Verify documentation with `poe docs-html`. Run `poe docs-lint` for prose and
   `poe docs-linkcheck` when changing links.
 - Do not hand-edit generated files under `docs/_build` or `dist`.
+- Do not forget to populate `docs/redirects/__init__.py` about all relocations accordingly, when possible.
 
 ## Before finishing
 
