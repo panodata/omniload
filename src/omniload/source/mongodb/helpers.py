@@ -156,23 +156,43 @@ class CollectionLoader:
         projection_dict = dict(_fields_list_to_dict(projection, "projection"))
 
         if self.incremental:
+            fields = self._incremental_projection_fields()
+
             # this is an inclusion projection
             if any(v == 1 for v in projection_dict.values()):
-                # ensure primary_key is included
-                projection_dict.update(m={self.incremental.primary_key: 1})
+                # ensure the cursor and primary key are included
+                for field, _label in fields:
+                    _include_projection_path(projection_dict, field)
             # this is an exclusion projection
             else:
-                try:
-                    # ensure primary_key isn't excluded
-                    projection_dict.pop(self.incremental.primary_key)  # ty: ignore[invalid-argument-type]
-                except KeyError:
-                    pass  # primary_key was properly not included in exclusion projection
-                else:
-                    dlt.common.logger.warn(
-                        f"Primary key `{self.incremental.primary_key}` was removed from exclusion projection"
-                    )
+                for field, label in fields:
+                    removed = _exclude_projection_path(projection_dict, field)
+                    for key in removed:
+                        detail = f" `{key}`" if key != field else ""
+                        dlt.common.logger.warn(
+                            f"{label.capitalize()} `{field}`{detail} was removed "
+                            "from exclusion projection"
+                        )
 
         return projection_dict
+
+    def _incremental_projection_fields(self) -> List[Tuple[str, str]]:
+        """Return the cursor and primary-key paths an incremental load needs."""
+        incremental = self.incremental
+        if incremental is None:
+            return []
+
+        fields: List[Tuple[str, str]] = []
+        seen = set()
+        candidates = [(incremental.cursor_path, "cursor")]
+        candidates.extend(
+            (key, "primary key") for key in _primary_key_fields(incremental.primary_key)
+        )
+        for field, label in candidates:
+            if field and field not in seen:
+                fields.append((field, label))
+                seen.add(field)
+        return fields
 
     def _limit(self, cursor: Cursor, limit: Optional[int] = None) -> TCursor:
         """Apply a limit to the cursor, if needed.
@@ -857,6 +877,44 @@ def client_from_credentials(connection_url: str) -> TMongoClient:
         connection_url, uuidRepresentation="standard", tz_aware=True
     )
     return client
+
+
+def _include_projection_path(projection: Dict[str, Any], field: str) -> None:
+    """Include `field` unless a projection path already covers or refines it.
+
+    Adding `_id` when the projection contains `_id.n` makes MongoDB reject the
+    query with a path collision. A parent path such as `nested` already includes
+    `nested.field`, so neither needs a second entry.
+    """
+    if any(
+        key == field or key.startswith(f"{field}.") or field.startswith(f"{key}.")
+        for key in projection
+    ):
+        return
+    projection[field] = 1
+
+
+def _exclude_projection_path(projection: Dict[str, Any], field: str) -> List[str]:
+    """Remove exclusions that would hide `field`; return the removed paths."""
+    removed = [key for key in projection if key == field or field.startswith(f"{key}.")]
+    for key in removed:
+        del projection[key]
+    return removed
+
+
+def _primary_key_fields(primary_key: Any) -> List[str]:
+    """Normalize an incremental primary key to its field names.
+
+    `incremental.primary_key` is a single field name, a sequence of field names
+    for a composite key, a callable that derives the key from each item, or
+    `None` when no primary key was configured. A projection cannot resolve a
+    callable before seeing the data, so there is nothing to add for it.
+    """
+    if primary_key is None or callable(primary_key):
+        return []
+    if isinstance(primary_key, str):
+        return [primary_key]
+    return list(primary_key)
 
 
 def _raise_if_intersection(filter1: Dict[str, Any], filter2: Dict[str, Any]) -> None:
