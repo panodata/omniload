@@ -366,12 +366,16 @@ def _table_name(name: str, index: int, *, positional: bool) -> str:
 def _exception_type(exception: BaseException) -> str:
     from dlt.pipeline.exceptions import PipelineStepFailed
 
+    from omniload.error import ValidationError
+
     def name(item: BaseException) -> str:
         value = type(item).__name__
         return value if _TYPE_NAME.fullmatch(value) else "unknown"
 
     if isinstance(exception, PipelineStepFailed) and exception.exception is not None:
         return f"{name(exception)} ({name(exception.exception)})"
+    if isinstance(exception, ValidationError) and exception.__cause__ is not None:
+        return f"{name(exception)} ({name(exception.__cause__)})"
     return name(exception)
 
 

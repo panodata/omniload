@@ -365,6 +365,8 @@ def ingest(
         )
     except ValidationError as e:
         logger.error("Validation failed: %s", e)
+        # Keep the detail traceable without showing it in the normal CLI output.
+        logger.debug("Validation error detail", exc_info=True)
         # Keep the connector error on the cause chain for callers that inspect it.
         raise typer.Abort() from e
     except IngestJobError:

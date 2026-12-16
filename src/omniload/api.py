@@ -20,10 +20,8 @@ from typing import TYPE_CHECKING
 from omniload.core.report import Stage
 from omniload.core.tablename import split
 from omniload.error import (
-    HTTPError,
     IngestJobError,
     MissingValueError,
-    ProcessingError,
     UnsupportedResourceError,
     ValidationError,
 )
@@ -153,7 +151,7 @@ def _reject_unconsumed_incremental_key(
             consumed_run_options
         )
     ):
-        raise ValueError(
+        raise ValidationError(
             f"{scheme} takes care of incrementality on its own, "
             "you should not provide incremental_key"
         )
@@ -596,10 +594,14 @@ def _assemble_and_run(
         jr.source_table, jr.dest_table
     )
 
-    factory = SourceDestinationFactory(jr.source_uri, jr.dest_uri)
-
-    source = factory.get_source()
-    destination = factory.get_destination()
+    try:
+        factory = SourceDestinationFactory(jr.source_uri, jr.dest_uri)
+        source = factory.get_source()
+        destination = factory.get_destination()
+    except ValidationError:
+        raise
+    except (NotImplementedError, ValueError) as exc:
+        raise ValidationError(str(exc)) from exc
     on_destination(destination)
 
     produces_multiple_tables = getattr(
@@ -713,11 +715,16 @@ def _assemble_and_run(
     stage_under = getattr(destination, "set_remote_database_staging_root", None)
     if stage_under is not None:
         stage_under(jr.remote_database_staging_root)
-    dlt_dest = destination.dlt_dest(
-        uri=jr.dest_uri,
-        dest_table=dest_table,
-        staging_bucket=jr.staging_bucket,
-    )
+    try:
+        dlt_dest = destination.dlt_dest(
+            uri=jr.dest_uri,
+            dest_table=dest_table,
+            staging_bucket=jr.staging_bucket,
+        )
+    except ValidationError:
+        raise
+    except (NotImplementedError, ValueError) as exc:
+        raise ValidationError(str(exc)) from exc
     if dest_table_was_defaulted:
         # A defaulted name carries the source's spelling into a destination that may
         # read its dots differently. A destination that splits on them would claim
@@ -1112,13 +1119,7 @@ def _assemble_and_run(
         )
     except ValidationError:
         raise
-    except (
-        MissingValueError,
-        UnsupportedResourceError,
-        HTTPError,
-        ProcessingError,
-        ValueError,
-    ) as exc:
+    except (MissingValueError, UnsupportedResourceError, ValueError) as exc:
         # Connectors report bad source tables, missing credentials and invalid
         # options as plain Python errors. `run_ingest` promises ValidationError
         # for invalid parameters, and the CLI only turns that into a clean

@@ -62,3 +62,44 @@ def test_cli_reports_source_errors_as_validation_failures(tmp_path, caplog):
     assert "Validation failed:" in caplog.text
     assert "api_key" in caplog.text
     assert "Traceback" not in output
+
+
+def test_unknown_source_scheme_is_a_validation_error(tmp_path):
+    with pytest.raises(ValidationError, match="Unsupported source scheme"):
+        run_ingest(
+            source_uri="no-such-source://",
+            dest_uri=f"duckdb:///{tmp_path / 'warehouse.duckdb'}",
+            source_table="rows",
+            dest_table="main.rows",
+            progress="log",
+        )
+
+
+def test_destination_configuration_errors_are_validation_errors(tmp_path):
+    source = tmp_path / "people.csv"
+    source.write_text("id,name\n1,Alice\n")
+
+    with pytest.raises(ValidationError, match="bucket is required"):
+        run_ingest(
+            source_uri=f"csv://{source}",
+            source_table="people",
+            dest_uri="athena://?access_key_id=key&secret_access_key=secret"
+            "&region_name=us-east-1",
+            dest_table="analytics.people",
+            progress="log",
+        )
+
+
+def test_refused_incremental_key_is_a_validation_error(tmp_path):
+    source = tmp_path / "people.csv"
+    source.write_text("id,name\n1,Alice\n")
+
+    with pytest.raises(ValidationError, match="takes care of incrementality"):
+        run_ingest(
+            source_uri=f"file://{source}",
+            source_table="people",
+            dest_uri=f"duckdb:///{tmp_path / 'warehouse.duckdb'}",
+            dest_table="main.people",
+            incremental_key="id",
+            progress="log",
+        )
