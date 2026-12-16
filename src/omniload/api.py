@@ -1194,10 +1194,15 @@ def _assemble_and_run(
             apply_clickhouse_adapter,
         )
 
-    if original_incremental_strategy == IncrementalStrategy.delete_insert:
+    if (
+        original_incremental_strategy == IncrementalStrategy.delete_insert
+        and incremental_strategy != IncrementalStrategy.none
+    ):
 
         def set_primary_key(x):
-            x.incremental.primary_key = ()
+            incremental = getattr(x, "incremental", None)
+            if incremental is not None:
+                incremental.primary_key = ()
 
         resource.for_each(dlt_source, set_primary_key)
 
