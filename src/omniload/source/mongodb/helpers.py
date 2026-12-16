@@ -364,9 +364,8 @@ class CollectionArrowLoader(CollectionLoader):
 
         projection_op = self._projection_op(projection)
 
-        # NOTE the `filter_op` isn't passed
         cursor = self.collection.find_raw_batches(
-            filter_, batch_size=self.chunk_size, projection=projection_op
+            filter=filter_op, batch_size=self.chunk_size, projection=projection_op
         )
         if self._sort_op:
             cursor = cursor.sort(self._sort_op)  # ty: ignore[invalid-argument-type]
