@@ -6,13 +6,37 @@ embeddable Python API. These guidelines apply to the whole repository.
 
 ## General
 
-- Respond and write prose in concise language, active voice, and avoid yapping / without filler.
+- Respond and write prose in concise language and active voice; avoid yapping
+  and filler. Dial down temperature and verboseness.
 - "Naming things" is important. Please adopt the jargon of the project from its
   documentation and code, but also suggest wording changes for concepts and
   things if details can be improved.
 - Prefer small, focused changes. Leave touched code better than you found it.
 - Keep this file current when project conventions change.
 - When someone says "submit a patch", they usually mean "please commit, push, and create or update a PR".
+- Use [Conventional Commits] for commit messages:
+  `type(scope): Imperative summary`. Types include `feat`, `fix`, `chore`,
+  `docs`, `test`, `ci`, `build`, `perf`, and `refactor`; the scope names the
+  touched area, such as `core`, `api`, `saas`, `source/<name>`, or
+  `target/<name>`. Example:
+  `fix(api): report source validation errors as ValidationError`. Keep each
+  commit focused.
+- If you control a PR description and the patch touches the documentation,
+  include a section like the following. The link points to the Read the Docs
+  preview URL closest to the changed files in `docs/` of that PR:
+
+  ```markdown
+  ## Preview
+  https://omniload--546.org.readthedocs.build/install/managed/aws-lambda.html
+  ```
+- End public-facing communications (replies, reviews, and PR descriptions)
+  with an italic disclaimer. Include the finding count and model name when known.
+  Report tests or runtime checks only if performed. Omit unknown details; do not guess.
+  For a review, include the reviewed commit, model, and review scope when known.
+  Example format (reply): *LLM-assisted reply using [model].
+  [N] findings. Please verify.*
+  Example format (review): *LLM-assisted review of [commit] using [model] ([scope]).
+  [N] findings. Please verify.*
 
 ## Setup
 
@@ -173,6 +197,11 @@ When adding a source or destination, read the closest existing connector first.
   Markdown.
 - Verify documentation with `poe docs-html`. Run `poe docs-lint` for prose and
   `poe docs-linkcheck` when changing links.
+- Add an entry to `docs/changelog.md` under `## in progress` for features and
+  important user-visible changes. Prefix the summary with the affected area,
+  e.g. `Core: ...`, `SQL: ...`, `Oracle: ...`, `Masking: ...`, or
+  `Security: ...`; the list is not exhaustive. Do not add entries for minor
+  changes or refactorings, but _do_ add entries for bugfixes.
 - Do not hand-edit generated files under `docs/_build` or `dist`.
 - Do not forget to populate `docs/redirects/__init__.py` about all relocations accordingly, when possible.
 
@@ -181,35 +210,6 @@ When adding a source or destination, read the closest existing connector first.
 - Run `poe lint` and the relevant tests.
 - Confirm new behavior has test coverage.
 - Update documentation and `docs/changelog.md` when needed.
-- Use [Conventional Commits] for commit messages:
-  `type(scope): Imperative summary`. Types include `feat`, `fix`, `chore`,
-  `docs`, `test`, `ci`, `build`, `perf`, and `refactor`; the scope names the
-  touched area, such as `core`, `api`, `saas`, `source/<name>`, or
-  `target/<name>`. Example:
-  `fix(api): report source validation errors as ValidationError`. Keep each
-  commit focused.
-- Add an entry to `docs/changelog.md` under `## in progress` for features and
-  important user-visible changes. Prefix the summary with the affected area,
-  e.g. `Core: ...`, `SQL: ...`, `Oracle: ...`, `Masking: ...`, or
-  `Security: ...`; the list is not exhaustive. Do not add entries for minor
-  changes or refactorings, but _do_ add entries for bugfixes. Also remember
-  to dial down temperature and verboseness.
-- If you control a PR description and the patch touches the documentation,
-  please include a section into the PR description like outlined below.
-  The link points to a RTD preview URL closest to the changed files in
-  `docs/` of that PR.
-  ---
-  ## Preview
-  https://omniload--546.org.readthedocs.build/install/managed/aws-lambda.html
-  ---
-- End public-facing communications (replies, reviews, and PR descriptions)
-  with an italic disclaimer. Include the finding count and model name when known.
-  Report tests or runtime checks only if performed. Omit unknown details; do not guess.
-  For a review, include the reviewed commit, model, and review scope when known.
-  Example format (reply): *LLM-assisted reply using [model].
-  [N] findings. Please verify.*
-  Example format (review): *LLM-assisted review of [commit] using [model] ([scope]).
-  [N] findings. Please verify.*
 
 
 [uv]: https://docs.astral.sh/uv/
