@@ -265,6 +265,27 @@ def test_a_connected_dialect_is_copied_with_what_it_knows():
     assert (sql.count("?"), parameters) == (1, ["7"])
 
 
+def test_a_dialect_in_use_keeps_its_literals_to_itself():
+    """SQLAlchemy caches, per dialect, how a type is rendered and with which escapes."""
+    dialect, text = postgresql.dialect(), sa.String()
+    table = sa.Table("t", sa.MetaData(), sa.Column("v", text))
+    literal = sa.bindparam("v", "50%", type_=text, literal_execute=True)
+    query = table.select().where(table.c.v == literal)
+
+    def for_the_engine():
+        options = {"render_postcompile": True}
+        return str(query.compile(dialect=dialect, compile_kwargs=options))
+
+    assert for_the_engine().endswith("'50%%'")
+    assert compile_with_parameters(query, dialect)[0].endswith("'50%'")
+    assert for_the_engine().endswith("'50%%'")
+
+    fresh = postgresql.dialect()
+    assert compile_with_parameters(query, fresh)[0].endswith("'50%'")
+    dialect = fresh
+    assert for_the_engine().endswith("'50%%'")
+
+
 @pytest.mark.parametrize("dialect", [postgresql.dialect(), mssql.dialect()])
 def test_parameters_follow_the_placeholders(dialect):
     """A value bound twice, an expanded list, and a limit's neighbours in order."""
@@ -613,12 +634,32 @@ def test_a_uuid_is_in_lower_case_as_from_the_other_backends(driver, sql_type):
     assert batch.to_pylist() == [{"key": str(value), "name": "UPPER"}]
 
 
-def test_a_numeric_the_driver_cut_is_refused(driver):
-    cut = pa.array([Decimal("1.123456")], pa.decimal128(28, 6))
+@pytest.mark.parametrize(
+    "cut",
+    [
+        pa.array([Decimal("1.123456")], pa.decimal128(28, 6)),
+        pa.array([9007199254740992.0], pa.float64()),
+    ],
+    ids=["decimal", "double"],
+)
+def test_a_numeric_the_driver_cut_is_refused(driver, cut):
+    """psqlodbc's `NumericAs` option decides which of the two it is cut to."""
     with pytest.raises(ValidationError, match="'n' is a numeric.*NumericAs=12"):
         read({"n": sa.Numeric}, [cut], driver)
-    # With a precision, the driver's description is the column's own.
-    assert read({"n": sa.Numeric(28, 6)}, [cut], driver).num_rows == 1
+
+
+@pytest.mark.parametrize(
+    ("sql_type", "array"),
+    [
+        (sa.Numeric(28, 6), pa.array([Decimal("1.123456")], pa.decimal128(28, 6))),
+        (sa.Float(), pa.array([0.1])),
+        (postgresql.DOUBLE_PRECISION(), pa.array([0.1])),
+    ],
+    ids=["numeric", "float", "double"],
+)
+def test_a_number_that_declares_its_type_is_not_refused(driver, sql_type, array):
+    batch = read({"n": sql_type}, [array], driver)
+    assert batch.column(0).to_pylist() == array.to_pylist()
 
 
 def test_a_numeric_without_precision_is_exact_or_refused(driver):

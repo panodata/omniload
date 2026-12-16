@@ -222,14 +222,15 @@ def compile_with_parameters(
     """Compile a query with ``?`` placeholders, and its values in their order.
 
     The engine's dialect is copied rather than built anew, because it knows the
-    server's version, which decides how a limit is written. The copy gets an
-    identifier preparer of its own: the one it came with doubles ``%`` for the
-    parameter style it was made for.
+    server's version, which decides how a limit is written. What the original made for
+    its own parameter style does not go along: its identifier preparer and its cached
+    literal renderers double every ``%``.
     """
     dialect = copy.copy(dialect)
     dialect.paramstyle = "qmark"
     dialect.positional = True
     dialect.identifier_preparer = dialect.preparer(dialect)
+    dialect.__dict__.pop("_type_memos", None)
     compiled = query.compile(
         dialect=dialect, compile_kwargs={"render_postcompile": True}
     )
@@ -354,13 +355,14 @@ def _normalize(
         return pc.utf8_lower(array)  # ty: ignore[missing-attribute]
     if (
         family in UTC_SESSION
-        and pa.types.is_decimal(array.type)
+        and (pa.types.is_decimal(array.type) or pa.types.is_floating(array.type))
         and isinstance(sql_type, sa.Numeric)
+        and not isinstance(sql_type, sa.Float)
         and sql_type.precision is None
     ):
         raise ValidationError(
             f"Column '{column.name}' is a numeric without a declared precision, which "
-            "psqlodbc cuts to six decimals. Add 'NumericAs=12;' to the --sql-odbc-uri "
+            "psqlodbc has rounded. Add 'NumericAs=12;' to the --sql-odbc-uri "
             "connection string, so that it is read in full."
         )
     return array
