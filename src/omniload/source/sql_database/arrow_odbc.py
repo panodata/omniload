@@ -258,7 +258,7 @@ def _render_parameter(value: t.Any) -> str | None:
     if isinstance(value, dt.date):
         return value.isoformat()
     if isinstance(value, dt.time):
-        return value.replace(tzinfo=None).isoformat(timespec=_timespec(value))
+        return value.isoformat(timespec=_timespec(value))
     if isinstance(value, Decimal):
         return format(value, "f")
     if isinstance(value, (int, float)):

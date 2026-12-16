@@ -174,6 +174,7 @@ def test_a_missing_driver_manager_is_not_a_raw_loader_error(monkeypatch):
         (pendulum.datetime(2022, 1, 2, 3, tz="UTC"), "2022-01-02T03:00:00.000"),
         (dt.time(3, 4, 5), "03:04:05.000"),
         (dt.time(3, 4, 5, 6), "03:04:05.000006"),
+        (dt.time(3, 4, 5, tzinfo=PARIS), "03:04:05.000+02:00"),
     ],
 )
 def test_a_parameter_is_rendered_as_text(value, expected):
