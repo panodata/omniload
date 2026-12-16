@@ -7,6 +7,9 @@ embeddable Python API. These guidelines apply to the whole repository.
 ## General
 
 - Respond and write prose in concise language, active voice, and avoid yapping / without filler.
+- "Naming things" is important. Please adopt the jargon of the project from its
+  documentation and code, but also suggest wording changes for concepts and
+  things if details can be improved.
 - Prefer small, focused changes. Leave touched code better than you found it.
 - Keep this file current when project conventions change.
 - When someone says "submit a patch", they usually mean "please commit, push, and create or update a PR".
