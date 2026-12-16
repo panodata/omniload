@@ -553,7 +553,7 @@
   addresses it as `redis-streams+mqb://`. Note that a WebSocket *source* is a
   server: mq-bridge binds the authority and ingests the frames clients push to it,
   so `--source-table` names the HTTP path served and the run is bounded by
-  `max_messages`/`idle_timeout_ms` rather than by end-of-stream.
+  `max_messages`/`idle_timeout_ms` rather than by end-of-stream. Thanks, @marcomq.
 - mq-bridge: Nack the batches left outstanding at the end of a run instead of only
   closing the consumer, so the broker redelivers them immediately rather than
   after a visibility timeout. This covers both a failed load and a `--yield-limit`
@@ -564,9 +564,6 @@
 - Filesystem: build reader transformers from registration records instead of a
   second hand-written adapter list, and expose the DuckDB CSV reader through
   `#csv_duckdb` and `.csv_duckdb`.
-- Connectors: Added support for Apache Pulsar, WebSockets, Redis streams.
-  Thanks, @marcomq.
-- Connectors: Removed gRPC due to found issues. Thanks, @marcomq.
 
 ## 2026/08/24 v0.12.0
 
@@ -726,10 +723,6 @@
 - Filesystem: Fail ingestion when a concrete source path matches no file while
   keeping unmatched glob selections valid. Thanks, @hampsterx.
 - Filesystem: Added rsync source connector. Thanks, @oferchen.
-- Filesystem: Enabled loading multiple workbook worksheets as tables.
-  Thanks, @hampsterx.
-- Filesystem: Enabled loading remote SQLite and DuckDB databases.
-  Thanks, @hampsterx.
 
 ## 2026/07/27 v0.8.0
 
