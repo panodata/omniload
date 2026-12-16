@@ -556,13 +556,13 @@ def test_missing_extra_names_it(csv_load, tmp_path, monkeypatch, option):
 
 def test_no_notification_input_does_not_import_apprise(tmp_path):
     script = textwrap.dedent(
-        f"""
+        """
         import sys
         from omniload import run_ingest
-        open({str(tmp_path / "d.csv")!r}, "w").write("id\\n1\\n")
+        open("d.csv", "w").write("id\\n1\\n")
         run_ingest(
-            source_uri="file://{tmp_path / "d.csv"}",
-            dest_uri="duckdb:///{tmp_path / "w.duckdb"}",
+            source_uri="file://d.csv",
+            dest_uri="duckdb:///w.duckdb",
             dest_table="out.t",
             progress="log",
         )
@@ -574,7 +574,11 @@ def test_no_notification_input_does_not_import_apprise(tmp_path):
 
 
 def _run_python(script: str, tmp_path, env: dict | None = None):
-    """Run ``script`` in a fresh interpreter, where nothing is imported yet."""
+    """Run ``script`` in a fresh interpreter, where nothing is imported yet.
+
+    It starts in ``tmp_path``, so a script names its files relative to that. A Windows
+    path formatted into the source would be read as escape sequences.
+    """
     result = subprocess.run(  # noqa: S603
         [sys.executable, "-c", script],
         capture_output=True,
@@ -1175,8 +1179,8 @@ def test_apprise_logs_nothing_secret_when_imported_fresh(recorder, tmp_path):
         logging.basicConfig(level=logging.DEBUG, stream=sys.stderr)
         from omniload import run_ingest
         run_ingest(
-            source_uri="file://{tmp_path / "d.csv"}",
-            dest_uri="duckdb:///{tmp_path / "w.duckdb"}",
+            source_uri="file://d.csv",
+            dest_uri="duckdb:///w.duckdb",
             dest_table="out.t",
             progress="log",
             notify=["json://127.0.0.1:{recorder.port}/down-{SECRET}"],
@@ -1354,15 +1358,15 @@ def test_apprise_discovery_is_never_used(recorder, tmp_path):
         import sys
         from omniload import run_ingest
         run_ingest(
-            source_uri="file://{tmp_path / "d.csv"}",
-            dest_uri="duckdb:///{tmp_path / "w.duckdb"}",
+            source_uri="file://d.csv",
+            dest_uri="duckdb:///w.duckdb",
             dest_table="out.t",
             progress="log",
         )
         print("apprise" in sys.modules)
         run_ingest(
-            source_uri="file://{tmp_path / "d.csv"}",
-            dest_uri="duckdb:///{tmp_path / "w.duckdb"}",
+            source_uri="file://d.csv",
+            dest_uri="duckdb:///w.duckdb",
             dest_table="out.t",
             progress="log",
             notify=["{recorder.url("/inline")}"],

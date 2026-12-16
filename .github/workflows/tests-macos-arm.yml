@@ -1,0 +1,57 @@
+name: Tests (macOS ARM)
+
+# Apple Silicon capacity is scarce on GHA. Queued jobs are given up on after
+# about 15 minutes ("The job was not acquired by Runner of type hosted even
+# after multiple attempts"), and a canceled job fails the run even when it is
+# marked `continue-on-error`. Keep this lane advisory: run it on a schedule
+# and on demand only, never for pull requests, so capacity shortages cannot
+# fail builds. Keep the steps in sync with the `unit` job in `tests.yml`.
+on:
+  schedule:
+    - cron: '30 4 * * *'
+  workflow_dispatch: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version:
+          - '3.10'
+          - '3.14'
+          - '3.15'
+
+    runs-on: macos-latest
+    steps:
+
+      - name: Acquire sources
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          activate-environment: 'true'
+          cache-suffix: macos-latest-${{ matrix.python-version }}
+          enable-cache: true
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install project
+        run: |
+          uv pip install --editable='.[develop,test]'
+
+      - name: Set timezone
+        uses: szenius/set-timezone@v2.0
+        with:
+          timezoneMacos: "Europe/Berlin"
+
+      - name: Run Docker-free unit tests
+        # Calamine and mq-bridge can load incompatible native runtimes.
+        # Exercise both, but keep workbook tests in a separate interpreter process.
+        run: |
+          pytest -m "not integration" -k "not odbc" -p no:cacheprovider --ignore=tests/main/filesystem/test_spreadsheet.py
+          pytest -m "not integration" -k "not odbc" -p no:cacheprovider tests/main/filesystem/test_spreadsheet.py -n1

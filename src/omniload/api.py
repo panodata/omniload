@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import os
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
@@ -302,10 +303,21 @@ def _run_ingest_in_pipelines_dir(
             jr, jr.pipelines_dir, is_pipelines_dir_temp=False, context=context
         )
 
-    with tempfile.TemporaryDirectory() as pipelines_dir:
-        return _run_ingest_with_remote_database(
-            jr, pipelines_dir, is_pipelines_dir_temp=True, context=context
-        )
+    # Windows refuses to delete an open file, and dlt can leave a staged file open when
+    # a load fails. The cleanup error would then replace the error of the load.
+    scratch = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+    try:
+        with scratch as pipelines_dir:
+            return _run_ingest_with_remote_database(
+                jr, pipelines_dir, is_pipelines_dir_temp=True, context=context
+            )
+    finally:
+        if os.path.exists(scratch.name):
+            logger.warning(
+                "Could not delete the temporary directory %s, which may hold staged "
+                "data. Delete it by hand.",
+                scratch.name,
+            )
 
 
 def _refuse_run_options(jr: LoadRequest, *, is_pipelines_dir_temp: bool) -> None:
