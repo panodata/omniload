@@ -297,7 +297,7 @@ def _run_ingest_in_pipelines_dir(
         if os.path.exists(scratch.name):
             logger.warning(
                 "Could not delete the temporary directory %s, which may hold staged "
-                "rows. Delete it by hand.",
+                "data. Delete it by hand.",
                 scratch.name,
             )
 
