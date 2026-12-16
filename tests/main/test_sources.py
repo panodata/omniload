@@ -1,3 +1,4 @@
+import os
 import sys
 import unittest
 from typing import Any
@@ -205,6 +206,25 @@ class SqlSourceTest(unittest.TestCase):
         self.assertEqual(captured["table"], "events")
         with pytest.raises(ValueError, match="spanner"):
             source.dlt_source(uri, "analytics.events")
+
+    def test_spanner_credentials_do_not_mutate_the_environment(self):
+        captured = {}
+
+        def sql_table(**kwargs):
+            captured.update(kwargs)
+            return dlt.resource()
+
+        source = SqlSourceRouter(table_builder=sql_table)
+        uri = (
+            "spanner://?project_id=project&instance_id=instance&database=database"
+            "&credentials_base64=e30%3D"
+        )
+        before = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
+
+        source.dlt_source(uri, "events")
+
+        self.assertEqual(os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"), before)
+        self.assertTrue(callable(captured["engine_adapter_callback"]))
 
     def test_table_instance_is_created_with_incremental(self):
         uri = "bigquery://my-project"

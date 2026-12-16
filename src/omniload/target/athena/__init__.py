@@ -1,4 +1,3 @@
-import os
 from urllib.parse import parse_qs, quote, urlparse
 
 import dlt
@@ -54,15 +53,6 @@ class AthenaDestination(GenericSqlDestination):
 
         if not region_name:
             raise ValueError("The region_name is required to connect to Athena.")
-
-        os.environ["DESTINATION__BUCKET_URL"] = bucket
-        if access_key_id and secret_access_key:
-            os.environ["DESTINATION__CREDENTIALS__AWS_ACCESS_KEY_ID"] = access_key_id
-            os.environ["DESTINATION__CREDENTIALS__AWS_SECRET_ACCESS_KEY"] = (
-                secret_access_key
-            )
-        if session_token:
-            os.environ["DESTINATION__CREDENTIALS__AWS_SESSION_TOKEN"] = session_token
 
         from dlt.common.configuration.specs import AwsCredentials
 
