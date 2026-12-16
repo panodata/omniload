@@ -199,6 +199,15 @@ When adding a source or destination, read the closest existing connector first.
   ## Preview
   https://omniload--546.org.readthedocs.build/install/managed/aws-lambda.html
   ---
+- End public-facing communications (replies, reviews, and PR descriptions)
+  with an italic disclaimer. Include the finding count and model name when known.
+  Report tests or runtime checks only if performed. Omit unknown details; do not guess.
+  For a review, include the reviewed commit, model, and review scope when known.
+  Example format (reply): *LLM-assisted reply using [model].
+  [N] findings. Please verify.*
+  Example format (review): *LLM-assisted review of [commit] using [model] ([scope]).
+  [N] findings. Please verify.*
+
 
 [uv]: https://docs.astral.sh/uv/
 [dlt]: https://github.com/dlt-hub/dlt
