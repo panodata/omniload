@@ -91,9 +91,9 @@ poe test 'tests/main/test_api.py::test_run_ingest_sqlite_to_duckdb' -n0 --no-cov
 - `tests/main` contains core and unit tests, `tests/warehouse` the database and
   filesystem integration matrix, and `tests/saas`, `tests/stream`, and
   `tests/rsync` connector-specific suites.
-- `docs` contains the Sphinx/MyST documentation. `release/oci` contains the OCI
-  image build, published by `.github/workflows/release-oci.yml` to the GitHub
-  Container Registry; `.github/workflows/release-pypi.yml` publishes packages to
+- `docs` contains the Sphinx/MyST documentation.
+- `release/oci` contains the OCI image build, published by `.github/workflows/release-oci.yml`
+  to the GitHub Container Registry; `.github/workflows/release-pypi.yml` publishes packages to
   PyPI. `examples` contains deployment recipes such as AWS Lambda.
 
 ## By example
