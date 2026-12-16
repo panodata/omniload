@@ -204,7 +204,7 @@
 
 ## 2026/10/30 v0.22.0
 
-- Updated to dlt 1.32
+- Dependencies: Updated to dlt 1.32.
 
 ## 2026/10/25 v0.21.1
 
@@ -213,7 +213,7 @@
   interpreter uses its normal loader. Concurrent SQL resource construction still
   shares the temporary module-level replacement.
 
-- Validate `--loader-file-format` against the resolved destination, so MongoDB
+- CLI: Validate `--loader-file-format` against the resolved destination, so MongoDB
   accepts `parquet` and refuses `jsonl` without an AttributeError. Destination
   capability errors list the CLI's loader-format and incremental-strategy values.
   Correct the ClickHouse note: `delete+insert` and `merge` are covered by the
@@ -221,7 +221,7 @@
 
 ## 2026/10/23 v0.21.0
 
-- Connector: Verified support for DuckDB 2.x
+- Connectors: Verified support for DuckDB 2.x.
 
 - Filesystem: An ORC export that PyArrow refuses, such as a time column under
   `--loader-file-format parquet`, no longer leaves a zero-byte file at the
@@ -244,10 +244,10 @@
 
 ## 2026/10/21 v0.20.0
 
-- Keep datetime normalization compatible with dlt 1.31 while retaining support for
+- Core: Keep datetime normalization compatible with dlt 1.31 while retaining support for
   older dlt releases.
 
-- Extract fragments of code into dedicated package [dlt-filesystem].
+- Filesystem: Extract fragments of code into dedicated package [dlt-filesystem].
 
 - **Notifications: a job report through Apprise when a run ends.** `--notify
   <apprise-url>` and `--notify-config <path-or-url>`, both repeatable, send one
@@ -466,7 +466,7 @@
   decode as UTF-8 unconditionally, so a CSV or JSONL export containing non-ASCII text
   previously failed to write, or wrote bytes it could not read back, on a machine whose
   locale was not UTF-8.
-- Verified compatibility with Polars 2
+- Dependencies: Verified compatibility with Polars 2.
 - **CSV: `csv://` now shares the `file://` implementation.** It stays a CSV-only
   scheme, and every existing command still resolves, but reading and writing are
   the local filesystem connector's, so the behaviour changes. On read: values are
@@ -526,7 +526,7 @@
   shared context replayed each earlier batch as a row of nulls: a collection spanning
   two batches emitted phantom all-null rows, and did so on any primary key. Reachable
   since `data_item_format` became settable per run.
-- Connector: Added source and target adapters for the Delta Lake table format
+- Connectors: Added source and target adapters for the Delta Lake table format.
 
 ## 2026/08/27 v0.13.0
 
@@ -742,27 +742,27 @@
   spreadsheet (ODS) formats.
 - Filesystem: Fixed and documented semantics of append/replace strategy
   and append/full-refresh behaviour. Thanks, @hampsterx.
-- Dependencies: Updated to dlt 1.29
+- Dependencies: Updated to dlt 1.29.
 
 ## 2026/07/06 v0.6.0
 
 - Connectors: Added `file://` source and destination adapters that
   read and write from/to local CSV / JSONL / Parquet files.
   Thanks, @hampsterx.
-- Connectors: Refactored filesystem internals
-- Connectors: Migrated filesystem CSV reader from pandas to Polars
+- Connectors: Refactored filesystem internals.
+- Connectors: Migrated filesystem CSV reader from pandas to Polars.
 - Filesystem readers: Added support for BSON. Thanks, @hampsterx.
 
 ## 2026/07/02 v0.5.0
 
-- Connectors: Updated to Asana client v5
-- Core: Started using standard Python logger, removed `--quiet` option
-- API: Made option `--source-table` optional to prepare for streaming sources
+- Connectors: Updated to Asana client v5.
+- Core: Started using standard Python logger, removed `--quiet` option.
+- API: Made option `--source-table` optional to prepare for streaming sources.
 - Connectors: Added an mq-bridge source for streaming brokers
   (Kafka/NATS/AMQP/MQTT/ZeroMQ/IBM MQ/AWS SQS), via the `<transport>+mqb://`
   URI scheme, with dotted query keys (e.g. `tls.required=true`) for nested
   config such as TLS. Thanks, @marcomq.
-- Maintenance: Started using `orjson` across the board
+- Maintenance: Started using `orjson` across the board.
 - Connectors: Centralize file-format to reader mapping across all sources.
   Thanks, @hampsterx.
 
@@ -776,36 +776,36 @@
 ## 2026/06/24 v0.3.0
 
 - Feature: Added embeddable `run_ingest()` Python API. Thanks, @hampsterx.
-- Dependencies: Updated to dlt v1.28
-- Dependencies: Updated to clickhouse-connect v1
+- Dependencies: Updated to dlt v1.28.
+- Dependencies: Updated to clickhouse-connect v1.
 
 ## 2026/06/21 v0.2.0
 
-- Kafka: Expanded `default_msg_processor` into a miniature decoding unit
-- dlt: Migrated from `ensure_pendulum_datetime` to `ensure_pendulum_datetime_utc`
+- Kafka: Expanded `default_msg_processor` into a miniature decoding unit.
+- dlt: Migrated from `ensure_pendulum_datetime` to `ensure_pendulum_datetime_utc`.
 
 ## 2026/06/19 v0.1.0
 
-- Dependencies: Permitted installation of SQLAlchemy 2.0
-- Dependencies: Relaxed package requirements across the board
-- Documentation: Migrated from VitePress to Sphinx
-- Runtime: Used tqdm progress bar instead of spinner
+- Dependencies: Permitted installation of SQLAlchemy 2.0.
+- Dependencies: Relaxed package requirements across the board.
+- Documentation: Migrated from VitePress to Sphinx.
+- Runtime: Used tqdm progress bar instead of spinner.
 
 ## 2026/05/17 v0.0.0
 
-- Imported code from [ingestr v0.14.155]
-- Project: Make it a library: Streamlined dependencies, now relaxed and inlined
-- Project: Migrated from Hatch to vanilla setuptools
-- Project: Migrated from Makefile to Poe the Poet
-- Project: Started using `versioningit` for versioning
-- Project: Standardized version handling
-- OCI: Modernized `Dockerfile`
-- Documentation: Trimmed README, copy editing
-- CI: Validated on Python 3.14
-- OCI: Updated to Python 3.14 and Debian 13 "trixie"
-- dlt: Turned off telemetry due to excessive requests
-- Runtime: Removed interactive mode `--yes`, replaced with `--dry-run`
-- Packaging: Modernized PyPI and OCI publishing
+- Project: Imported code from [ingestr v0.14.155].
+- Project: Make it a library: Streamlined dependencies, now relaxed and inlined.
+- Project: Migrated from Hatch to vanilla setuptools.
+- Project: Migrated from Makefile to Poe the Poet.
+- Project: Started using `versioningit` for versioning.
+- Project: Standardized version handling.
+- OCI: Modernized `Dockerfile`.
+- Documentation: Trimmed README, copy editing.
+- CI: Validated on Python 3.14.
+- OCI: Updated to Python 3.14 and Debian 13 "trixie".
+- dlt: Turned off telemetry due to excessive requests.
+- Runtime: Removed interactive mode `--yes`, replaced with `--dry-run`.
+- Packaging: Modernized PyPI and OCI publishing.
 
 
 [dlt-filesystem]: https://github.com/dlt-contrib/dlt-filesystem
