@@ -15,7 +15,9 @@
   the URI database, so `mydb.users` wrote to `omniload_db.mydb_users`. Jobs that
   already name a database now target that database; omitting `--dest-table` is
   refused because the defaulted source name could overwrite the source collection
-  on the same server.
+  on the same server. An incremental job that keeps its `--pipelines-dir` loads
+  only new rows into the newly targeted collection after the upgrade; run once
+  with `--full-refresh` to load the older rows into it too.
 
 ## 2026/12/11 v0.26.0
 
