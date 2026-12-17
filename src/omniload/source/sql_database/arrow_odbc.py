@@ -326,6 +326,7 @@ def _timespec(value: dt.datetime | dt.time) -> str:
 NARROW_TYPES = (
     sa.Integer,
     sa.Numeric,
+    sa.Float,
     sa.Boolean,
     sa.Date,
     sa.DateTime,
