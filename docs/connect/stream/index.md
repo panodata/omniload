@@ -49,6 +49,7 @@ AMQP
 ```{image} /_static/logo/kafka.png
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 Apache Kafka
@@ -166,6 +167,7 @@ Redis Streams
 ```{image} /_static/logo/websocket.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 WebSocket

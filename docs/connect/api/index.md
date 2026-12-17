@@ -59,6 +59,7 @@ Allium
 ```{image} /_static/logo/anthropic.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 Anthropic
@@ -85,6 +86,7 @@ App Store
 ```{image} /_static/logo/appleads.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 Apple Ads
@@ -540,6 +542,7 @@ LinkedIn Ads
 ```{image} /_static/logo/mailchimp.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 Mailchimp
@@ -579,6 +582,7 @@ Monday.com
 ```{image} /_static/logo/notion.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 Notion
@@ -592,6 +596,7 @@ Notion
 ```{image} /_static/logo/personio.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 Personio
@@ -839,6 +844,7 @@ SurveyMonkey
 ```{image} /_static/logo/tiktok-ads.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 TikTok Ads
