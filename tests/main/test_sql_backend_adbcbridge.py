@@ -24,6 +24,12 @@ from omniload.source.sql_database.adbcbridge import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _no_pgsslmode(monkeypatch):
+    """The derived string reads libpq's environment, which the host may set."""
+    monkeypatch.delenv("PGSSLMODE", raising=False)
+
+
 def test_backend_is_a_cli_choice():
     assert SqlBackend("adbcbridge") is SqlBackend.adbcbridge
 
@@ -155,6 +161,22 @@ def test_a_name_psqlodbc_cannot_be_given_is_refused(scheme, name):
     ],
 )
 def test_tls_is_asked_for_as_the_source_uri_asks_for_it(uri, mode):
+    assert f";SSLmode={mode};" in odbc_uri_from_url(uri)
+
+
+@pytest.mark.parametrize(
+    ("uri", "mode"),
+    [
+        ("postgresql://u@h/d", "verify-full"),
+        ("postgresql://u@h/d?sslmode=disable", "disable"),
+        ("crate://u@h/", "verify-full"),
+        ("crate://u@h/?ssl=true", "require"),
+        ("crate://u@h/?sslmode=allow", "allow"),
+    ],
+)
+def test_pgsslmode_applies_where_the_uri_names_no_tls(monkeypatch, uri, mode):
+    """As with libpq, the environment fills in what the URI leaves out."""
+    monkeypatch.setenv("PGSSLMODE", "verify-full")
     assert f";SSLmode={mode};" in odbc_uri_from_url(uri)
 
 

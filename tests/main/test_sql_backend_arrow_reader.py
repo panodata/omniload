@@ -68,6 +68,12 @@ class FakeConnection:
             raise self.read_error
 
 
+@pytest.fixture(autouse=True)
+def _no_pgsslmode(monkeypatch):
+    """The derived string reads libpq's environment, which the host may set."""
+    monkeypatch.delenv("PGSSLMODE", raising=False)
+
+
 @pytest.fixture
 def driver(monkeypatch):
     """Install a stub ``arrow_odbc`` package; returns a function that arms it."""

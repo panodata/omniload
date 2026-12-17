@@ -201,16 +201,18 @@ def _query_value(url: URL, key: str) -> str | None:
 
 
 def _sslmode(url: URL) -> str:
-    """TLS as the source URI asks for it, or as libpq would try it, where it is offered.
+    """TLS as libpq would ask for it: as the source URI says, else as ``PGSSLMODE``
+    says, else where the server offers it.
 
-    psqlodbc's own default is to never ask. A CrateDB URI may ask with ``ssl=true``.
+    psqlodbc's own default is to never ask, and it reads no environment. A CrateDB URI
+    may ask with ``ssl=true``.
     """
     sslmode = _query_value(url, "sslmode")
     if sslmode:
         return sslmode
     if url.get_backend_name() == "crate" and asbool(_query_value(url, "ssl")):
         return "require"
-    return "prefer"
+    return os.environ.get("PGSSLMODE") or "prefer"
 
 
 def _postgresql_address(url: URL, backend_name: str) -> tuple[str, int | str | None]:

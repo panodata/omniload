@@ -104,45 +104,72 @@ def _select_one(url: sqlalchemy.URL) -> None:
             assert cur.fetchone() == (1,)
 
 
-def _first_message(uri: str) -> int:
-    """The code of the first message the driver sends a server that never answers."""
-    import adbcbridge
-
-    listener = socket.create_server(("127.0.0.1", 0))
-    received = []
-
-    def accept():
-        connection, _ = listener.accept()
-        with connection:
-            received.append(connection.recv(8))
-
-    thread = threading.Thread(target=accept)
-    thread.start()
-    url = sqlalchemy.make_url(uri.format(port=listener.getsockname()[1]))
-    with contextlib.suppress(Exception):
-        adbcbridge.connect(uri=odbc_uri_from_url(url), autocommit=True)
-    thread.join(10)
-    listener.close()
-    (message,) = received
-    return struct.unpack("!ii", message)[1]
-
-
 #: What a client sends first to ask for TLS, in place of its user name.
 SSL_REQUEST = 80877103
 
 
+def _messages(uri: str) -> list[bool]:
+    """Which messages the driver sends a server without TLS ask for it.
+
+    The server answers a request for TLS with ``N``, as one without it does, and
+    takes the next message. The client sends its user name in plaintext then, unless
+    it insists on TLS and hangs up.
+    """
+    import adbcbridge
+
+    listener = socket.create_server(("127.0.0.1", 0))
+    listener.settimeout(10)
+    received: list[bool] = []
+
+    def accept():
+        with contextlib.suppress(OSError):
+            connection, _ = listener.accept()
+            with connection:
+                connection.settimeout(10)
+                while message := connection.recv(8):
+                    asks = struct.unpack("!ii", message)[1] == SSL_REQUEST
+                    received.append(asks)
+                    if not asks:
+                        return
+                    connection.sendall(b"N")
+
+    thread = threading.Thread(target=accept, daemon=True)
+    thread.start()
+    url = sqlalchemy.make_url(uri.format(port=listener.getsockname()[1]))
+    with contextlib.suppress(Exception):
+        adbcbridge.connect(uri=odbc_uri_from_url(url), autocommit=True)
+    thread.join(20)
+    listener.close()
+    assert not thread.is_alive()
+    return received
+
+
 @needs_psqlodbc
 @pytest.mark.parametrize(
-    ("uri", "asks"),
+    ("uri", "pgsslmode", "messages"),
     [
-        ("postgresql://u:p@127.0.0.1:{port}/d", True),
-        ("postgresql://u:p@127.0.0.1:{port}/d?sslmode=disable", False),
-        ("crate://u@127.0.0.1:{port}/", True),
-        ("crate://u@127.0.0.1:{port}/?ssl=true", True),
+        ("postgresql://u:p@127.0.0.1:{port}/d", None, [True, False]),
+        ("postgresql://u:p@127.0.0.1:{port}/d?sslmode=disable", None, [False]),
+        ("postgresql://u:p@127.0.0.1:{port}/d", "require", [True]),
+        (
+            "postgresql://u:p@127.0.0.1:{port}/d?sslmode=prefer",
+            "require",
+            [True, False],
+        ),
+        ("crate://u@127.0.0.1:{port}/", None, [True, False]),
+        ("crate://u@127.0.0.1:{port}/?ssl=true", None, [True]),
+        ("crate://u@127.0.0.1:{port}/?sslmode=verify-full", None, [True]),
     ],
 )
-def test_the_driver_asks_for_tls_before_it_sends_credentials(uri, asks):
-    assert (_first_message(uri) == SSL_REQUEST) is asks
+def test_the_driver_asks_for_tls_before_it_sends_credentials(
+    monkeypatch, uri, pgsslmode, messages
+):
+    """`True` is a request for TLS, `False` the user name in plaintext."""
+    if pgsslmode:
+        monkeypatch.setenv("PGSSLMODE", pgsslmode)
+    else:
+        monkeypatch.delenv("PGSSLMODE", raising=False)
+    assert _messages(uri) == messages
 
 
 @needs_psqlodbc
