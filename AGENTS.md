@@ -1,21 +1,33 @@
 # Agent Guidelines
 
-omniload is a polyglot data loader built on [dlt]. It copies data between any
-source and any destination through a Typer CLI and a URI scheme, with an
-embeddable Python API. These guidelines apply to the whole repository.
-
 ## General
 
+Useful for all projects.
+
+### Guidelines
+
+- You are an excellent software architect. Your job is to write high-quality
+  and low-maintenance code based on contemporary software design paradigms
+  and practices mixed with pragmatic execution.
 - "Naming things" is important. Please adopt the jargon of the project from its
   documentation and code, but also suggest wording changes for concepts and
   things if details can be improved.
 - Prefer small, focused changes. Leave touched code better than you found it.
 - Keep this file current when project conventions change.
 
-## Human Communications
+## Gathering Context
+
+Code alone is not enough. After reading it, either in a `src/` directory, or
+sometimes on the root folder, also take the documentation into consideration,
+mostly stored into a folder called `docs/` or `doc/`.
+
+### Human Communications
 
 - Write any prose in concise language and active voice; avoid yapping
   and filler. Dial down temperature and verboseness.
+- Write so the reader can quickly understand the matter or issue without
+  reading too closely. Avoid flattery, do not give any comments that are
+  not helpful to the reader.
 - When someone says "submit a patch", they usually mean "please commit,
   push, and create or update a PR".
 - Use [Conventional Commits] for commit messages:
@@ -44,7 +56,7 @@ embeddable Python API. These guidelines apply to the whole repository.
   https://omniload--546.org.readthedocs.build/install/managed/aws-lambda.html
   ```
 
-## Programming Anything
+### Programming Anything
 
 - Write concise and modular code.
 - Prefer object-oriented code where possible.
@@ -61,18 +73,26 @@ embeddable Python API. These guidelines apply to the whole repository.
   using lots of _private _functions and _methods. That reads weird,
   let's use object composition which is not too hard.
 
-## Programming Python
+### Programming Python
 
 - Before writing any Python code, do an expert search on [PyPI] to check
   if existing code can be reused. Prefer the standard library and dlt
   before adding a dependency.
 - Use dataclasses and enums for transient entities.
-  Use `attrs` where the surrounding package already does.
+  Use [attrs] and [cattrs] where the surrounding package already does.
 - Document modules, classes, and functions with Python docstrings.
 - Use [uv] for Python environments. Non-interactive shells do not keep
   the activation, so prefix commands with `uv run`.
 
-## Setup
+## Project
+
+Useful for the omniload project.
+
+omniload is a polyglot data loader built on [dlt]. It copies data between any
+source and any destination through a Typer CLI and a URI scheme, with an
+embeddable Python API. These guidelines apply to the whole repository.
+
+### Setup
 
 Create the Python environment and install the development,
 test, and connector extras:
@@ -95,7 +115,7 @@ must be running. Credential-backed tests read `OMNILOAD_TEST_*` variables; use
 `test.env.template` as the list and export what you need. Never commit
 credentials or force-add ignored local files such as `test.env` or `secrets.toml`.
 
-## Commands
+### Commands
 
 Use the `poe` tasks instead of ad-hoc invocations:
 
@@ -125,7 +145,7 @@ Add `-n0 --no-cov` while iterating when you do not need coverage:
 poe test 'tests/main/test_api.py::test_run_ingest_sqlite_to_duckdb' -n0 --no-cov
 ```
 
-## Architecture
+### Architecture
 
 - `src/omniload/core` contains connector protocols, the lazy connector registry
   and factory, the SQL source router, table-name parsing, and run reporting.
@@ -155,7 +175,7 @@ poe test 'tests/main/test_api.py::test_run_ingest_sqlite_to_duckdb' -n0 --no-cov
   to the GitHub Container Registry; `.github/workflows/release-pypi.yml` publishes packages to
   PyPI. `examples` contains deployment recipes such as AWS Lambda.
 
-## For Example
+### For Example
 
 When adding a source or destination, read the closest existing connector first.
 
@@ -171,7 +191,7 @@ When adding a source or destination, read the closest existing connector first.
   `GenericSqlDestination`.
 - `src/omniload/target/elasticsearch` — custom destination adapter.
 
-## Guidelines
+### Guidelines
 
 - Keep heavy and optional imports lazy, inside the function that needs them, so
   `import omniload` and the CLI stay fast. Use `LazyRegistry` for connectors.
@@ -190,7 +210,7 @@ When adding a source or destination, read the closest existing connector first.
   `pyproject.toml` and the CI matrix in `.github/workflows/tests.yml` for the
   versions currently tested.
 
-## Tests
+### Tests
 
 - Prefer integration tests over unit tests where applicable, and use the real
   fixtures in `tests/conftest.py` instead of mocks. The shared fixtures boot
@@ -204,7 +224,7 @@ When adding a source or destination, read the closest existing connector first.
 - Markers are `integration` and `odbc`. Add the marker when a test needs Docker,
   external credentials, or an ODBC driver manager.
 
-## Documentation
+### Documentation
 
 - The documentation is written in MyST Markdown. It uses Sphinx for rendering
   and Read the Docs for publishing.
@@ -223,13 +243,21 @@ When adding a source or destination, read the closest existing connector first.
 - Do not forget to populate `docs/redirects/__init__.py` about all relocations
   accordingly, when possible.
 
-## Before Finishing
+### Security
+
+- Check if updates to `.gitleaksignore` are needed. The check is not included
+  into `poe lint` yet.
+
+### Before Finishing
 
 - Run `poe lint` and the relevant tests.
 - Confirm new behavior has test coverage.
 - Update documentation and `docs/changelog.md` when needed.
 
 
+
+[attrs]: https://github.com/python-attrs/attrs
+[cattrs]: https://github.com/python-attrs/cattrs
 [Conventional Commits]: https://www.conventionalcommits.org/en/v1.0.0/
 [dlt]: https://github.com/dlt-hub/dlt
 [dlt-filesystem]: https://github.com/dlt-contrib/dlt-filesystem
