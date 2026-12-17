@@ -410,6 +410,22 @@ def test_a_sql_server_bound_is_compared_in_microseconds(driver, sql_type, bound)
     assert conn.read["parameters"][-1].startswith("2022-01-01")
 
 
+def test_a_list_of_sql_server_datetimes_is_left_as_it_is(driver):
+    """Each value of an expanding `IN` is a parameter of its own, not one to cast."""
+    conn = driver(PLENTY.slice(0, 0))
+    moments = [dt.datetime(2022, 1, 1), dt.datetime(2022, 1, 2)]
+    list(
+        loader(
+            {"seen": sa.DATETIME()},
+            "mssql",
+            query_adapter_callback=lambda query, table: query.where(
+                table.c.seen.in_(moments)
+            ),
+        ).load_rows()
+    )
+    assert " ".join(conn.read["query"].split()).endswith("WHERE t.seen IN (?, ?)")
+
+
 # --- connection, session and read -------------------------------------------
 
 

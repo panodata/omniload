@@ -280,8 +280,11 @@ def _bounds_in_microseconds(query: sa.Select[t.Any]) -> sa.Select[t.Any]:
     """
 
     def replace(element: t.Any, **_: t.Any) -> t.Any:
-        if isinstance(element, sa.BindParameter) and (
-            type(element.type) in (sa.DateTime, sa.DATETIME, mssql.SMALLDATETIME)
+        if (
+            isinstance(element, sa.BindParameter)
+            # The values of an `IN` list are expanded into parameters of their own.
+            and not element.expanding
+            and type(element.type) in (sa.DateTime, sa.DATETIME, mssql.SMALLDATETIME)
         ):
             return sa.cast(element, mssql.DATETIME2())
         return None
