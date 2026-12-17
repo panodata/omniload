@@ -30,9 +30,9 @@ embeddable Python API. These guidelines apply to the whole repository.
   Report tests or runtime checks only if performed.
   For a review, include the reviewed commit, model, and review scope when known.
   Omit unknown details; do not guess.
-  Example format (description and reply): *LLM-assisted {description,reply} using [model].
+  Example format (description and reply): *Generated using [model].
   [N] findings. Please verify.*
-  Example format (review): *LLM-assisted review of [commit] using [model] ([scope]).
+  Example format (review): *Generated review of [commit] using [model] ([scope]).
   [N] findings. Please verify.*
   Example (scope): `direct, diff + codebase + tests + runtime + cross-validated: GPT-6.1-Sol`
 - If you control a PR description and the patch touches the documentation
