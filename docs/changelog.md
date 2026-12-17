@@ -29,10 +29,6 @@
   once with `--full-refresh` to recreate it.
 - Documentation: Reworked the connector index pages with icon grids, categorized
   sections, and direct links to each integration.
-- Documentation: The IBM Db2, InfluxDB, Microsoft SQL, Anthropic, Apple Ads,
-  Attio, Cursor, GitHub, Mailchimp, Notion, Personio, TikTok Ads, Apache Kafka,
-  and WebSocket logos now switch to light ink in the dark theme instead of
-  disappearing into the background.
 - MongoDB: `--dest-table` now uses the documented `database.collection` form and
   is required explicitly. Previously the whole name was treated as a collection in
   the URI database, so `mydb.users` wrote to `omniload_db.mydb_users`. Jobs that
