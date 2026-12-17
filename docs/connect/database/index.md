@@ -15,12 +15,10 @@ Databases, analytical data warehouses, search engines, and database-like sources
 ::::{grid-item-card}
 :link: athena
 :link-type: ref
+:img-top: /_static/logo/athena.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/athena.svg
-:height: 80px
-:alt:
-```
 +++
 Athena
 ::::
@@ -28,12 +26,10 @@ Athena
 ::::{grid-item-card}
 :link: clickhouse
 :link-type: ref
+:img-top: /_static/logo/clickhouse.png
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/clickhouse.png
-:height: 80px
-:alt:
-```
 +++
 ClickHouse
 ::::
@@ -41,12 +37,10 @@ ClickHouse
 ::::{grid-item-card}
 :link: couchbase
 :link-type: ref
+:img-top: /_static/logo/couchbase.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/couchbase.svg
-:height: 80px
-:alt:
-```
 +++
 Couchbase
 ::::
@@ -54,12 +48,10 @@ Couchbase
 ::::{grid-item-card}
 :link: cratedb
 :link-type: ref
+:img-top: /_static/logo/cratedb.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/cratedb.svg
-:height: 80px
-:alt:
-```
 +++
 CrateDB
 ::::
@@ -67,12 +59,10 @@ CrateDB
 ::::{grid-item-card}
 :link: duckdb
 :link-type: ref
+:img-top: /_static/logo/duckdb.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/duckdb.svg
-:height: 80px
-:alt:
-```
 +++
 DuckDB
 ::::
@@ -80,12 +70,10 @@ DuckDB
 ::::{grid-item-card}
 :link: dynamodb
 :link-type: ref
+:img-top: /_static/logo/dynamodb.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/dynamodb.svg
-:height: 80px
-:alt:
-```
 +++
 DynamoDB
 ::::
@@ -93,12 +81,10 @@ DynamoDB
 ::::{grid-item-card}
 :link: exasol
 :link-type: ref
+:img-top: /_static/logo/exasol.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/exasol.svg
-:height: 80px
-:alt:
-```
 +++
 Exasol
 ::::
@@ -106,12 +92,10 @@ Exasol
 ::::{grid-item-card}
 :link: spanner
 :link-type: ref
+:img-top: /_static/logo/spanner.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/spanner.svg
-:height: 80px
-:alt:
-```
 +++
 GCP Spanner
 ::::
@@ -119,13 +103,10 @@ GCP Spanner
 ::::{grid-item-card}
 :link: db2
 :link-type: ref
+:img-top: /_static/logo/db2.svg
+:class-img-top: connector-logo invert-on-dark
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/db2.svg
-:height: 80px
-:alt:
-:class: invert-on-dark
-```
 +++
 IBM Db2
 ::::
@@ -133,13 +114,10 @@ IBM Db2
 ::::{grid-item-card}
 :link: influxdb
 :link-type: ref
+:img-top: /_static/logo/influxdb.svg
+:class-img-top: connector-logo invert-on-dark
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/influxdb.svg
-:height: 80px
-:alt:
-:class: invert-on-dark
-```
 +++
 InfluxDB
 ::::
@@ -147,13 +125,10 @@ InfluxDB
 ::::{grid-item-card}
 :link: mssql
 :link-type: ref
+:img-top: /_static/logo/mssql.svg
+:class-img-top: connector-logo invert-on-dark
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/mssql.svg
-:height: 80px
-:alt:
-:class: invert-on-dark
-```
 +++
 Microsoft SQL Server
 ::::
@@ -161,12 +136,10 @@ Microsoft SQL Server
 ::::{grid-item-card}
 :link: mongodb
 :link-type: ref
+:img-top: /_static/logo/mongodb.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/mongodb.svg
-:height: 80px
-:alt:
-```
 +++
 MongoDB
 ::::
@@ -174,12 +147,10 @@ MongoDB
 ::::{grid-item-card}
 :link: mysql
 :link-type: ref
+:img-top: /_static/logo/mysql.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/mysql.svg
-:height: 80px
-:alt:
-```
 +++
 MySQL
 ::::
@@ -187,12 +158,10 @@ MySQL
 ::::{grid-item-card}
 :link: oracle
 :link-type: ref
+:img-top: /_static/logo/oracle.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/oracle.svg
-:height: 80px
-:alt:
-```
 +++
 Oracle
 ::::
@@ -200,12 +169,10 @@ Oracle
 ::::{grid-item-card}
 :link: postgresql
 :link-type: ref
+:img-top: /_static/logo/postgresql.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/postgresql.svg
-:height: 80px
-:alt:
-```
 +++
 PostgreSQL
 ::::
@@ -213,12 +180,10 @@ PostgreSQL
 ::::{grid-item-card}
 :link: sql
 :link-type: ref
+:img-top: /_static/logo/sql.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/sql.svg
-:height: 80px
-:alt:
-```
 +++
 SQL queries
 ::::
@@ -226,12 +191,10 @@ SQL queries
 ::::{grid-item-card}
 :link: sqlite
 :link-type: ref
+:img-top: /_static/logo/sqlite.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/sqlite.svg
-:height: 80px
-:alt:
-```
 +++
 SQLite
 ::::
@@ -239,12 +202,10 @@ SQLite
 ::::{grid-item-card}
 :link: trino
 :link-type: ref
+:img-top: /_static/logo/trino.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/trino.svg
-:height: 80px
-:alt:
-```
 +++
 Trino
 ::::
@@ -252,12 +213,10 @@ Trino
 ::::{grid-item-card}
 :link: turso
 :link-type: ref
+:img-top: /_static/logo/turso.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/turso.svg
-:height: 80px
-:alt:
-```
 +++
 Turso
 ::::
@@ -272,12 +231,10 @@ Turso
 ::::{grid-item-card}
 :link: redshift
 :link-type: ref
+:img-top: /_static/logo/redshift.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/redshift.svg
-:height: 80px
-:alt:
-```
 +++
 Amazon Redshift
 ::::
@@ -285,12 +242,10 @@ Amazon Redshift
 ::::{grid-item-card}
 :link: bigquery
 :link-type: ref
+:img-top: /_static/logo/bigquery.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/bigquery.svg
-:height: 80px
-:alt:
-```
 +++
 BigQuery
 ::::
@@ -298,12 +253,10 @@ BigQuery
 ::::{grid-item-card}
 :link: databricks-warehouse
 :link-type: ref
+:img-top: /_static/logo/databricks.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/databricks.svg
-:height: 80px
-:alt:
-```
 +++
 Databricks warehouse
 ::::
@@ -311,12 +264,10 @@ Databricks warehouse
 ::::{grid-item-card}
 :link: motherduck
 :link-type: ref
+:img-top: /_static/logo/motherduck.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/motherduck.svg
-:height: 80px
-:alt:
-```
 +++
 MotherDuck
 ::::
@@ -324,12 +275,10 @@ MotherDuck
 ::::{grid-item-card}
 :link: sap-hana
 :link-type: ref
+:img-top: /_static/logo/sap-hana.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/sap-hana.svg
-:height: 80px
-:alt:
-```
 +++
 SAP HANA
 ::::
@@ -337,12 +286,10 @@ SAP HANA
 ::::{grid-item-card}
 :link: snowflake
 :link-type: ref
+:img-top: /_static/logo/snowflake.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/snowflake.svg
-:height: 80px
-:alt:
-```
 +++
 Snowflake
 ::::
@@ -357,12 +304,10 @@ Snowflake
 ::::{grid-item-card}
 :link: elasticsearch
 :link-type: ref
+:img-top: /_static/logo/elasticsearch.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/elasticsearch.svg
-:height: 80px
-:alt:
-```
 +++
 Elasticsearch
 ::::

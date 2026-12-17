@@ -22,12 +22,10 @@ Feel free to [create an issue][Issues] if you'd like to see support for another 
 ::::{grid-item-card}
 :link: connectors-api
 :link-type: ref
+:img-top: /_static/logo/category-api.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/category-api.svg
-:height: 80px
-:alt:
-```
 +++
 API
 ::::
@@ -35,12 +33,10 @@ API
 ::::{grid-item-card}
 :link: connectors-database
 :link-type: ref
+:img-top: /_static/logo/category-database.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/category-database.svg
-:height: 80px
-:alt:
-```
 +++
 Database
 ::::
@@ -48,12 +44,10 @@ Database
 ::::{grid-item-card}
 :link: connectors-filesystem
 :link-type: ref
+:img-top: /_static/logo/category-filesystem.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/category-filesystem.svg
-:height: 80px
-:alt:
-```
 +++
 Filesystem
 ::::
@@ -61,12 +55,10 @@ Filesystem
 ::::{grid-item-card}
 :link: connectors-stream
 :link-type: ref
+:img-top: /_static/logo/category-stream.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/category-stream.svg
-:height: 80px
-:alt:
-```
 +++
 Stream
 ::::
@@ -74,12 +66,10 @@ Stream
 ::::{grid-item-card}
 :link: connectors-format
 :link-type: ref
+:img-top: /_static/logo/category-format.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/category-format.svg
-:height: 80px
-:alt:
-```
 +++
 Format
 ::::

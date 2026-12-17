@@ -19,12 +19,10 @@ as Apache Parquet to enable reliable access from multiple engines.
 ::::{grid-item-card}
 :link: deltalake
 :link-type: ref
+:img-top: /_static/logo/deltalake.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/deltalake.svg
-:height: 80px
-:alt:
-```
 +++
 Delta Lake
 ::::
@@ -39,12 +37,10 @@ Delta Lake
 ::::{grid-item-card}
 :link: oss
 :link-type: ref
+:img-top: /_static/logo/oss.png
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/oss.png
-:height: 80px
-:alt:
-```
 +++
 Alibaba OSS
 ::::
@@ -52,12 +48,10 @@ Alibaba OSS
 ::::{grid-item-card}
 :link: s3
 :link-type: ref
+:img-top: /_static/logo/s3.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/s3.svg
-:height: 80px
-:alt:
-```
 +++
 Amazon S3
 ::::
@@ -65,12 +59,10 @@ Amazon S3
 ::::{grid-item-card}
 :link: azure-storage
 :link-type: ref
+:img-top: /_static/logo/azure-storage.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/azure-storage.svg
-:height: 80px
-:alt:
-```
 +++
 Azure Storage
 ::::
@@ -78,12 +70,10 @@ Azure Storage
 ::::{grid-item-card}
 :link: r2
 :link-type: ref
+:img-top: /_static/logo/r2.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/r2.svg
-:height: 80px
-:alt:
-```
 +++
 Cloudflare R2
 ::::
@@ -91,12 +81,10 @@ Cloudflare R2
 ::::{grid-item-card}
 :link: databricks-files
 :link-type: ref
+:img-top: /_static/logo/databricks.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/databricks.svg
-:height: 80px
-:alt:
-```
 +++
 Databricks files
 ::::
@@ -104,12 +92,10 @@ Databricks files
 ::::{grid-item-card}
 :link: dropbox
 :link-type: ref
+:img-top: /_static/logo/dropbox.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/dropbox.svg
-:height: 80px
-:alt:
-```
 +++
 Dropbox
 ::::
@@ -117,12 +103,10 @@ Dropbox
 ::::{grid-item-card}
 :link: google-drive
 :link-type: ref
+:img-top: /_static/logo/google-drive.png
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/google-drive.png
-:height: 80px
-:alt:
-```
 +++
 Google Drive
 ::::
@@ -130,12 +114,10 @@ Google Drive
 ::::{grid-item-card}
 :link: gcs
 :link-type: ref
+:img-top: /_static/logo/google-cloud-storage.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/google-cloud-storage.svg
-:height: 80px
-:alt:
-```
 +++
 Google Storage
 ::::
@@ -143,12 +125,10 @@ Google Storage
 ::::{grid-item-card}
 :link: onedrive
 :link-type: ref
+:img-top: /_static/logo/onedrive.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/onedrive.svg
-:height: 80px
-:alt:
-```
 +++
 OneDrive
 ::::
@@ -156,12 +136,10 @@ OneDrive
 ::::{grid-item-card}
 :link: oracle-oci
 :link-type: ref
+:img-top: /_static/logo/oracle-oci.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/oracle-oci.svg
-:height: 80px
-:alt:
-```
 +++
 Oracle Cloud
 ::::
@@ -169,12 +147,10 @@ Oracle Cloud
 ::::{grid-item-card}
 :link: sharepoint
 :link-type: ref
+:img-top: /_static/logo/sharepoint.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/sharepoint.svg
-:height: 80px
-:alt:
-```
 +++
 SharePoint
 ::::
@@ -189,12 +165,10 @@ SharePoint
 ::::{grid-item-card}
 :link: file
 :link-type: ref
+:img-top: /_static/logo/file.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/file.svg
-:height: 80px
-:alt:
-```
 +++
 File
 ::::
@@ -202,12 +176,10 @@ File
 ::::{grid-item-card}
 :link: filesystem
 :link-type: ref
+:img-top: /_static/logo/filesystem.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/filesystem.svg
-:height: 80px
-:alt:
-```
 +++
 Filesystem
 ::::
@@ -215,12 +187,10 @@ Filesystem
 ::::{grid-item-card}
 :link: ftp
 :link-type: ref
+:img-top: /_static/logo/ftp.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/ftp.svg
-:height: 80px
-:alt:
-```
 +++
 FTP
 ::::
@@ -228,12 +198,10 @@ FTP
 ::::{grid-item-card}
 :link: hdfs
 :link-type: ref
+:img-top: /_static/logo/hdfs.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/hdfs.svg
-:height: 80px
-:alt:
-```
 +++
 HDFS
 ::::
@@ -241,12 +209,10 @@ HDFS
 ::::{grid-item-card}
 :link: http
 :link-type: ref
+:img-top: /_static/logo/http.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/http.svg
-:height: 80px
-:alt:
-```
 +++
 HTTP
 ::::
@@ -254,12 +220,10 @@ HTTP
 ::::{grid-item-card}
 :link: nextcloud
 :link-type: ref
+:img-top: /_static/logo/nextcloud.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/nextcloud.svg
-:height: 80px
-:alt:
-```
 +++
 Nextcloud
 ::::
@@ -267,12 +231,10 @@ Nextcloud
 ::::{grid-item-card}
 :link: rsync
 :link-type: ref
+:img-top: /_static/logo/rsync.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/rsync.svg
-:height: 80px
-:alt:
-```
 +++
 rsync
 ::::
@@ -280,12 +242,10 @@ rsync
 ::::{grid-item-card}
 :link: sftp
 :link-type: ref
+:img-top: /_static/logo/sftp.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/sftp.svg
-:height: 80px
-:alt:
-```
 +++
 SFTP
 ::::
@@ -293,12 +253,10 @@ SFTP
 ::::{grid-item-card}
 :link: smb
 :link-type: ref
+:img-top: /_static/logo/smb.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/smb.svg
-:height: 80px
-:alt:
-```
 +++
 SMB
 ::::
@@ -306,12 +264,10 @@ SMB
 ::::{grid-item-card}
 :link: webdav
 :link-type: ref
+:img-top: /_static/logo/webdav.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/webdav.svg
-:height: 80px
-:alt:
-```
 +++
 WebDAV
 ::::
@@ -319,12 +275,10 @@ WebDAV
 ::::{grid-item-card}
 :link: webhdfs
 :link-type: ref
+:img-top: /_static/logo/webhdfs.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/webhdfs.svg
-:height: 80px
-:alt:
-```
 +++
 WebHDFS
 ::::

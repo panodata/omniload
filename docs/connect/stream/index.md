@@ -16,12 +16,10 @@ to support real-time analytics and visibility into many aspects of a business.
 ::::{grid-item-card}
 :link: sqs
 :link-type: ref
+:img-top: /_static/logo/sqs.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/sqs.svg
-:height: 80px
-:alt:
-```
 +++
 Amazon SQS
 ::::
@@ -29,12 +27,10 @@ Amazon SQS
 ::::{grid-item-card}
 :link: amqp
 :link-type: ref
+:img-top: /_static/logo/amqp.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/amqp.svg
-:height: 80px
-:alt:
-```
 +++
 AMQP
 ::::
@@ -42,13 +38,10 @@ AMQP
 ::::{grid-item-card}
 :link: kafka
 :link-type: ref
+:img-top: /_static/logo/kafka.png
+:class-img-top: connector-logo invert-on-dark
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/kafka.png
-:height: 80px
-:alt:
-:class: invert-on-dark
-```
 +++
 Apache Kafka
 ::::
@@ -56,12 +49,10 @@ Apache Kafka
 ::::{grid-item-card}
 :link: pulsar
 :link-type: ref
+:img-top: /_static/logo/pulsar.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/pulsar.svg
-:height: 80px
-:alt:
-```
 +++
 Apache Pulsar
 ::::
@@ -69,12 +60,10 @@ Apache Pulsar
 ::::{grid-item-card}
 :link: kinesis
 :link-type: ref
+:img-top: /_static/logo/kinesis.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/kinesis.svg
-:height: 80px
-:alt:
-```
 +++
 Amazon Kinesis
 ::::
@@ -82,12 +71,10 @@ Amazon Kinesis
 ::::{grid-item-card}
 :link: ibm-mq
 :link-type: ref
+:img-top: /_static/logo/ibm-mq.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/ibm-mq.svg
-:height: 80px
-:alt:
-```
 +++
 IBM MQ
 ::::
@@ -95,12 +82,10 @@ IBM MQ
 ::::{grid-item-card}
 :link: mq-bridge
 :link-type: ref
+:img-top: /_static/logo/mqbridge.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/mqbridge.svg
-:height: 80px
-:alt:
-```
 +++
 mq-bridge
 ::::
@@ -108,12 +93,10 @@ mq-bridge
 ::::{grid-item-card}
 :link: mqtt
 :link-type: ref
+:img-top: /_static/logo/mqtt.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/mqtt.svg
-:height: 80px
-:alt:
-```
 +++
 MQTT
 ::::
@@ -121,12 +104,10 @@ MQTT
 ::::{grid-item-card}
 :link: nats
 :link-type: ref
+:img-top: /_static/logo/nats.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/nats.svg
-:height: 80px
-:alt:
-```
 +++
 NATS
 ::::
@@ -134,12 +115,10 @@ NATS
 ::::{grid-item-card}
 :link: rabbitmq
 :link-type: ref
+:img-top: /_static/logo/rabbitmq.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/rabbitmq.svg
-:height: 80px
-:alt:
-```
 +++
 RabbitMQ
 ::::
@@ -147,12 +126,10 @@ RabbitMQ
 ::::{grid-item-card}
 :link: redis-streams
 :link-type: ref
+:img-top: /_static/logo/redis-streams.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/redis-streams.svg
-:height: 80px
-:alt:
-```
 +++
 Redis Streams
 ::::
@@ -160,13 +137,10 @@ Redis Streams
 ::::{grid-item-card}
 :link: websocket
 :link-type: ref
+:img-top: /_static/logo/websocket.svg
+:class-img-top: connector-logo invert-on-dark
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/websocket.svg
-:height: 80px
-:alt:
-:class: invert-on-dark
-```
 +++
 WebSocket
 ::::
@@ -174,12 +148,10 @@ WebSocket
 ::::{grid-item-card}
 :link: zeromq
 :link-type: ref
+:img-top: /_static/logo/zeromq.svg
+:class-img-top: connector-logo
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/zeromq.svg
-:height: 80px
-:alt:
-```
 +++
 ZeroMQ
 ::::

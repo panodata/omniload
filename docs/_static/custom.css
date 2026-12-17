@@ -17,3 +17,12 @@
     filter: brightness(0) invert(1);
   }
 }
+
+/* Keep connector logos at a consistent size inside card grids. */
+.sd-card .sd-card-img-top.connector-logo {
+  display: block;
+  height: 80px;
+  width: auto;
+  max-width: 100%;
+  margin: 1rem auto 0;
+}
