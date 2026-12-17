@@ -152,7 +152,8 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
 
 :::{note}
 A text or binary value may have up to 1 MiB. A larger one fails the read, and is never
-cut. How many characters that is depends on the encoding the driver uses for text.
+cut. For text that is 1 MiB of UTF-8 on PostgreSQL and CrateDB, and 1,048,576 UTF-16
+units, about as many characters, on any other database.
 Raise the limits with `OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE` and
 `OMNILOAD_ARROW_ODBC_MAX_BINARY_SIZE`. A connection string given with
 `--sql-odbc-uri` needs `MaxVarcharSize` and `MaxLongVarcharSize` as well for

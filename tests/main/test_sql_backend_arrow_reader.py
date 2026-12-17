@@ -613,19 +613,30 @@ def test_sized_text_takes_four_bytes_a_character_in_the_read_buffer(driver, name
     assert conn.read["max_bytes_per_batch"] == width * (4 * (length + 1) + 1024)
 
 
-def test_only_a_parameter_beyond_ascii_is_sent_as_utf16(driver):
+@pytest.mark.parametrize(
+    "dialect, encoding",
+    [
+        ("postgresql", None),
+        ("crate", None),
+        ("mssql", "utf-16"),
+        ("mysql", "utf-16"),
+        ("sqlite", "utf-16"),
+    ],
+)
+def test_the_text_encoding_follows_the_driver_not_the_values(driver, dialect, encoding):
     conn = driver(pa.record_batch({"name": ["x"]}))
     columns = {"name": sa.Text}
 
     def after(value):
         return loader(
-            columns, query_adapter_callback=lambda q, t: q.where(t.c.name > value)
+            columns,
+            dialect,
+            query_adapter_callback=lambda q, t: q.where(t.c.name > value),
         )
 
-    list(after("plain").load_rows())
-    assert "payload_text_encoding" not in conn.read
-    list(after("世").load_rows())
-    assert conn.read["payload_text_encoding"] == "utf-16"
+    for value in ("plain", "世"):
+        list(after(value).load_rows({"odbc_uri": "Driver={X};"}))
+        assert conn.read.get("payload_text_encoding") == encoding
 
 
 def test_a_value_over_the_limit_names_the_settings(driver):

@@ -171,9 +171,12 @@ class ArrowOdbcTableLoader(BaseTableLoader):
         }
         if self.chunk_size:
             read["batch_size"] = int(self.chunk_size)
-        if not all(value is None or value.isascii() for value in parameters):
-            # Bound as narrow text, a character outside the server's code page turns
-            # into another one and the comparison is silently wrong.
+        if family not in ("postgresql", "cratedb"):
+            # Bound as narrow text, a character outside SQL Server's code page turns
+            # into another one and the comparison is silently wrong. The setting also
+            # decides how result text is read and what its size limit counts, so it
+            # follows the driver and never the values of a run. psqlodbc's narrow text
+            # is UTF-8.
             read["payload_text_encoding"] = arrow_odbc.TextEncoding.UTF16
         read.update(options)
 
