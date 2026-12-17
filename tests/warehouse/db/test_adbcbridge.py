@@ -154,6 +154,29 @@ def test_postgresql_takes_credentials_as_they_are(suffix, password):
 
 
 @needs_psqlodbc
+def test_postgresql_takes_names_as_they_are():
+    """A user name in braces, which psqlodbc keeps, and a database name with one."""
+    source_uri = postgresql_uri()
+    name = f"adbcbridge_{get_random_string(5)}"
+    user, database = f"{{{name}}}", f"{name}}}b"
+    engine = sqlalchemy.create_engine(source_uri, isolation_level="AUTOCOMMIT")
+    with engine.connect() as conn:
+        conn.exec_driver_sql(f"CREATE ROLE \"{user}\" LOGIN PASSWORD 'pw'")
+        conn.exec_driver_sql(f'CREATE DATABASE "{database}" OWNER "{user}"')
+    try:
+        _select_one(
+            sqlalchemy.make_url(source_uri).set(
+                username=user, password="pw", database=database
+            )
+        )
+    finally:
+        with engine.connect() as conn:
+            conn.exec_driver_sql(f'DROP DATABASE "{database}" WITH (FORCE)')
+            conn.exec_driver_sql(f'DROP ROLE "{user}"')
+        engine.dispose()
+
+
+@needs_psqlodbc
 def test_postgresql_host_and_port_in_the_query_string():
     url = sqlalchemy.make_url(postgresql_uri())
     _select_one(
@@ -430,6 +453,38 @@ def test_mssql_takes_credentials_as_they_are(suffix, password):
             if database != "master":
                 conn.exec_driver_sql(f"DROP USER {quoted}")
             conn.exec_driver_sql(f"DROP LOGIN {quoted}")
+        engine.dispose()
+
+
+@needs_mssql
+def test_mssql_takes_names_as_they_are():
+    """A user name that starts with a brace, and a database name with one."""
+    source_uri = mssql_uri()
+    name = f"adbcbridge_{get_random_string(5)}"
+    user, database = f"[{{{name}}}]", f"[{name}}}b]"
+    engine = sqlalchemy.create_engine(source_uri, isolation_level="AUTOCOMMIT")
+    with engine.connect() as conn:
+        conn.exec_driver_sql(f"CREATE DATABASE {database}")
+        conn.exec_driver_sql(
+            f"CREATE LOGIN {user} WITH PASSWORD = N'pw', CHECK_POLICY = OFF"
+        )
+        home = conn.exec_driver_sql("SELECT DB_NAME()").scalar()
+        conn.exec_driver_sql(
+            f"USE {database}; CREATE USER {user} FOR LOGIN {user}; USE [{home}]"
+        )
+    try:
+        _select_one(
+            sqlalchemy.make_url(source_uri).set(
+                username=user[1:-1], password="pw", database=database[1:-1]
+            )
+        )
+    finally:
+        with engine.connect() as conn:
+            conn.exec_driver_sql(
+                f"ALTER DATABASE {database} SET SINGLE_USER WITH ROLLBACK IMMEDIATE"
+            )
+            conn.exec_driver_sql(f"DROP DATABASE {database}")
+            conn.exec_driver_sql(f"DROP LOGIN {user}")
         engine.dispose()
 
 

@@ -114,11 +114,10 @@ def test_a_password_psqlodbc_would_decode_is_braced(scheme, expected):
     [
         ("mssql", "a}b", "{a}}b}"),
         ("mssql", "{ab}", "{{ab}}}"),
-        # psqlodbc does not take these two out of braces.
+        # psqlodbc does not take these out of braces, and keeps braces it is given.
         ("postgresql", "a}b", "a}b"),
         ("postgresql", "{ab}", "{ab}"),
-        # It cannot be given this one, which must not connect as `a`.
-        ("postgresql", "a;b", "{a;b}"),
+        ("crate", "a{b", "a{b"),
     ],
 )
 def test_a_user_or_database_name_is_quoted_as_the_driver_reads_it(
@@ -128,6 +127,18 @@ def test_a_user_or_database_name_is_quoted_as_the_driver_reads_it(
     assert f"Uid={expected};" in uri
     uri = odbc_uri_from_url(sqlalchemy.URL.create(scheme, "u", "p", "h", database=name))
     assert f"Database={expected};" in uri
+
+
+@pytest.mark.parametrize("name", ["a;b", "{a}b", "{ab", "{a;b"])
+@pytest.mark.parametrize("scheme", ["postgresql", "crate"])
+def test_a_name_psqlodbc_cannot_be_given_is_refused(scheme, name):
+    """It would connect as another user, or fail on a garbled string."""
+    for url in (
+        sqlalchemy.URL.create(scheme, name, "p", "h", database="d"),
+        sqlalchemy.URL.create(scheme, "u", "p", "h", database=name),
+    ):
+        with pytest.raises(ValidationError, match="psqlodbc cannot be given"):
+            odbc_uri_from_url(url)
 
 
 @pytest.mark.parametrize(
