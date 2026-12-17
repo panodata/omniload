@@ -39,6 +39,7 @@ def _no_pgsslmode(monkeypatch):
     """The derived string reads libpq's environment, which the host may set."""
     monkeypatch.delenv("PGSSLMODE", raising=False)
 
+
 # Past the size psqlodbc gives text unless told otherwise, for `TEXT` too.
 LONG_TEXT = "long wörds " * 10_000
 
