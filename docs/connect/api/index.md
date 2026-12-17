@@ -152,6 +152,7 @@ Asana
 ```{image} /_static/logo/attio.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 Attio
@@ -204,6 +205,7 @@ ClickUp
 ```{image} /_static/logo/cursor.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 Cursor
@@ -347,6 +349,7 @@ G2
 ```{image} /_static/logo/github.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 GitHub
