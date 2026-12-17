@@ -4,7 +4,9 @@ The files in this directory are connector and category icons used in the
 omniload documentation. Product names, logos, and brand marks remain the
 property of their respective owners. Their use here identifies the relevant
 connectors and does not imply affiliation with or endorsement by the owners.
-No license is granted for the logo artwork.
+License notices are listed below where available. Where no notice is embedded,
+the marks remain subject to their owners' terms and no license is granted for
+the artwork.
 
 Generated letter badges (52 files)
 ----------------------------------
@@ -23,35 +25,6 @@ Files:
   plusvibeai.svg, primer.svg, rsync.svg, sftp.svg, smartsheet.svg, smb.svg,
   socrata.svg, solidgate.svg, sql.svg, vortex.svg, webdav.svg, webhdfs.svg,
   xlsx.svg, xml.svg, yaml.svg, zeromq.svg
-
-CrateDB Toolkit v0.0.49 (42 files)
-----------------------------------
-Source: https://github.com/crate/cratedb-toolkit/tree/v0.0.49/doc/_static/logo
-Author: The CrateDB Developers
-Source repository license: GNU Affero General Public License v3.0 or later
-         https://github.com/crate/cratedb-toolkit/blob/v0.0.49/LICENSE
-The files below are third-party brand logos reproduced in that documentation,
-not CrateDB-authored artwork. They remain subject to their owners' terms and
-are not relicensed under AGPL here. Embedded upstream notices take precedence.
-
-Files:
-  airtable.svg, anthropic.svg, asana.svg, athena.svg, attio.svg,
-  clickhouse.png, couchbase.svg, databricks.svg, db2.svg, deltalake.svg,
-  duckdb.svg, dynamodb.svg, elasticsearch.svg, exasol.svg,
-  facebook-ads.svg, github.svg, google-ads.svg, google-analytics.svg,
-  google-sheets.svg, hubspot.svg, influxdb.svg, jira.svg, kafka.png,
-  kinesis.svg, linkedin_ads.svg, mongodb.svg, motherduck.svg, mssql.svg,
-  mysql.svg, oracle.svg, postgresql.svg, redshift.svg, salesforce.svg,
-  sap-hana.svg, shopify.svg, slack.svg, snowflake.svg, sqlite.svg,
-  stripe.svg, wise.svg, zendesk.svg, zoom.svg
-
-Embedded upstream notices carried by files from this source:
-  - athena.svg, dynamodb.svg, kinesis.svg: AWS Architecture Icons,
-    Copyright Amazon.com, Inc. or its affiliates. See the AWS Architecture
-    Icons section below.
-  - anthropic.svg, db2.svg, elasticsearch.svg: Streamline icons,
-    https://streamlinehq.com (notice embedded in each file).
-  - shopify.svg: SVG Repo, https://www.svgrepo.com (notice embedded in file).
 
 Simple Icons (30 files)
 -----------------------
@@ -166,8 +139,8 @@ Author/credit: Google
 License according to Wikimedia Commons: Public domain (PD-textlogo).
 Trademark restrictions apply. Google Drive is a trademark of Google LLC.
 
-SVG Repo (1 file)
------------------
+SVG Repo (2 files)
+------------------
 File: azure-storage.svg
 Source: SVG Repo, "Azure Blob Storage", Colored Brand Icons 2
   https://www.svgrepo.com/svg/448272/azure-blob-storage
@@ -180,13 +153,20 @@ The SVG Repo Logo License allows distribution subject to the copyright
 holder's restrictions and does not grant trademark rights. Microsoft Azure
 and Azure Blob Storage are trademarks of Microsoft Corporation.
 
+File: shopify.svg
+Source: SVG Repo
+Embedded notice: Uploaded to: SVG Repo, www.svgrepo.com, Generator:
+  SVG Repo Mixer Tools
+No license text is embedded in the file. See SVG Repo's licensing page:
+  https://www.svgrepo.com/page/licensing/
+
 AWS Architecture Icons (embedded in four files)
 -----------------------------------------------
 Files:
   s3.svg (via IcePanel)
     Source: https://icon.icepanel.io/AWS/svg/Storage/Simple-Storage-Service.svg
     Embedded title: Icon-Architecture/64/Arch_Amazon-Simple-Storage-Service_64
-  athena.svg, dynamodb.svg, kinesis.svg (via CrateDB Toolkit, see above)
+  athena.svg, dynamodb.svg, kinesis.svg
 
 Attribution: AWS Architecture Icons, Copyright Amazon.com, Inc. or its
 affiliates. AWS, Amazon S3, Amazon Athena, Amazon DynamoDB, and Amazon
@@ -198,3 +178,26 @@ data sheets, and posters, subject to the AWS Architecture Icons page
 (https://aws.amazon.com/architecture/icons/) and AWS Trademark Guidelines
 (https://aws.amazon.com/trademark-guidelines/). AWS Architecture Icons are
 not distributed under an open-source license.
+
+Streamline (embedded notice, 3 files)
+-------------------------------------
+Files:
+  anthropic.svg, db2.svg, elasticsearch.svg
+Embedded notice: Streamline icons, https://streamlinehq.com
+No license text is embedded beyond this source notice. See Streamline's
+applicable license and brand terms.
+
+Connector brand logos without embedded license notices (35 files)
+------------------------------------------------------------------
+These files identify the corresponding connectors. Their owners retain all
+rights. No license text is embedded in the files; use is solely for
+identification and does not imply affiliation or endorsement.
+
+Files:
+  airtable.svg, asana.svg, attio.svg, clickhouse.png, couchbase.svg,
+  databricks.svg, deltalake.svg, duckdb.svg, exasol.svg, facebook-ads.svg,
+  github.svg, google-ads.svg, google-analytics.svg, google-sheets.svg,
+  hubspot.svg, influxdb.svg, jira.svg, kafka.png, linkedin_ads.svg,
+  mongodb.svg, motherduck.svg, mssql.svg, mysql.svg, oracle.svg,
+  postgresql.svg, redshift.svg, salesforce.svg, sap-hana.svg, slack.svg,
+  snowflake.svg, sqlite.svg, stripe.svg, wise.svg, zendesk.svg, zoom.svg
