@@ -70,7 +70,7 @@ mostly stored into a folder called `docs/` or `doc/`.
 - Add sensible and concise docstrings on classes, methods, and functions.
   In situations that satisfy it, be more verbose but easy to understand.
 - Don't be shy: Some of your colleagues are quick to add their code
-  using lots of _private _functions and _methods. That reads weird,
+  using lots of private functions and methods. That reads weird,
   let's use object composition which is not too hard.
 
 ### Programming Python
@@ -152,7 +152,9 @@ poe test 'tests/main/test_api.py::test_run_ingest_sqlite_to_duckdb' -n0 --no-cov
 - `src/omniload/source` contains one package per source. Most have an `api.py`
   entry class implementing `SourceProtocol.dlt_source()`, plus optional
   `adapter.py`, `helpers.py`, `model.py`, or `settings.py` modules. Register new
-  sources in `sources` in `src/omniload/core/registry.py`.
+  sources in `sources` in `src/omniload/core/registry.py`. SQL source schemes go
+  in `SQL_SOURCE_SCHEMES` and `SOURCE_CAPABILITIES` in the same module, so the
+  factory routes them through `SqlSourceRouter`.
 - `src/omniload/target` contains one package per destination. SQL destinations
   subclass `GenericSqlDestination` from `src/omniload/target/model.py`; other
   destinations implement `DestinationProtocol`. Register new destinations in
