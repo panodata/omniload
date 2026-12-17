@@ -212,12 +212,16 @@ def test_postgresql_takes_names_as_they_are():
 @needs_psqlodbc
 def test_postgresql_host_and_port_in_the_query_string():
     url = sqlalchemy.make_url(postgresql_uri())
+    # `URL.set` leaves a value given as None as it is.
+    bare = url._replace(host=None, port=None)
+    assert (bare.host, bare.port) == (None, None)
+    _select_one(bare.update_query_dict({"host": str(url.host), "port": str(url.port)}))
+    _select_one(bare.update_query_dict({"host": f"{url.host}:{url.port}"}))
+    # Where the authority names another, the query string wins.
+    elsewhere = url._replace(host="127.0.0.1", port=1)
     _select_one(
-        url.set(
-            host=None, port=None, query={"host": str(url.host), "port": str(url.port)}
-        )
+        elsewhere.update_query_dict({"host": str(url.host), "port": str(url.port)})
     )
-    _select_one(url.set(host=None, port=None, query={"host": f"{url.host}:{url.port}"}))
 
 
 @needs_psqlodbc

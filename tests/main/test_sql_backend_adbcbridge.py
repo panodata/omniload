@@ -231,6 +231,11 @@ def test_newlines_reach_psqlodbc_unconverted():
         ("postgresql://u@/d?host=db.example.org", "db.example.org;Port=5432"),
         ("postgresql://u@db.example.org/d?port=6432", "db.example.org;Port=6432"),
         ("postgresql://u@/d?host=/run/postgresql", "/run/postgresql;Port=5432"),
+        # The query string wins over the authority, as SQLAlchemy reads it.
+        ("postgresql://u@a.example:1/d?host=b.example&port=2", "b.example;Port=2"),
+        ("postgresql://u@a.example:1/d?host=b.example:2", "b.example;Port=2"),
+        ("postgresql://u@a.example:1/d?host=b.example", "b.example;Port=1"),
+        ("postgresql://u@a.example:1/d?port=2", "a.example;Port=2"),
     ],
 )
 def test_a_host_in_the_query_string_is_where_the_driver_connects(uri, server):
