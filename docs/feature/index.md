@@ -1,14 +1,13 @@
 # Features
 
-omniload brings the pieces of a production data pipeline together behind one
-command-line tool and Python API. These pages cover its core features.
+These pages describe the main features of omniload.
 
-- [Data masking](mask/index.md) protects sensitive columns during ingestion
-  with hash, redaction, format-preserving, numeric, and date algorithms.
+- [Data masking](mask/index.md) replaces sensitive column values using hash,
+  redaction, format-preserving, numeric, or date algorithms.
 - [Reshape transforms](transform/index.md) restructures nested documents with
-  Python, jq, or Polars before they reach the destination.
-- [Notifications](notify/index.md) sends a short run report to Slack, ntfy,
-  email, GitHub, or any other Apprise target.
+  Python, jq, or Polars before loading.
+- [Notifications](notify/index.md) sends a short report about each run to
+  Slack, ntfy, email, GitHub, or any other Apprise target.
 
 ```{toctree}
 :maxdepth: 1

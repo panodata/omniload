@@ -1,17 +1,16 @@
 # Concepts
 
-omniload has a few simple concepts that you should understand before you start
-using it.
+These pages explain the main concepts used by omniload.
 
 - [Source & destination URIs](uri.md) identify a source or destination and
-  carry its connection details in one string.
-- [Source & destination tables](catalog.md) name where rows come from and
-  where they land, with optional schema, catalog, or dataset qualification.
+  include the connection details.
+- [Source & destination tables](catalog.md) specify the source and destination
+  tables. Names can include a schema, catalog, or dataset.
 - [Incremental loading](incremental-loading.md) controls how each run updates
-  the destination with the `replace`, `append`, `merge`, `delete+insert`,
-  `scd2`, `upsert`, and `cdc` strategies.
-- [SQL backends](sql-backend.md) choose how SQL source rows reach the pipeline:
-  SQLAlchemy, PyArrow, ConnectorX, or adbcbridge over ODBC.
+  the destination. Strategies include `replace`, `append`, `merge`,
+  `delete+insert`, `scd2`, `upsert`, and `cdc`.
+- [SQL backends](sql-backend.md) select how SQL source data is read: SQLAlchemy,
+  PyArrow, ConnectorX, or adbcbridge over ODBC.
 
 ## Incremental loading
 
