@@ -13,7 +13,11 @@ import pytest
 import sqlalchemy as sa
 from dlt.sources.sql_database import sql_table
 
-from omniload.source.sql_database.arrow_odbc import BACKEND_NAME, register
+from omniload.source.sql_database.arrow_odbc import (
+    BACKEND_NAME,
+    ArrowOdbcTableLoader,
+    register,
+)
 from tests.util import invoke_ingest_command
 from tests.util.common import get_random_string
 from tests.util.db import get_query_result
@@ -24,6 +28,7 @@ from tests.util.odbc import (
     needs_mssql,
     needs_psqlodbc,
     postgresql_uri,
+    psqlodbc_driver,
 )
 
 pytestmark = pytest.mark.odbc
@@ -81,6 +86,21 @@ def batches(source_uri, schema, table, **options):
     )
 
 
+@pytest.fixture
+def pages(monkeypatch):
+    """The ids of each batch the driver returns, before dlt filters any of them out."""
+    seen = []
+    as_reflected = ArrowOdbcTableLoader._as_reflected
+
+    def spy(self, *args):
+        batch = as_reflected(self, *args)
+        seen.append(batch.column("id").to_pylist())
+        return batch
+
+    monkeypatch.setattr(ArrowOdbcTableLoader, "_as_reflected", spy)
+    return seen
+
+
 @pytest.fixture(scope="module")
 def postgresql():
     """A database of its own, whose sessions are not in UTC unless told to be.
@@ -126,7 +146,8 @@ def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(postgresql):
             flag BOOLEAN, name VARCHAR(40), unsized VARCHAR, long TEXT, day DATE,
             clock TIME, seen TIMESTAMP(0), seen_us TIMESTAMP,
             seen_tz TIMESTAMP(3) WITH TIME ZONE, lasted INTERVAL, token UUID,
-            payload BYTEA, bits BIT(5), list INTEGER[], price MONEY, object OID,
+            payload BYTEA, bits BIT(5), list INTEGER[],
+            amounts NUMERIC(6, 2)[], price MONEY, object OID,
             closing closing_day
         )""",
         f"""
@@ -136,17 +157,17 @@ def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(postgresql):
            '2024-02-29 13:45:10', '2024-02-29 13:45:10.123456',
            '2024-02-29 15:45:10.123+02:00', '1 day 02:03:04.5',
            '6f1f1a5e-0c4b-4c1e-9a53-3f0b6e1c2d4a', '\\x00ff10', '10101',
-           '{{1,NULL}}', '-1234567.89', 4000000000, 'infinity'),
+           '{{1,NULL}}', '{{1.20,NULL}}', '-1234567.89', 4000000000, 'infinity'),
           (2, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-           NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
+           NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
           (3, 7, -1, 1e30, 1e300, -0.01, -5, false, '', '', '', '9999-12-31',
            '00:00:00', '0001-01-01 00:00:00', '9999-12-31 23:59:59.999999',
            '1999-12-31 23:59:59.999-05:30', '-03:00:00',
-           '00000000-0000-0000-0000-00000000000A', '', '00000', '{{}}', '0', 0,
+           '00000000-0000-0000-0000-00000000000A', '', '00000', '{{}}', '{{}}', '0', 0,
            '-infinity'),
           (4, 0, 0, 0, 0, 0, 0, true, 'endless', '', '', 'infinity', '23:59:59',
            'infinity', '-infinity', 'infinity', '0', NULL, NULL, NULL, NULL, NULL, NULL,
-           NULL)""",
+           NULL, NULL)""",
     )
     load(postgresql, "public.types", "arrow_odbc_pg.reference", backend="pyarrow")
     load(postgresql, "public.types", "arrow_odbc_pg.types")
@@ -292,7 +313,7 @@ MSSQL_CURSORS = {
 }
 
 
-def append_twice(uri, table, dest_table, kind, values, literal):
+def append_twice(uri, table, dest_table, kind, values, literal, pages):
     """Load two rows, then a row past the cursor beside one before it."""
     first, stored, later, earlier = (literal.format(value) for value in values)
     execute(
@@ -307,14 +328,19 @@ def append_twice(uri, table, dest_table, kind, values, literal):
 
     assert run() == [1, 2]
     # Nothing new: the row at the cursor is read again and not loaded again.
+    pages.clear()
     assert run() == [1, 2]
+    assert pages == [[2]]
     execute(uri, f"INSERT INTO {table} VALUES (3, {later}), (4, {earlier})")
+    pages.clear()
     assert run() == [1, 2, 3]
+    # dlt would drop the fourth row too, had the database returned it.
+    assert [sorted(page) for page in pages] == [[2, 3]]
 
 
 @needs_psqlodbc
 @pytest.mark.parametrize("cursor", POSTGRESQL_CURSORS)
-def test_postgresql_resumes_from_the_stored_cursor(postgresql, cursor):
+def test_postgresql_resumes_from_the_stored_cursor(postgresql, cursor, pages):
     kind, *values = POSTGRESQL_CURSORS[cursor]
     append_twice(
         postgresql,
@@ -324,12 +350,13 @@ def test_postgresql_resumes_from_the_stored_cursor(postgresql, cursor):
         f'{kind} COLLATE "C"' if cursor == "text" else kind,
         values,
         "'{}'",
+        pages,
     )
 
 
 @needs_mssql
 @pytest.mark.parametrize("cursor", MSSQL_CURSORS)
-def test_mssql_resumes_from_the_stored_cursor(mssql, cursor):
+def test_mssql_resumes_from_the_stored_cursor(mssql, cursor, pages):
     uri, schema = mssql
     kind, *values = MSSQL_CURSORS[cursor]
     append_twice(
@@ -339,6 +366,7 @@ def test_mssql_resumes_from_the_stored_cursor(mssql, cursor):
         f"{kind} COLLATE Latin1_General_100_BIN2" if cursor == "nvarchar" else kind,
         values,
         "N'{}'" if cursor == "nvarchar" else "'{}'",
+        pages,
     )
 
 
@@ -361,6 +389,30 @@ def test_an_interval_bounds_the_read_on_both_ends(postgresql):
         interval_end="2022-01-05",
     )
     assert rows("arrow_odbc_pg.bounded", "id") == [(2,), (3,), (4,)]
+
+
+@needs_psqlodbc
+def test_limited_runs_do_not_skip_a_row(postgresql):
+    """Each run reads the next rows in the order of the cursor, not of its text."""
+    execute(
+        postgresql,
+        "CREATE TABLE limited AS SELECT i AS id, i::NUMERIC(10, 0) AS val "
+        "FROM unnest(ARRAY[1, 2, 3, 10, 20]) i",
+    )
+
+    def run():
+        load(
+            postgresql,
+            "public.limited",
+            "arrow_odbc_pg.limited",
+            inc_strategy="append",
+            inc_key="val",
+            sql_limit=3,
+        )
+        return [row[0] for row in rows("arrow_odbc_pg.limited", "id")]
+
+    assert run() == [1, 2, 3]
+    assert run() == [1, 2, 3, 10, 20]
 
 
 # --- strategies, pages and limits ---------------------------------------------
@@ -398,33 +450,29 @@ def test_merge_updates_a_row_by_its_uuid(postgresql):
 
 
 @needs_psqlodbc
-def test_postgresql_small_pages_and_a_limit(postgresql, monkeypatch):
+def test_postgresql_small_pages_and_a_limit(postgresql, monkeypatch, pages):
     execute(
         postgresql,
         "CREATE TABLE paged AS SELECT i AS id, md5(i::text) AS name "
         "FROM generate_series(1, 100) i",
     )
-    pages = batches(postgresql, "public", "paged", chunk_size=7)
-    assert [page.num_rows for page in pages] == [7] * 14 + [2]
-
     monkeypatch.setenv("OMNILOAD_PAGE_SIZE", "2")
     load(postgresql, "public.paged", "arrow_odbc_pg.paged", sql_limit=3)
     assert rows("arrow_odbc_pg.paged", "count(*)", order="1") == [(3,)]
+    assert [len(page) for page in pages] == [2, 1]
 
 
 @needs_mssql
-def test_mssql_small_pages_and_a_limit(mssql, monkeypatch):
+def test_mssql_small_pages_and_a_limit(mssql, monkeypatch, pages):
     uri, schema = mssql
     execute(
         uri,
         f"SELECT value AS id INTO {schema}.paged FROM generate_series(1, 100)",
     )
-    pages = batches(uri, schema, "paged", chunk_size=7)
-    assert [page.num_rows for page in pages] == [7] * 14 + [2]
-
     monkeypatch.setenv("OMNILOAD_PAGE_SIZE", "2")
     load(uri, f"{schema}.paged", "arrow_odbc_ms.paged", sql_limit=3)
     assert rows("arrow_odbc_ms.paged", "count(*)", order="1") == [(3,)]
+    assert [len(page) for page in pages] == [2, 1]
 
 
 @needs_psqlodbc
@@ -500,9 +548,11 @@ def test_a_connection_string_given_as_is_reads_the_same_numbers(
     url = sa.make_url(postgresql)
     monkeypatch.setenv(
         "OMNILOAD_SQL_ODBC_URI",
-        f"Driver={{PostgreSQL Unicode}};Server={url.host};Port={url.port};"
+        f"Driver={{{psqlodbc_driver()}}};Server={url.host};Port={url.port};"
         f"Database={url.database};Uid={url.username};Pwd={url.password};",
     )
+    # The string derived from the source URI would fail.
+    monkeypatch.setenv("OMNILOAD_ODBC_DRIVER_POSTGRESQL", "no such driver")
     load(postgresql, "public.given", "arrow_odbc_pg.given")
     assert rows("arrow_odbc_pg.given", "val") == [(Decimal("1.12345678"),)]
 
@@ -569,7 +619,6 @@ def test_a_datetime2_is_cut_to_microseconds_before_dlt_sees_it(mssql):
 # --- other sources ------------------------------------------------------------
 
 
-@needs_psqlodbc
 def test_a_custom_query_is_still_read_with_sqlalchemy(postgresql, monkeypatch):
     """Its connection string is never used, so it does not have to work."""
     monkeypatch.setenv("OMNILOAD_SQL_ODBC_URI", "Driver={no such driver};")

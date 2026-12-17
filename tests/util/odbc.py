@@ -45,6 +45,10 @@ needs_mssql = pytest.mark.skipif(
 )
 
 
+def psqlodbc_driver() -> str:
+    return os.environ.get("OMNILOAD_ODBC_DRIVER_POSTGRESQL", "PostgreSQL Unicode")
+
+
 def postgresql_uri() -> str:
     assert registry.postgresql is not None
     return registry.postgresql.start()
@@ -78,9 +82,8 @@ def cratedb_with_both_ports() -> Generator[dict[str, str]]:
     with container:
         wait_for_logs(container, "started", timeout=120)
         host = container.get_container_host_ip()
-        driver = os.environ.get("OMNILOAD_ODBC_DRIVER_POSTGRESQL", "PostgreSQL Unicode")
         yield {
             "http": f"crate://crate@{host}:{container.get_exposed_port(4200)}/?ssl=false",
-            "odbc_uri": f"Driver={{{driver}}};Server={host};"
+            "odbc_uri": f"Driver={{{psqlodbc_driver()}}};Server={host};"
             f"Port={container.get_exposed_port(5432)};Database=doc;Uid=crate;",
         }
