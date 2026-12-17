@@ -25,7 +25,7 @@ from dlt.sources.sql_database.helpers import (
 
 from omniload.error import ValidationError
 from omniload.source.sql_database.odbc import (
-    _family,
+    family_of_dialect,
     looks_like_missing_driver,
     missing_driver_error,
     odbc_uri_from_url,
@@ -78,7 +78,8 @@ class AdbcBridgeTableLoader(BaseTableLoader):
         except Exception as exc:
             if not looks_like_missing_driver(exc):
                 raise
-            raise missing_driver_error(exc, _family(self.engine.url)) from exc
+            family = family_of_dialect(self.engine.url.get_backend_name())
+            raise missing_driver_error(exc, family) from exc
         with conn:
             with conn.cursor() as cur:
                 cur.execute(query)

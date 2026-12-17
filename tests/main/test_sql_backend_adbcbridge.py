@@ -460,6 +460,23 @@ def test_a_missing_odbc_driver_names_the_override_knobs(monkeypatch):
     assert "IM002" in str(info.value)
 
 
+def test_a_missing_driver_for_a_given_string_is_not_told_to_give_one(monkeypatch):
+    """A dialect with no derived string still hears about the driver, not the URI."""
+
+    def connect(**kwargs):
+        raise RuntimeError(
+            "[unixODBC][Driver Manager]Data source name not found and no default "
+            "driver specified (IM002)"
+        )
+
+    _stub_adbcbridge(monkeypatch, connect)
+    engine = sqlalchemy.create_engine("sqlite://")
+    with pytest.raises(ValidationError, match="could not load the driver") as info:
+        list(_loader(engine, chunk_size=100).load_rows({"odbc_uri": "Driver={x};"}))
+    assert "IM002" in str(info.value)
+    assert "OMNILOAD_ODBC_DRIVER_" not in str(info.value)
+
+
 def test_other_connection_errors_pass_through_unchanged(monkeypatch):
     def connect(**kwargs):
         raise RuntimeError("FATAL: password authentication failed")
