@@ -193,9 +193,10 @@ names the driver, and its other parameters (`TrustServerCertificate`,
 For PostgreSQL and CrateDB:
 
 - TLS is asked for as libpq would ask for it. The URI's `sslmode` comes first, that
-  of a `cratedb://` URI included, and a `crate://` URI's `ssl=true` becomes
-  `SSLmode=require`. Without either, the string takes `PGSSLMODE` from the
-  environment, or else has `SSLmode=prefer`: TLS where the server offers it. A mode
+  of a `cratedb://` URI included. A `crate://` URI's `ssl=true` asks for at least
+  `SSLmode=require`, so a `PGSSLMODE` of `verify-ca` or `verify-full` stands.
+  Without either, the string takes `PGSSLMODE` from the environment, or else has
+  `SSLmode=prefer`: TLS where the server offers it. A mode
   goes to the driver in lower case, and one libpq does not know is refused, since the
   driver reads either as `disable`.
 - A host and port in a PostgreSQL URI's query string (`?host=db&port=6432`,

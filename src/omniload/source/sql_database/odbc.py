@@ -209,17 +209,17 @@ def _sslmode(url: URL, sslmode: str | None = None) -> str:
     says, else where the server offers it.
 
     psqlodbc's own default is to never ask, and it reads no environment. A CrateDB URI
-    may ask with ``ssl=true``. ``sslmode`` is the URI's own where the URL has lost it.
+    may ask with ``ssl=true``, which is at least ``require``: a ``PGSSLMODE`` that also
+    checks the certificate stands. ``sslmode`` is the URI's own where the URL has lost it.
     """
     sslmode = sslmode or _query_value(url, "sslmode")
     if sslmode:
         return _known_sslmode(sslmode, "The source URI's 'sslmode'")
-    if url.get_backend_name() == "crate" and asbool(_query_value(url, "ssl")):
-        return "require"
     environment = os.environ.get("PGSSLMODE")
-    if environment:
-        return _known_sslmode(environment, "PGSSLMODE")
-    return "prefer"
+    environment = _known_sslmode(environment, "PGSSLMODE") if environment else None
+    if url.get_backend_name() == "crate" and asbool(_query_value(url, "ssl")):
+        return environment if environment in ("verify-ca", "verify-full") else "require"
+    return environment or "prefer"
 
 
 def _known_sslmode(sslmode: str, origin: str) -> str:

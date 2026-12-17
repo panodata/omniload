@@ -170,7 +170,8 @@ def test_tls_is_asked_for_as_the_source_uri_asks_for_it(uri, mode):
         ("postgresql://u@h/d", "verify-full"),
         ("postgresql://u@h/d?sslmode=disable", "disable"),
         ("crate://u@h/", "verify-full"),
-        ("crate://u@h/?ssl=true", "require"),
+        # `ssl=true` asks for at least `require`, so a stricter PGSSLMODE stands.
+        ("crate://u@h/?ssl=true", "verify-full"),
         ("crate://u@h/?sslmode=allow", "allow"),
     ],
 )
@@ -178,6 +179,23 @@ def test_pgsslmode_applies_where_the_uri_names_no_tls(monkeypatch, uri, mode):
     """As with libpq, the environment fills in what the URI leaves out."""
     monkeypatch.setenv("PGSSLMODE", "verify-full")
     assert f";SSLmode={mode};" in odbc_uri_from_url(uri)
+
+
+@pytest.mark.parametrize(
+    ("pgsslmode", "mode"),
+    [
+        ("verify-ca", "verify-ca"),
+        ("Verify-Full", "verify-full"),
+        ("require", "require"),
+        ("prefer", "require"),
+        ("allow", "require"),
+        ("disable", "require"),
+    ],
+)
+def test_cratedb_ssl_true_asks_for_at_least_require(monkeypatch, pgsslmode, mode):
+    """A weaker PGSSLMODE does not undo the URI's `ssl=true`; a stricter one stands."""
+    monkeypatch.setenv("PGSSLMODE", pgsslmode)
+    assert f";SSLmode={mode};" in odbc_uri_from_url("crate://u@h/?ssl=true")
 
 
 @pytest.mark.parametrize(
@@ -201,6 +219,7 @@ def test_a_tls_mode_reaches_psqlodbc_in_lower_case(monkeypatch, uri, pgsslmode, 
         ("postgresql://u@h/d?sslmode=on", None, "sslmode"),
         ("crate://u@h/?sslmode=verify_full", None, "sslmode"),
         ("postgresql://u@h/d", "strict", "PGSSLMODE"),
+        ("crate://u@h/?ssl=true", "strict", "PGSSLMODE"),
     ],
 )
 def test_a_tls_mode_libpq_does_not_know_is_refused(monkeypatch, uri, pgsslmode, named):
