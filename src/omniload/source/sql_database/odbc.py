@@ -10,6 +10,7 @@ explicitly with ``--sql-odbc-uri``.
 from __future__ import annotations
 
 import os
+import re
 import typing as t
 
 from sqlalchemy.engine import URL, make_url
@@ -121,6 +122,9 @@ def odbc_uri_from_url(
     family = _family(url, backend_name)
     driver = _driver(family, url)
     host = url.host or "localhost"
+    port = url.port
+    if family == "postgresql":
+        host, port = _postgresql_address(url, backend_name)
     parts = ["Driver={" + driver + "};"]
     if family == "mssql":
         port = url.port or 1433
@@ -149,14 +153,13 @@ def odbc_uri_from_url(
     # psqlodbc: PostgreSQL itself, and CrateDB over the PostgreSQL wire protocol.
     parts.append(_keyword("Server", host))
     if family == "cratedb":
-        port = url.port
         if port is None or port == CRATEDB_HTTP_PORT:
             port = CRATEDB_PG_PORT
         parts.append(_keyword("Port", port))
         parts.append(_psqlodbc_name("Database", url.database or "doc"))
         parts.append(_psqlodbc_name("Uid", url.username or "crate"))
     else:
-        parts.append(_keyword("Port", url.port or 5432))
+        parts.append(_keyword("Port", port or 5432))
         if url.database:
             parts.append(_psqlodbc_name("Database", url.database))
         if url.username:
@@ -190,6 +193,27 @@ def _sslmode(url: URL) -> str:
     if url.get_backend_name() == "crate" and asbool(_query_value(url, "ssl")):
         return "require"
     return "prefer"
+
+
+def _postgresql_address(url: URL, backend_name: str) -> tuple[str, int | str | None]:
+    """The host and port, which a PostgreSQL URI may also give in its query string.
+
+    As SQLAlchemy reads them: ``?host=name&port=6432``, ``?host=name:6432``, or a
+    directory with the server's socket in place of a host name.
+    """
+    host = _query_value(url, "host")
+    port = _query_value(url, "port")
+    if "," in (host or "") + (port or ""):
+        raise ValidationError(
+            f"The '{backend_name}' SQL backend cannot derive an ODBC connection string "
+            "for several hosts. Pass the ODBC connection string explicitly with "
+            "'--sql-odbc-uri'."
+        )
+    if host and port is None:
+        match = re.fullmatch(r"([a-zA-Z0-9\-.]*):(\d+)", host)
+        if match:
+            host, port = match.groups()
+    return host or url.host or "localhost", port or url.port
 
 
 # unixODBC answers IM002 ("Data source name not found and no default driver

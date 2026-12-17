@@ -154,6 +154,28 @@ def test_newlines_reach_psqlodbc_unconverted():
     assert "LFConversion" not in odbc_uri_from_url("mssql://u@h/d")
 
 
+@pytest.mark.parametrize(
+    ("uri", "server"),
+    [
+        ("postgresql://u@/d?host=db.example.org&port=6432", "db.example.org;Port=6432"),
+        ("postgresql://u@/d?host=db.example.org:6432", "db.example.org;Port=6432"),
+        ("postgresql://u@/d?host=db.example.org", "db.example.org;Port=5432"),
+        ("postgresql://u@db.example.org/d?port=6432", "db.example.org;Port=6432"),
+        ("postgresql://u@/d?host=/run/postgresql", "/run/postgresql;Port=5432"),
+    ],
+)
+def test_a_host_in_the_query_string_is_where_the_driver_connects(uri, server):
+    assert f";Server={server};" in odbc_uri_from_url(uri)
+
+
+@pytest.mark.parametrize(
+    "query", ["host=a,b", "host=a:1&host=b:2", "host=a&port=1,2"]
+)
+def test_several_hosts_are_refused(query):
+    with pytest.raises(ValidationError, match="--sql-odbc-uri"):
+        odbc_uri_from_url(f"postgresql://u@/d?{query}")
+
+
 def test_an_unknown_scheme_asks_for_an_explicit_odbc_uri():
     with pytest.raises(ValidationError, match="--sql-odbc-uri"):
         odbc_uri_from_url("sqlite:///some.db")
