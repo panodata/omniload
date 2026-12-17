@@ -214,7 +214,7 @@ When adding a source or destination, read the closest existing connector first.
 - Verify documentation with `poe docs-html`. Run `poe docs-lint` for prose and
   `poe docs-linkcheck` when changing links.
 - Add an entry to `docs/changelog.md` under `## in progress` for features and
-  important user-visible changes. Prefix the summary with the affected area,
+  important user-visible changes. Prefix the past-tense summary with the affected area,
   e.g. `Core: ...`, `SQL: ...`, `Oracle: ...`, `Masking: ...`, or
   `Security: ...`; the list is not exhaustive. Do not add entries for minor
   changes or refactorings, but _do_ add entries for bugfixes.
