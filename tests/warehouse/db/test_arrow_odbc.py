@@ -1,0 +1,633 @@
+"""The ``arrow_odbc`` SQL backend against real databases and their ODBC drivers.
+
+Most tests compare with a backend that reads Python rows, so a value the ODBC route
+changes shows as a difference, whichever of the driver, arrow-odbc and the loader
+changed it. Everything but the loader's own batches goes through the command line.
+"""
+
+import datetime as dt
+from decimal import Decimal
+
+import dlt
+import pytest
+import sqlalchemy as sa
+from dlt.sources.sql_database import sql_table
+
+from omniload.source.sql_database.arrow_odbc import BACKEND_NAME, register
+from tests.util import invoke_ingest_command
+from tests.util.common import get_random_string
+from tests.util.db import get_query_result
+from tests.util.odbc import (
+    cratedb_with_both_ports,
+    duckdb_uri,
+    mssql_uri,
+    needs_mssql,
+    needs_psqlodbc,
+    postgresql_uri,
+)
+
+pytestmark = pytest.mark.odbc
+
+LONG_TEXT = "long wörds " * 1000
+
+
+def execute(uri, *statements):
+    engine = sa.create_engine(uri, poolclass=sa.NullPool)
+    with engine.begin() as conn:
+        for statement in statements:
+            conn.exec_driver_sql(statement)
+    engine.dispose()
+
+
+def load(source_uri, table, dest_table, backend=BACKEND_NAME, **options):
+    """Run `omniload ingest` into DuckDB, and fail with its output if it does."""
+    result = invoke_ingest_command(
+        source_uri, table, duckdb_uri(), dest_table, sql_backend=backend, **options
+    )
+    assert result.exit_code == 0, result.output
+    return result
+
+
+def columns(dest_table):
+    """The names and types of a loaded table, without dlt's own columns."""
+    schema, table = dest_table.split(".")
+    return get_query_result(
+        duckdb_uri(),
+        "SELECT column_name, data_type FROM information_schema.columns "
+        f"WHERE table_schema = '{schema}' AND table_name = '{table}' "
+        "AND column_name NOT LIKE '_dlt%' ORDER BY column_name",
+    )
+
+
+def rows(dest_table, select="*", order="id"):
+    if select == "*":
+        select = ", ".join(f'"{name}"' for name, _ in columns(dest_table))
+    return get_query_result(
+        duckdb_uri(), f"SELECT {select} FROM {dest_table} ORDER BY {order}"
+    )
+
+
+def batches(source_uri, schema, table, **options):
+    """The Arrow tables the loader yields, before a destination sees them."""
+    register()
+    return list(
+        sql_table(
+            credentials=source_uri,
+            schema=schema,
+            table=table,
+            backend=BACKEND_NAME,  # ty: ignore[invalid-argument-type]
+            **options,
+        )
+    )
+
+
+@pytest.fixture(scope="module")
+def postgresql():
+    """A database of its own, whose sessions are not in UTC unless told to be.
+
+    psqlodbc returns a `timestamptz` in the session's zone, without saying so. The
+    database is not the shared one, where another test would reset the zone.
+    """
+    uri = postgresql_uri()
+    name = f"arrow_odbc_{get_random_string(5)}"
+    admin = sa.create_engine(uri, isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        conn.exec_driver_sql(f"CREATE DATABASE {name}")
+        conn.exec_driver_sql(
+            f"ALTER DATABASE {name} SET timezone TO 'America/New_York'"
+        )
+    yield sa.make_url(uri).set(database=name).render_as_string(hide_password=False)
+    with admin.connect() as conn:
+        conn.exec_driver_sql(f"DROP DATABASE {name} WITH (FORCE)")
+    admin.dispose()
+
+
+@pytest.fixture(scope="module")
+def mssql():
+    """The shared SQL Server, and a schema of this module's own."""
+    uri = mssql_uri()
+    schema = f"arrow_odbc_{get_random_string(5)}"
+    execute(uri, f"CREATE SCHEMA {schema}")
+    return uri, schema
+
+
+# --- the same rows as a backend that reads Python rows ------------------------
+
+
+@needs_psqlodbc
+def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(postgresql):
+    execute(
+        postgresql,
+        "CREATE DOMAIN closing_day AS DATE",
+        """
+        CREATE TABLE types (
+            id INTEGER PRIMARY KEY, small SMALLINT, big BIGINT, single REAL,
+            twofold DOUBLE PRECISION, amount NUMERIC(10, 2), exact NUMERIC,
+            flag BOOLEAN, name VARCHAR(40), unsized VARCHAR, long TEXT, day DATE,
+            clock TIME, seen TIMESTAMP(0), seen_us TIMESTAMP,
+            seen_tz TIMESTAMP(3) WITH TIME ZONE, lasted INTERVAL, token UUID,
+            payload BYTEA, bits BIT(5), list INTEGER[], price MONEY, object OID,
+            closing closing_day
+        )""",
+        f"""
+        INSERT INTO types VALUES
+          (1, -7, 9007199254740993, 0.1, 0.1, 12.34, 1.123456789, true, 'héllo 世界',
+           '{LONG_TEXT}', '{LONG_TEXT}', '2024-02-29', '13:45:10.123456',
+           '2024-02-29 13:45:10', '2024-02-29 13:45:10.123456',
+           '2024-02-29 15:45:10.123+02:00', '1 day 02:03:04.5',
+           '6f1f1a5e-0c4b-4c1e-9a53-3f0b6e1c2d4a', '\\x00ff10', '10101',
+           '{{1,NULL}}', '-1234567.89', 4000000000, 'infinity'),
+          (2, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+           NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
+          (3, 7, -1, 1e30, 1e300, -0.01, -5, false, '', '', '', '9999-12-31',
+           '00:00:00', '0001-01-01 00:00:00', '9999-12-31 23:59:59.999999',
+           '1999-12-31 23:59:59.999-05:30', '-03:00:00',
+           '00000000-0000-0000-0000-00000000000A', '', '00000', '{{}}', '0', 0,
+           '-infinity'),
+          (4, 0, 0, 0, 0, 0, 0, true, 'endless', '', '', 'infinity', '23:59:59',
+           'infinity', '-infinity', 'infinity', '0', NULL, NULL, NULL, NULL, NULL, NULL,
+           NULL)""",
+    )
+    load(postgresql, "public.types", "arrow_odbc_pg.reference", backend="pyarrow")
+    load(postgresql, "public.types", "arrow_odbc_pg.types")
+
+    assert columns("arrow_odbc_pg.types") == columns("arrow_odbc_pg.reference")
+    loaded = rows("arrow_odbc_pg.types")
+    assert len(loaded) == 4
+    assert loaded == rows("arrow_odbc_pg.reference")
+    # Both could be wrong in the same way, so what went wrong on this route before is
+    # also compared with what the table holds.
+    assert rows(
+        "arrow_odbc_pg.types",
+        "epoch_ms(seen_tz), twofold, exact, length(long), length(unsized), lasted,"
+        " closing, object",
+    )[0] == (
+        1709214310123,
+        0.1,
+        Decimal("1.123456789"),
+        len(LONG_TEXT),
+        len(LONG_TEXT),
+        "1 day 02:03:04.5",
+        dt.date(9999, 12, 31),
+        4000000000,
+    )
+
+
+@needs_psqlodbc
+def test_a_postgresql_interval_keeps_its_calendar_units(postgresql):
+    execute(
+        postgresql,
+        "CREATE TABLE spans AS SELECT 1 AS id, INTERVAL '1 year 2 mons 3 days' AS val",
+    )
+    load(postgresql, "public.spans", "arrow_odbc_pg.spans")
+    assert rows("arrow_odbc_pg.spans", "val") == [("1 year 2 mons 3 days",)]
+
+
+@needs_mssql
+def test_mssql_reads_the_same_rows_as_the_backends_that_read_python_rows(mssql):
+    uri, schema = mssql
+    execute(
+        uri,
+        f"""
+        CREATE TABLE {schema}.types (
+            id INT PRIMARY KEY, big BIGINT, single REAL, twofold FLOAT,
+            amount NUMERIC(10, 2), flag BIT, name NVARCHAR(40), long NVARCHAR(MAX),
+            day DATE, clock TIME, legacy DATETIME, short SMALLDATETIME,
+            seen DATETIME2(0), seen_100ns DATETIME2(7), seen_tz DATETIMEOFFSET(3),
+            token UNIQUEIDENTIFIER, payload VARBINARY(MAX)
+        )""",
+        f"""
+        INSERT INTO {schema}.types VALUES
+          (1, 9007199254740993, 0.1, 0.1, 12.34, 1, N'héllo 世界', N'{LONG_TEXT}',
+           '2024-02-29', '13:45:10.1234567', '2024-02-29T13:45:10.123',
+           '2024-02-29T13:45:00', '2024-02-29 13:45:10', '2024-02-29 13:45:10.1234567',
+           '2024-02-29 15:45:10.123 +02:00', '6f1f1a5e-0c4b-4c1e-9a53-3f0b6e1c2d4a',
+           0x00ff10),
+          (2, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+           NULL, NULL, NULL, NULL),
+          (3, -1, 1e30, 1e300, -0.01, 0, N'', N'', '9999-12-31', '00:00:00',
+           '1753-01-01', '1900-01-01', '0001-01-01', '9999-12-31 23:59:59.9999999',
+           '1999-12-31 23:59:59.999 -05:30', '00000000-0000-0000-0000-00000000000A',
+           0x00)""",
+    )
+    target = "arrow_odbc_ms"
+    load(uri, f"{schema}.types", f"{target}.types")
+    loaded = rows(f"{target}.types")
+    assert len(loaded) == 3
+    for reference in ("pyarrow", "sqlalchemy"):
+        load(uri, f"{schema}.types", f"{target}.{reference}", backend=reference)
+        assert columns(f"{target}.types") == columns(f"{target}.{reference}")
+        assert loaded == rows(f"{target}.{reference}")
+    assert rows(f"{target}.types", "epoch_ms(seen_tz), twofold, length(long), token")[
+        0
+    ] == (
+        1709214310123,
+        0.1,
+        len(LONG_TEXT),
+        "6f1f1a5e-0c4b-4c1e-9a53-3f0b6e1c2d4a",
+    )
+
+
+# --- incremental cursors ------------------------------------------------------
+
+# Per cursor type: the column type, then a first value, the stored cursor, a later
+# value, and one before the cursor that a run resuming from it must not read.
+POSTGRESQL_CURSORS = {
+    "date": ("DATE", "2022-01-01", "2022-01-02", "2022-01-03", "2021-12-31"),
+    "double": ("DOUBLE PRECISION", "0.1", "0.3", "0.7", "0.2"),
+    "integer": ("INTEGER", "1", "20", "100", "3"),
+    "numeric": ("NUMERIC(12, 4)", "1.5", "20.25", "100.125", "3"),
+    "text": ("TEXT", "a", "世", "界", "b"),
+    "timestamp": (
+        "TIMESTAMP",
+        "2022-01-01 00:00:00",
+        "2022-01-02 00:00:00.123456",
+        "2022-01-02 00:00:00.123457",
+        "2022-01-02 00:00:00.123455",
+    ),
+    # One hour apart, in three zones: wall time orders them another way.
+    "timestamptz": (
+        "TIMESTAMP WITH TIME ZONE",
+        "2022-01-01 00:00:00+00:00",
+        "2022-01-02 12:00:00+02:00",
+        "2022-01-02 06:00:00-05:00",
+        "2022-01-02 18:00:00+09:00",
+    ),
+}
+MSSQL_CURSORS = {
+    "date": ("DATE", "2022-01-01", "2022-01-02", "2022-01-03", "2021-12-31"),
+    "datetime": (
+        "DATETIME",
+        "2022-01-01T00:00:00",
+        "2022-01-02T00:00:00.123",
+        "2022-01-02T00:00:00.127",
+        "2022-01-02T00:00:00.120",
+    ),
+    "datetime2": (
+        "DATETIME2",
+        "2022-01-01 00:00:00",
+        # The seventh digit is not loaded, and the row is not loaded twice for it.
+        "2022-01-02 00:00:00.1234567",
+        "2022-01-02 00:00:00.1234577",
+        "2022-01-02 00:00:00.1234557",
+    ),
+    "datetimeoffset": (
+        "DATETIMEOFFSET",
+        "2022-01-01 00:00:00 +00:00",
+        "2022-01-02 12:00:00 +02:00",
+        "2022-01-02 06:00:00 -05:00",
+        "2022-01-02 18:00:00 +09:00",
+    ),
+    "integer": ("INT", "1", "20", "100", "3"),
+    "numeric": ("NUMERIC(12, 4)", "1.5", "20.25", "100.125", "3"),
+    # Bound as narrow text, these characters become `?`, which sorts before `b`.
+    "nvarchar": ("NVARCHAR(20)", "a", "世", "界", "b"),
+    "smalldatetime": (
+        "SMALLDATETIME",
+        "2022-01-01T00:00:00",
+        "2022-01-02T00:00:00",
+        "2022-01-02T00:01:00",
+        "2022-01-01T23:59:00",
+    ),
+}
+
+
+def append_twice(uri, table, dest_table, kind, values, literal):
+    """Load two rows, then a row past the cursor beside one before it."""
+    first, stored, later, earlier = (literal.format(value) for value in values)
+    execute(
+        uri,
+        f"CREATE TABLE {table} (id INT PRIMARY KEY, val {kind})",
+        f"INSERT INTO {table} VALUES (1, {first}), (2, {stored})",
+    )
+
+    def run():
+        load(uri, table, dest_table, inc_strategy="append", inc_key="val")
+        return [row[0] for row in rows(dest_table, "id")]
+
+    assert run() == [1, 2]
+    # Nothing new: the row at the cursor is read again and not loaded again.
+    assert run() == [1, 2]
+    execute(uri, f"INSERT INTO {table} VALUES (3, {later}), (4, {earlier})")
+    assert run() == [1, 2, 3]
+
+
+@needs_psqlodbc
+@pytest.mark.parametrize("cursor", POSTGRESQL_CURSORS)
+def test_postgresql_resumes_from_the_stored_cursor(postgresql, cursor):
+    kind, *values = POSTGRESQL_CURSORS[cursor]
+    append_twice(
+        postgresql,
+        f"public.cursor_{cursor}",
+        f"arrow_odbc_pg.cursor_{cursor}",
+        # The order of code points, whatever collation the image has.
+        f'{kind} COLLATE "C"' if cursor == "text" else kind,
+        values,
+        "'{}'",
+    )
+
+
+@needs_mssql
+@pytest.mark.parametrize("cursor", MSSQL_CURSORS)
+def test_mssql_resumes_from_the_stored_cursor(mssql, cursor):
+    uri, schema = mssql
+    kind, *values = MSSQL_CURSORS[cursor]
+    append_twice(
+        uri,
+        f"{schema}.cursor_{cursor}",
+        f"arrow_odbc_ms.cursor_{cursor}",
+        f"{kind} COLLATE Latin1_General_100_BIN2" if cursor == "nvarchar" else kind,
+        values,
+        "N'{}'" if cursor == "nvarchar" else "'{}'",
+    )
+
+
+@needs_psqlodbc
+def test_an_interval_bounds_the_read_on_both_ends(postgresql):
+    """Two values in one query, so their order counts."""
+    execute(
+        postgresql,
+        "CREATE TABLE bounded AS SELECT i AS id, "
+        "TIMESTAMPTZ '2022-01-01 00:00+00' + i * INTERVAL '1 day' AS seen "
+        "FROM generate_series(0, 9) i",
+    )
+    load(
+        postgresql,
+        "public.bounded",
+        "arrow_odbc_pg.bounded",
+        inc_strategy="append",
+        inc_key="seen",
+        interval_start="2022-01-03",
+        interval_end="2022-01-05",
+    )
+    assert rows("arrow_odbc_pg.bounded", "id") == [(2,), (3,), (4,)]
+
+
+# --- strategies, pages and limits ---------------------------------------------
+
+
+@needs_psqlodbc
+def test_merge_updates_a_row_by_its_uuid(postgresql):
+    """The key is spelled as the other backends spell it, in whatever run."""
+    execute(
+        postgresql,
+        "CREATE TABLE merged (id UUID PRIMARY KEY, name TEXT, seen TIMESTAMP)",
+        "INSERT INTO merged VALUES"
+        " ('6f1f1a5e-0c4b-4c1e-9a53-3f0b6e1c2d4a', 'one', '2022-01-01'),"
+        " ('7f1f1a5e-0c4b-4c1e-9a53-3f0b6e1c2d4a', 'two', '2022-01-02')",
+    )
+
+    def run(backend):
+        load(
+            postgresql,
+            "public.merged",
+            "arrow_odbc_pg.merged",
+            backend=backend,
+            inc_strategy="merge",
+            inc_key="seen",
+            primary_key="id",
+        )
+        return rows("arrow_odbc_pg.merged", "name", order="name")
+
+    assert run("pyarrow") == [("one",), ("two",)]
+    execute(
+        postgresql,
+        "UPDATE merged SET name = 'renamed', seen = '2022-02-01' WHERE name = 'one'",
+    )
+    assert run(BACKEND_NAME) == [("renamed",), ("two",)]
+
+
+@needs_psqlodbc
+def test_postgresql_small_pages_and_a_limit(postgresql, monkeypatch):
+    execute(
+        postgresql,
+        "CREATE TABLE paged AS SELECT i AS id, md5(i::text) AS name "
+        "FROM generate_series(1, 100) i",
+    )
+    pages = batches(postgresql, "public", "paged", chunk_size=7)
+    assert [page.num_rows for page in pages] == [7] * 14 + [2]
+
+    monkeypatch.setenv("OMNILOAD_PAGE_SIZE", "2")
+    load(postgresql, "public.paged", "arrow_odbc_pg.paged", sql_limit=3)
+    assert rows("arrow_odbc_pg.paged", "count(*)", order="1") == [(3,)]
+
+
+@needs_mssql
+def test_mssql_small_pages_and_a_limit(mssql, monkeypatch):
+    uri, schema = mssql
+    execute(
+        uri,
+        f"SELECT value AS id INTO {schema}.paged FROM generate_series(1, 100)",
+    )
+    pages = batches(uri, schema, "paged", chunk_size=7)
+    assert [page.num_rows for page in pages] == [7] * 14 + [2]
+
+    monkeypatch.setenv("OMNILOAD_PAGE_SIZE", "2")
+    load(uri, f"{schema}.paged", "arrow_odbc_ms.paged", sql_limit=3)
+    assert rows("arrow_odbc_ms.paged", "count(*)", order="1") == [(3,)]
+
+
+@needs_psqlodbc
+@pytest.mark.parametrize("strategy", ["replace", "cdc"])
+def test_an_empty_source_leaves_the_destination_as_pyarrow_does(postgresql, strategy):
+    table = f"emptied_{strategy}"
+    execute(
+        postgresql,
+        f"CREATE TABLE {table} (id INTEGER PRIMARY KEY)",
+        f"INSERT INTO {table} VALUES (1), (2)",
+    )
+
+    def run(backend):
+        load(
+            postgresql,
+            f"public.{table}",
+            f"arrow_odbc_pg.{table}_{backend}",
+            backend=backend,
+            inc_strategy=strategy,
+            primary_key="id",
+        )
+        return rows(f"arrow_odbc_pg.{table}_{backend}")
+
+    assert run(BACKEND_NAME) == run("pyarrow") == [(1,), (2,)]
+    execute(postgresql, f"DELETE FROM {table}")
+    assert run(BACKEND_NAME) == run("pyarrow")
+
+
+# --- values that do not fit ---------------------------------------------------
+
+
+@needs_psqlodbc
+@pytest.mark.parametrize(
+    ("kind", "value"),
+    [
+        ("NUMERIC", "1.123456789012"),
+        ("NUMERIC(10, 2)", "NaN"),
+        ("DATE", "0044-03-15 BC"),
+        ("DATE", "10000-01-01"),
+        ("TIMESTAMP", "10000-01-01"),
+        ("TIMESTAMP WITH TIME ZONE", "0044-03-15 BC"),
+    ],
+)
+def test_a_value_dlt_has_no_room_for_fails_instead_of_changing(postgresql, kind, value):
+    table = f"misfit_{get_random_string(5)}"
+    execute(
+        postgresql,
+        f"CREATE TABLE {table} (id INTEGER PRIMARY KEY, val {kind})",
+        f"INSERT INTO {table} VALUES (1, '{value}')",
+    )
+    result = invoke_ingest_command(
+        postgresql,
+        f"public.{table}",
+        duckdb_uri(),
+        f"arrow_odbc_pg.{table}",
+        sql_backend=BACKEND_NAME,
+        print_output=False,
+    )
+    assert result.exit_code != 0
+    assert "Column 'val'" in str(result.exception)
+
+
+@needs_psqlodbc
+def test_a_connection_string_given_as_is_reads_the_same_numbers(
+    postgresql, monkeypatch
+):
+    """psqlodbc left to itself cuts such a numeric to six decimals."""
+    execute(
+        postgresql,
+        "CREATE TABLE given (id INTEGER PRIMARY KEY, val NUMERIC)",
+        "INSERT INTO given VALUES (1, 1.12345678)",
+    )
+    url = sa.make_url(postgresql)
+    monkeypatch.setenv(
+        "OMNILOAD_SQL_ODBC_URI",
+        f"Driver={{PostgreSQL Unicode}};Server={url.host};Port={url.port};"
+        f"Database={url.database};Uid={url.username};Pwd={url.password};",
+    )
+    load(postgresql, "public.given", "arrow_odbc_pg.given")
+    assert rows("arrow_odbc_pg.given", "val") == [(Decimal("1.12345678"),)]
+
+
+@needs_psqlodbc
+def test_postgresql_text_over_the_limit_fails_instead_of_being_cut(
+    postgresql, monkeypatch
+):
+    execute(
+        postgresql,
+        "CREATE TABLE oversized (id INTEGER PRIMARY KEY, val TEXT)",
+        "INSERT INTO oversized VALUES (1, repeat('x', 5000))",
+    )
+    check_the_limit(
+        postgresql, "public.oversized", "arrow_odbc_pg.oversized", monkeypatch
+    )
+
+
+@needs_mssql
+def test_mssql_text_over_the_limit_fails_instead_of_being_cut(mssql, monkeypatch):
+    uri, schema = mssql
+    execute(
+        uri,
+        f"CREATE TABLE {schema}.oversized (id INT PRIMARY KEY, val NVARCHAR(MAX))",
+        f"INSERT INTO {schema}.oversized VALUES "
+        "(1, REPLICATE(CAST('x' AS NVARCHAR(MAX)), 5000))",
+    )
+    check_the_limit(uri, f"{schema}.oversized", "arrow_odbc_ms.oversized", monkeypatch)
+
+
+def check_the_limit(uri, table, dest_table, monkeypatch):
+    monkeypatch.setenv("OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE", "4096")
+    result = invoke_ingest_command(
+        uri,
+        table,
+        duckdb_uri(),
+        dest_table,
+        sql_backend=BACKEND_NAME,
+        print_output=False,
+    )
+    assert result.exit_code != 0
+    assert "OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE" in str(result.exception)
+
+    monkeypatch.setenv("OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE", "5000")
+    load(uri, table, dest_table)
+    assert rows(dest_table, "length(val)", order="1") == [(5000,)]
+
+
+@needs_mssql
+def test_a_datetime2_is_cut_to_microseconds_before_dlt_sees_it(mssql):
+    uri, schema = mssql
+    execute(
+        uri,
+        f"CREATE TABLE {schema}.precise (id INT PRIMARY KEY, val DATETIME2(7))",
+        f"INSERT INTO {schema}.precise VALUES (1, '2022-01-01 00:00:00.1234567')",
+    )
+    (batch,) = batches(
+        uri, schema, "precise", incremental=dlt.sources.incremental("val")
+    )
+    (value,) = batch.column("val").to_pylist()
+    assert value.replace(tzinfo=None) == dt.datetime(2022, 1, 1, 0, 0, 0, 123456)
+
+
+# --- other sources ------------------------------------------------------------
+
+
+@needs_psqlodbc
+def test_a_custom_query_is_still_read_with_sqlalchemy(postgresql, monkeypatch):
+    """Its connection string is never used, so it does not have to work."""
+    monkeypatch.setenv("OMNILOAD_SQL_ODBC_URI", "Driver={no such driver};")
+    load(
+        postgresql,
+        "query:SELECT i AS id FROM generate_series(1, 2) i",
+        "arrow_odbc_pg.query",
+    )
+    assert rows("arrow_odbc_pg.query", "id") == [(1,), (2,)]
+
+
+@pytest.fixture(scope="module")
+def cratedb():
+    with cratedb_with_both_ports() as service:
+        yield service
+
+
+@needs_psqlodbc
+def test_cratedb_over_the_postgresql_wire(cratedb, monkeypatch):
+    monkeypatch.setenv("OMNILOAD_SQL_ODBC_URI", cratedb["odbc_uri"])
+    table, target = "doc.arrow_odbc_input", "arrow_odbc_crate"
+    execute(
+        cratedb["http"],
+        f"CREATE TABLE {table} (id INTEGER PRIMARY KEY, val DOUBLE, name TEXT,"
+        " amount NUMERIC(10, 2), flag BOOLEAN, seen TIMESTAMP,"
+        " seen_tz TIMESTAMP WITH TIME ZONE)",
+        f"INSERT INTO {table} VALUES"
+        " (1, 0.1, 'héllo 世界', 12.34, true, '2022-01-01',"
+        " '2022-01-01T12:00:00+02:00'),"
+        " (2, NULL, NULL, NULL, NULL, '2022-01-02', '2022-01-02T12:00:00+02:00')",
+        f"REFRESH TABLE {table}",
+    )
+
+    def run(backend):
+        load(
+            cratedb["http"],
+            table,
+            f"{target}.{backend}",
+            backend=backend,
+            inc_strategy="append",
+            inc_key="seen_tz",
+        )
+        return rows(f"{target}.{backend}")
+
+    assert len(run(BACKEND_NAME)) == 2
+    assert run(BACKEND_NAME) == run("pyarrow")
+    execute(
+        cratedb["http"],
+        f"INSERT INTO {table} VALUES"
+        " (3, 1, 'later', 0, true, '2022-01-03', '2022-01-02T06:00:00-05:00'),"
+        " (4, 1, 'earlier', 0, true, '2022-01-03', '2022-01-02T18:00:00+09:00')",
+        f"REFRESH TABLE {table}",
+    )
+    assert [row[0] for row in rows(f"{target}.pyarrow", "id")] == [1, 2]
+    loaded = run(BACKEND_NAME)
+    assert loaded == run("pyarrow")
+    assert [row[0] for row in rows(f"{target}.{BACKEND_NAME}", "id")] == [1, 2, 3]
+    assert rows(f"{target}.{BACKEND_NAME}", "epoch_ms(seen_tz), name")[0] == (
+        1641031200000,
+        "héllo 世界",
+    )
