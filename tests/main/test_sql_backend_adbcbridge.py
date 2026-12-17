@@ -158,6 +158,42 @@ def test_tls_is_asked_for_as_the_source_uri_asks_for_it(uri, mode):
     assert f";SSLmode={mode};" in odbc_uri_from_url(uri)
 
 
+@pytest.mark.parametrize(
+    ("sslmode", "ssl"),
+    [
+        ("verify-full", "true"),
+        ("verify-ca", "true"),
+        ("require", "true"),
+        ("prefer", "false"),
+        ("disable", "false"),
+    ],
+)
+def test_a_cratedb_uri_keeps_its_sslmode_through_the_router(monkeypatch, sslmode, ssl):
+    """The router turns `sslmode` into the dialect's `ssl`, which has no levels."""
+    seen = {}
+
+    def sql_table(**kwargs):
+        seen.update(kwargs)
+        return types.SimpleNamespace(max_table_nesting=None)
+
+    SqlSourceRouter(table_builder=sql_table).dlt_source(
+        uri=f"cratedb://u:p@db.example.org:4200/?sslmode={sslmode}",
+        table="doc.t",
+        sql_backend="adbcbridge",
+    )
+    engine = sqlalchemy.create_engine(seen["credentials"].to_url())
+    assert engine.url.query == {"ssl": ssl}
+
+    def connect(**kwargs):
+        seen["connect"] = kwargs
+        return _FakeConnection([])
+
+    _stub_adbcbridge(monkeypatch, connect)
+    list(_loader(engine, chunk_size=100).load_rows(seen["backend_kwargs"]))
+    assert f";SSLmode={sslmode};" in seen["connect"].pop("uri")
+    assert seen["connect"] == {"autocommit": True, "batch_size": 100}
+
+
 def test_newlines_reach_psqlodbc_unconverted():
     """On Windows, psqlodbc turns `\\n` into `\\r\\n` unless told not to."""
     assert odbc_uri_from_url("postgresql://u@h/d").endswith(";LFConversion=0;")

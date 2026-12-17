@@ -135,6 +135,7 @@ class ArrowOdbcTableLoader(BaseTableLoader):
         text_size = _size_limit(MAX_TEXT_SIZE_VARIABLE)
         binary_size = _size_limit(MAX_BINARY_SIZE_VARIABLE)
         odbc_uri = options.pop("odbc_uri", None)
+        sslmode = options.pop("sslmode", None)
         if not odbc_uri:
             if family == "mssql" and not self.engine.url.host:
                 # An engine that connects with an access token has no address.
@@ -144,7 +145,7 @@ class ArrowOdbcTableLoader(BaseTableLoader):
                     "pyarrow'."
                 )
             odbc_uri = odbc_uri_from_url(
-                self.engine.url, BACKEND_NAME, text_cap=text_size
+                self.engine.url, BACKEND_NAME, text_cap=text_size, sslmode=sslmode
             )
         query = t.cast("sa.Select[t.Any]", self.make_query())
         columns = list(query.selected_columns)

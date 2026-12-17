@@ -159,6 +159,28 @@ def test_the_router_selects_the_loader(driver, monkeypatch, options, expected):
     assert seen["backend_kwargs"] == expected
 
 
+@pytest.mark.parametrize("sslmode", ["verify-full", "disable"])
+def test_a_cratedb_sslmode_reaches_the_connection_string(driver, monkeypatch, sslmode):
+    """The router leaves the dialect `ssl` alone, and gives the loader the mode."""
+    driver()
+    seen = {}
+
+    def sql_table(**kwargs):
+        seen.update(kwargs)
+        return types.SimpleNamespace()
+
+    SqlSourceRouter(table_builder=sql_table).dlt_source(
+        uri=f"cratedb://u:p@db/?sslmode={sslmode}",
+        table="doc.t",
+        sql_backend=BACKEND_NAME,
+    )
+    assert seen["backend_kwargs"] == {"sslmode": sslmode}
+    conn = driver()
+    list(loader({"id": sa.Integer}).load_rows(seen["backend_kwargs"]))
+    assert f";SSLmode={sslmode};" in conn.uri
+    assert "sslmode" not in conn.read
+
+
 def test_register_is_idempotent_and_reaches_dlt(driver):
     driver()
     register()

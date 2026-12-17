@@ -116,7 +116,10 @@ def _psqlodbc_password(value: t.Any) -> str:
 
 
 def odbc_uri_from_url(
-    url: URL | str, backend_name: str = "adbcbridge", text_cap: int | None = None
+    url: URL | str,
+    backend_name: str = "adbcbridge",
+    text_cap: int | None = None,
+    sslmode: str | None = None,
 ) -> str:
     """Derive an ODBC connection string from a SQLAlchemy URL.
 
@@ -126,12 +129,12 @@ def odbc_uri_from_url(
     driver, ``User``/``Password`` for MySQL Connector/ODBC. Query parameters of
     an ``mssql://`` URI other than ``driver`` and ``authentication`` are passed
     through (``TrustServerCertificate=yes``, ``Encrypt=no``, ...). psqlodbc is asked
-    for TLS as the URI asks for it (``sslmode``, or CrateDB's ``ssl=true``), else as
-    libpq asks by default (``prefer``), where its own default is ``disable``.
+    for TLS as libpq would be, where its own default is ``disable``: see ``_sslmode``.
 
     ``text_cap`` is for a reader that takes the driver's description of a column at
     its word. psqlodbc describes text without a declared length as 8 KB or less, and
-    the cap raises that.
+    the cap raises that. ``sslmode`` is the one of a ``cratedb://`` source URI, which
+    the URL the dialect is given carries only as ``ssl``.
     """
     url = make_url(url) if isinstance(url, str) else url
     family = _family(url, backend_name)
@@ -179,7 +182,7 @@ def odbc_uri_from_url(
             parts.append(_psqlodbc_name("Database", url.database))
         if url.username:
             parts.append(_psqlodbc_name("Uid", url.username))
-    parts.append(_keyword("SSLmode", _sslmode(url)))
+    parts.append(_keyword("SSLmode", sslmode or _sslmode(url)))
     if url.password:
         parts.append(_psqlodbc_password(url.password))
     # psqlodbc on Windows turns each `\n` of a text value into `\r\n` unless told not to.

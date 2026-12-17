@@ -64,7 +64,10 @@ class AdbcBridgeTableLoader(BaseTableLoader):
         import adbcbridge
 
         kwargs = dict(backend_kwargs or {})
-        odbc_uri = kwargs.pop("odbc_uri", None) or odbc_uri_from_url(self.engine.url)
+        sslmode = kwargs.pop("sslmode", None)
+        odbc_uri = kwargs.pop("odbc_uri", None) or odbc_uri_from_url(
+            self.engine.url, sslmode=sslmode
+        )
         query = self.compile_query(self.make_query())
         options: dict[str, t.Any] = {}
         if self.chunk_size:
