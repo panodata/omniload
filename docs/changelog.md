@@ -51,10 +51,14 @@
   derived from a PostgreSQL or CrateDB URI asks for TLS as libpq does. It follows
   the URI's `sslmode`, that of a `cratedb://` URI included, takes CrateDB's
   `ssl=true` as at least `require`, keeping a `PGSSLMODE` of `verify-ca` or
-  `verify-full`, and is otherwise `PGSSLMODE` or `prefer`, where the
-  driver's own default never asked and sent the password in plaintext. The string also honours a host and port in a PostgreSQL
-  URI's query string, keeps the driver on Windows from changing newlines in text,
-  and refuses a user or database name the driver would read as another.
+  `verify-full`, and is otherwise `PGSSLMODE` or `prefer`, where the driver's own
+  default never asked and sent the password in plaintext. A mode in another case,
+  such as `Require`, is sent in lower case. A mode outside libpq's list, from the
+  URI or `PGSSLMODE`, now stops the run, where the driver read most such values as
+  `disable` and connected without TLS. The string also honours a host and port in
+  a PostgreSQL URI's query string, keeps the driver on Windows from changing
+  newlines in text, and refuses a user or database name the driver would read as
+  another.
 
 ## 2026/12/11 v0.26.0
 
