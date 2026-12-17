@@ -481,5 +481,5 @@ Incremental loading is a powerful feature that allows you to ingest only the new
 - If you want to know what a row looked like at a past point in time, and not just its latest version, use the `scd2` strategy, as it retires the old record and opens a new one instead of overwriting it.
 
 :::{tip}
-Even though the document tries to explain, there's no better learning than trying it yourself. You can use the [Quickstart](/getting-started/quickstart.md) to try the incremental loading strategies yourself.
+Even though the document tries to explain, there's no better learning than trying it yourself. You can use the {ref}`Quickstart <quickstart>` to try the incremental loading strategies yourself.
 :::

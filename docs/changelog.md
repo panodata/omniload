@@ -2,6 +2,11 @@
 
 ## in progress
 
+- DynamoDB: A table with a sort key now loads with a composite primary key of
+  its hash and range key instead of the hash key alone, so rows sharing a hash
+  key are no longer merged. dlt's row identity hash changes with the key, so
+  the first incremental append after upgrading can load the rows at the stored
+  cursor value once more for such a table.
 - Oracle: `oracledb` 26.x can be installed again, so Python 3.15 no longer
   builds it from source. The upper bound `<5` excluded every calendar-versioned
   release after 4.x. The cx_Oracle compatibility shim now handles the `version`
@@ -10,6 +15,16 @@
   reports its own error. Deleting the temporary pipelines directory failed, and
   `run_ingest()` raised that `PermissionError` (`NotADirectoryError` on Python
   3.10) instead. A directory that cannot be deleted is now named in a warning.
+- Elasticsearch: write dispositions are now honoured. `replace` deletes the
+  index once per load package; `append` no longer clears it. A file-family load
+  without `--incremental-strategy` now appends instead of replacing the index,
+  so add `--incremental-strategy replace` to scheduled CSV loads that should
+  reset it. Merge, delete+insert and `--full-refresh` are refused until the sink
+  can implement them.
+- Google Sheets: data types now stay with their columns when a non-date format
+  precedes a date format; previously the following columns inherited the previous
+  column's type. A table loaded before this fix keeps its old column types, so run
+  once with `--full-refresh` to recreate it.
 - MongoDB: `--dest-table` now uses the documented `database.collection` form and
   is required explicitly. Previously the whole name was treated as a collection in
   the URI database, so `mydb.users` wrote to `omniload_db.mydb_users`. Jobs that
@@ -136,7 +151,7 @@
 - Deployment: `examples/aws-lambda` holds an AWS Lambda recipe: a container
   image and a CloudFormation template that run one job per invocation, with a
   smoke test on the `Floci` emulator and a CI workflow that builds the image and
-  runs it. Documented under [Managed runtimes](install/managed/index.md).
+  runs it. Documented under {ref}`Managed runtimes <managed-runtimes>`.
 
 - Delta Lake: `s3+delta://` destination URIs without keys use the AWS default
   credential chain, and the destination handles URI options more strictly.
@@ -216,7 +231,7 @@
   no longer carries over to it; a table loaded with `scd2` and then with a plain
   `merge` is merged with the destination's default and keeps no history for the
   keys that load reads. `upsert` and `cdc` are rejected up front on a destination
-  that has no such strategy for the table. See [Incremental loading].
+  that has no such strategy for the table. See {ref}`Incremental loading <incremental-loading>`.
 
 ## 2026/10/21 v0.20.0
 
@@ -234,7 +249,7 @@
   that cannot be sent afterwards only logs a warning. The report names schemes,
   stages and exception types, never URIs, query text or error messages. Install
   `omniload[notify]`; `run_ingest` takes the same options as `notify`,
-  `notify_config` and `notify_on`. See [Notifications].
+  `notify_config` and `notify_on`. See {ref}`Notifications <notifications>`.
 
 - **Turso, read and written.** `turso:///path/to/app.db` is an in-process file and
   `turso://host?authToken=...` a remote database, Turso Cloud or a self-hosted
@@ -804,6 +819,4 @@
 
 [dlt-filesystem]: https://github.com/dlt-contrib/dlt-filesystem
 [ingestr v0.14.155]: https://github.com/bruin-data/ingestr/tree/v0.14.155
-[Incremental loading]: getting-started/incremental-loading.md
-[Notifications]: getting-started/notifications.md
 [SCD2]: https://en.wikipedia.org/wiki/Slowly_changing_dimension#Type_2:_add_new_row

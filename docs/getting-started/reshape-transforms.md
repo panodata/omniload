@@ -1,3 +1,5 @@
+(reshape-transforms)=
+
 # Reshape transforms
 
 A reshape restructures each source document on its way to the destination:
@@ -56,7 +58,7 @@ A bad spec, a missing extra, or a batch engine over a source that cannot feed it
 is reported by `--dry-run`, so a reshape can be checked without moving data.
 
 Passing a `(doc: dict) -> dict` callable directly is also supported through the
-[Python API](python-api.md).
+{ref}`Python API <python-api>`.
 
 ## Arrays and child tables
 
