@@ -15,6 +15,7 @@
 """Mongo database source helpers and destination utilities"""
 
 import re
+from decimal import InvalidOperation
 from itertools import islice
 from typing import (
     TYPE_CHECKING,
@@ -65,6 +66,20 @@ except ImportError:
     PYMONGOARROW_AVAILABLE = False
 
 
+_OBJECT_ID_HEX_PATTERN = re.compile(r"[0-9a-fA-F]{24}")
+
+
+def _coerce_cursor_bound(value: Any, reference: Any) -> Any:
+    """Convert an end bound to the BSON type of its `$or` branch."""
+    if isinstance(reference, ObjectId):
+        return value if isinstance(value, ObjectId) else ObjectId(value)
+    if isinstance(reference, Decimal128):
+        return value if isinstance(value, Decimal128) else Decimal128(value)
+    if isinstance(reference, str) and isinstance(value, (ObjectId, Decimal128)):
+        return str(value)
+    return value
+
+
 class CollectionLoader:
     def __init__(
         self,
@@ -79,6 +94,7 @@ class CollectionLoader:
         self.collection = collection
         self.incremental = incremental
         self.chunk_size = chunk_size
+        self._cursor_is_decimal: Optional[bool] = None
 
         if incremental:
             self.cursor_field = incremental.cursor_path
@@ -112,11 +128,59 @@ class CollectionLoader:
 
         return []
 
+    def _cursor_field_is_decimal(self) -> bool:
+        """Whether the incremental cursor field holds BSON Decimal128 values.
+
+        The loaders stringify Decimal128 values before yielding them, so dlt
+        stores a string as the incremental cursor. MongoDB compares values by
+        BSON type, so a string bound does not match Decimal128 documents. Probe
+        the collection once per loader instead of once per loaded batch.
+        """
+        if self._cursor_is_decimal is None:
+            self._cursor_is_decimal = False
+            find_one = getattr(self.collection, "find_one", None)
+            if callable(find_one):
+                self._cursor_is_decimal = (
+                    find_one(
+                        {self.cursor_field: {"$type": "decimal"}},
+                        projection={"_id": 1},
+                    )
+                    is not None
+                )
+        return self._cursor_is_decimal
+
+    def _cursor_filter_values(self, value: Any) -> List[Any]:
+        """Return the BSON values that can match a stored dlt cursor value.
+
+        The loaders convert ObjectId and Decimal128 values to strings before
+        yielding them, and dlt stores the converted value as the incremental
+        cursor. A single string bound therefore misses documents whose field
+        still holds the original BSON type. Return both representations so the
+        caller can build an `$or` over them.
+        """
+        if not isinstance(value, str):
+            return [value]
+
+        if _OBJECT_ID_HEX_PATTERN.fullmatch(value):
+            return [value, ObjectId(value)]
+
+        if self._cursor_field_is_decimal():
+            try:
+                return [value, Decimal128(value)]
+            except (InvalidOperation, TypeError, ValueError) as exc:
+                logger.warning(
+                    f"Could not convert cursor value `{value}` to Decimal128: {exc}"
+                )
+
+        return [value]
+
     @property
     def _filter_op(self) -> Dict[str, Any]:
         """Build a filtering operator.
 
-        Includes a field and the filtering condition for it.
+        Includes a field and the filtering condition for it. When the stored
+        cursor value has multiple BSON representations (ObjectId or
+        Decimal128), one `$or` branch is emitted per representation.
 
         Returns:
             Dict[str, Any]: A dictionary with the filter operator.
@@ -124,18 +188,25 @@ class CollectionLoader:
         if not (self.incremental and self.last_value):
             return {}
 
-        filt = {}
         if self.incremental.last_value_func is max:
-            filt = {self.cursor_field: {"$gte": self.last_value}}
-            if self.incremental.end_value:
-                filt[self.cursor_field]["$lt"] = self.incremental.end_value
-
+            start_op, end_op = "$gte", "$lt"
         elif self.incremental.last_value_func is min:
-            filt = {self.cursor_field: {"$lte": self.last_value}}
-            if self.incremental.end_value:
-                filt[self.cursor_field]["$gt"] = self.incremental.end_value
+            start_op, end_op = "$lte", "$gt"
+        else:
+            return {}
 
-        return filt
+        branches = []
+        for value in self._cursor_filter_values(self.last_value):
+            conditions = {start_op: value}
+            if self.incremental.end_value:
+                conditions[end_op] = _coerce_cursor_bound(
+                    self.incremental.end_value, value
+                )
+            branches.append({self.cursor_field: conditions})
+
+        if len(branches) == 1:
+            return branches[0]
+        return {"$or": branches}
 
     def _projection_op(
         self, projection: Optional[Union[Mapping[str, Any], Iterable[str]]]
@@ -384,9 +455,8 @@ class CollectionArrowLoader(CollectionLoader):
 
         projection_op = self._projection_op(projection)
 
-        # NOTE the `filter_op` isn't passed
         cursor = self.collection.find_raw_batches(
-            filter_, batch_size=self.chunk_size, projection=projection_op
+            filter=filter_op, batch_size=self.chunk_size, projection=projection_op
         )
         if self._sort_op:
             cursor = cursor.sort(self._sort_op)  # ty: ignore[invalid-argument-type]
@@ -928,8 +998,17 @@ def _raise_if_intersection(filter1: Dict[str, Any], filter2: Dict[str, Any]) -> 
     """
     field_inter = filter1.keys() & filter2.keys()
     for field in field_inter:
-        if filter1[field].keys() & filter2[field].keys():
-            str_repr = str({field: filter1[field]})
+        operator1 = filter1[field]
+        operator2 = filter2[field]
+        if not isinstance(operator1, dict) or not isinstance(operator2, dict):
+            # A top-level `$or` (a list) or an equality operand cannot be
+            # combined with the incremental operator without changing it.
+            intersecting = True
+        else:
+            intersecting = bool(operator1.keys() & operator2.keys())
+
+        if intersecting:
+            str_repr = str({field: operator1})
             raise ValueError(
                 (
                     f"Filtering operator {str_repr} is already used by the "
