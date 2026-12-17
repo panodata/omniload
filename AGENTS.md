@@ -218,6 +218,7 @@ When adding a source or destination, read the closest existing connector first.
   e.g. `Core: ...`, `SQL: ...`, `Oracle: ...`, `Masking: ...`, or
   `Security: ...`; the list is not exhaustive. Do not add entries for minor
   changes or refactorings, but _do_ add entries for bugfixes.
+  Example format: `Area: Past-tense summary`.
 - Do not hand-edit generated files under `docs/_build` or `dist`.
 - Do not forget to populate `docs/redirects/__init__.py` about all relocations
   accordingly, when possible.
