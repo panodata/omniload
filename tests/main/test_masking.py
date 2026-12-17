@@ -339,6 +339,22 @@ class TestMaskingEngine(unittest.TestCase):
         self.assertIs(type(result), Decimal)
         self.assertNotEqual(result, value)
         self.assertTrue(0 <= result < value * 3)
+        self.assertEqual(result.as_tuple().exponent, value.as_tuple().exponent)
+        self.assertLessEqual(
+            len(result.as_tuple().digits), len(value.as_tuple().digits)
+        )
+
+        # The mask keeps the scale and digit budget at the column limit too.
+        limit_value = Decimal("999.99")
+        limit_result = self.engine._random_replace(limit_value)
+        self.assertEqual(
+            limit_result.as_tuple().exponent, limit_value.as_tuple().exponent
+        )
+        self.assertLessEqual(limit_result, limit_value)
+
+        # A date at the top of the supported range shifts backwards instead of
+        # overflowing.
+        self.assertLess(self.engine._random_replace(date.max), date.max)
 
         day = date(2024, 3, 15)
         result = self.engine._random_replace(day)

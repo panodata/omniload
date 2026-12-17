@@ -198,21 +198,34 @@ class MaskingEngine:
             return value
 
         if isinstance(value, Decimal):
-            # A randomized value of similar magnitude, kept a Decimal.
-            return Decimal(str(random.uniform(0, float(abs(value)) * 2)))
+            # Keep the column's scale and digit count; a long float-derived
+            # decimal would be rejected by DECIMAL destinations.
+            if not value.is_finite():
+                return value
+            _, digits, exponent = value.as_tuple()
+            number = int("".join(map(str, digits)))
+            limit = min(2 * number, 10 ** len(digits) - 1)
+            masked = str(random.randint(0, limit))
+            return Decimal((0, tuple(map(int, masked)), exponent))
         elif isinstance(value, datetime):
-            # Shift by whole days and seconds, kept a datetime. An out-of-range
-            # shift fails the run rather than loading the value in clear.
+            # Shift by whole days and seconds, kept a datetime. If the shift
+            # would leave the supported range, apply it in the other direction.
             shift = timedelta(
                 days=random.randint(1, 365) * random.choice((-1, 1)),
                 seconds=random.randint(1, 86_400) * random.choice((-1, 1)),
             )
-            return value + shift
+            try:
+                return value + shift
+            except OverflowError:
+                return value - shift
         elif isinstance(value, date):
-            # Shift by whole days, kept a date. An out-of-range shift fails the
-            # run rather than loading the value in clear.
+            # Shift by whole days, kept a date. If the shift would leave the
+            # supported range, apply it in the other direction.
             shift_days = random.randint(1, 365) * random.choice((-1, 1))
-            return value + timedelta(days=shift_days)
+            try:
+                return value + timedelta(days=shift_days)
+            except OverflowError:
+                return value - timedelta(days=shift_days)
         elif isinstance(value, (int, float)):
             # Generate random number in similar range
             if isinstance(value, int):
