@@ -10,6 +10,8 @@
   reports its own error. Deleting the temporary pipelines directory failed, and
   `run_ingest()` raised that `PermissionError` (`NotADirectoryError` on Python
   3.10) instead. A directory that cannot be deleted is now named in a warning.
+- ClickUp: `--interval-end` now bounds the `tasks` resource; previously the end
+  date was accepted but ignored.
 
 ## 2026/12/11 v0.26.0
 
