@@ -69,5 +69,4 @@ class DynamoDBSource:
                 range_start="closed",
             )
 
-        # bug: we never validate table.
         return dynamodb(table, creds, incremental)

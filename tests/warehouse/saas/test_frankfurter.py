@@ -5,7 +5,7 @@ import pytest
 
 from omniload.error import UnsupportedResourceError
 from tests.util import invoke_ingest_command
-from tests.util.common import get_random_string, has_exception
+from tests.util.common import find_exception, get_random_string, has_exception
 from tests.util.db import dbengine
 from tests.warehouse.settings import DESTINATIONS
 
@@ -37,8 +37,9 @@ def frankfurter_test_cases() -> Iterable[Callable]:
             print_output=False,
         )
         assert result.exit_code != 0
-        assert has_exception(result.exception, ValueError)
-        assert "Interval-end cannot be before interval-start." in str(result.exception)
+        error = find_exception(result.exception, ValueError)
+        assert error is not None
+        assert "Interval-end cannot be before interval-start." in str(error)
 
     def interval_start_can_equal_interval_end(dest_uri):
         schema = f"testschema_frankfurter_{get_random_string(5)}"
@@ -67,8 +68,9 @@ def frankfurter_test_cases() -> Iterable[Callable]:
             print_output=False,
         )
         assert result.exit_code != 0
-        assert has_exception(result.exception, ValueError)
-        assert "Interval-start cannot be in the future." in str(result.exception)
+        error = find_exception(result.exception, ValueError)
+        assert error is not None
+        assert "Interval-start cannot be in the future." in str(error)
 
     def interval_end_does_not_exceed_current_date(dest_uri):
         schema = f"testschema_frankfurter_{get_random_string(5)}"
@@ -85,8 +87,9 @@ def frankfurter_test_cases() -> Iterable[Callable]:
             print_output=False,
         )
         assert result.exit_code != 0
-        assert has_exception(result.exception, ValueError)
-        assert "Interval-end cannot be in the future." in str(result.exception)
+        error = find_exception(result.exception, ValueError)
+        assert error is not None
+        assert "Interval-end cannot be in the future." in str(error)
 
     def exchange_rate_on_specific_date(dest_uri):
         schema = f"testschema_frankfurter_{get_random_string(5)}"

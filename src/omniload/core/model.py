@@ -63,6 +63,11 @@ class DestinationProtocol(Protocol):
     destination exists, including a failure inside ``dlt_dest()`` and a dry run,
     so it must be idempotent and safe before ``dlt_dest()`` has run.
 
+    A destination whose name selects more than one target, or whose source-side
+    spelling need not mean the same target there, may define
+    ``requires_explicit_table = True``. The ingest API then refuses to default
+    ``--dest-table`` from ``--source-table``.
+
     A destination whose state cannot be kept consistent with a persistent
     ``--pipelines-dir`` may define ``persistent_pipelines_dir_refusal(uri) ->
     str | None``; a returned reason refuses such a run before anything is loaded.

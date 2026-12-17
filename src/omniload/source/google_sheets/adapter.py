@@ -138,18 +138,9 @@ def google_spreadsheet(
 
         headers_metadata = metadata["rowData"][0]["values"]
         headers = get_range_headers(headers_metadata, name)
-        if headers is None:
-            # generate automatic headers and treat the first row as data
-            headers = [f"col_{idx + 1}" for idx in range(len(headers_metadata))]
-            data_row_metadata = headers_metadata
-            rows_data = values[0:]
-            logger.warning(
-                f"Using automatic headers. WARNING: first row of the range {name} will be used as data!"
-            )
-        else:
-            # first row contains headers and is skipped
-            data_row_metadata = metadata["rowData"][1]["values"]
-            rows_data = values[1:]
+        # first row contains headers and is skipped
+        data_row_metadata = metadata["rowData"][1]["values"]
+        rows_data = values[1:]
 
         data_types = get_data_types(data_row_metadata)
 

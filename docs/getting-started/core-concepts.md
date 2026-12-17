@@ -46,13 +46,13 @@ SQL sources accept `schema.table`. Select their catalog or database in `--source
 | MSSQL, Postgres, Redshift, Snowflake, Synapse | `database.schema.table` | Database selected by the connection URI |
 | Trino | `catalog.schema.table` | First path component of the connection URI |
 
-The catalog in `--dest-table` takes precedence over the corresponding value in `--dest-uri`. DuckDB and CrateDB remain two-level destinations. MySQL uses `database.table`, ClickHouse uses `database.table`, and SQLite uses `schema.table` with `main` as the default schema. Elasticsearch indexes and MongoDB destination collection names are opaque, so dots in those names are preserved rather than treated as qualification.
+The catalog in `--dest-table` takes precedence over the corresponding value in `--dest-uri`. DuckDB and CrateDB remain two-level destinations. MySQL uses `database.table`, ClickHouse uses `database.table`, and SQLite uses `schema.table` with `main` as the default schema. Elasticsearch indexes are opaque, so dots in those names are preserved rather than treated as qualification. MongoDB destination names use `database.collection`; only the first dot separates the database, and the collection portion is then normalized by dlt, so `mydb.audit.2026` becomes `audit_2026`. MongoDB requires an explicit `--dest-table`, because its name selects a database as well as a collection and could otherwise overwrite the source on the same server.
 
-A defaulted `--dest-table` carries the source's spelling, which a destination that splits on dots would read as its own components. So a name of three or more components only defaults through to a destination whose names are opaque; a qualifying destination asks for `--dest-table` explicitly rather than choosing a schema the source never named. A dot inside a quoted identifier does not count towards that, so `public."order.items"` still defaults.
+A defaulted `--dest-table` carries the source's spelling, which a destination that splits on dots would read as its own components. So a name of three or more components only defaults through to a destination whose names are opaque; a qualifying destination asks for `--dest-table` explicitly rather than choosing a schema the source never named. A dot inside a quoted identifier does not count towards that, so `public."order.items"` still defaults. MongoDB always asks for `--dest-table` explicitly for the same reason.
 
 
 ## Incremental loading
 omniload supports incremental loading, which means you can choose to append, merge or delete+insert data into the destination table. Incremental loading allows you to ingest only the new rows from the source table into the destination table, which means that you don't have to ingest the entire table every time you run omniload.
 
-Incremental loading requires various identifiers in the source table to understand what has changed when, so that the new rows can be ingested into the destination table. Read more in the [Incremental Loading](/getting-started/incremental-loading.md) section.
+Incremental loading requires various identifiers in the source table to understand what has changed when, so that the new rows can be ingested into the destination table. Read more in the {ref}`Incremental Loading <incremental-loading>` section.
 

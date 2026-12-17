@@ -1,11 +1,16 @@
+(ibm-mq)=
+
 # IBM MQ
 
 [IBM MQ](https://www.ibm.com/products/mq) is IBM's enterprise message-queuing middleware for
 reliable point-to-point and publish/subscribe messaging.
 
-omniload consumes from IBM MQ via [mq-bridge](mqbridge.md).
+omniload consumes from IBM MQ via {ref}`mq-bridge <mq-bridge>`.
+
+(ibm-mq-installation)=
 
 ## Installation
+
 Unlike the other mq-bridge transports, IBM MQ needs the proprietary **IBM MQ redistributable
 client** present **at runtime** — it is not bundled and cannot be redistributed by omniload.
 mq-bridge builds the IBM MQ support into the shipped wheel and loads the client library lazily
@@ -39,7 +44,7 @@ consume in publish/subscribe subscriber mode instead.
 
 Common options: `username` / `password` (channel authentication), `cipher_spec` and `tls.*`
 (encrypted connections), `wait_timeout_ms` (consumer poll timeout), `max_message_size`,
-`disable_status_inq`. See [mq-bridge](mqbridge.md) for the full option reference and delivery
+`disable_status_inq`. See {ref}`mq-bridge <mq-bridge>` for the full option reference and delivery
 semantics.
 
 ## Sample command
