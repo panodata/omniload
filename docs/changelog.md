@@ -15,6 +15,12 @@
   reports its own error. Deleting the temporary pipelines directory failed, and
   `run_ingest()` raised that `PermissionError` (`NotADirectoryError` on Python
   3.10) instead. A directory that cannot be deleted is now named in a warning.
+- Elasticsearch: write dispositions are now honoured. `replace` deletes the
+  index once per load package; `append` no longer clears it. A file-family load
+  without `--incremental-strategy` now appends instead of replacing the index,
+  so add `--incremental-strategy replace` to scheduled CSV loads that should
+  reset it. Merge, delete+insert and `--full-refresh` are refused until the sink
+  can implement them.
 
 ## 2026/12/11 v0.26.0
 
