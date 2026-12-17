@@ -22,7 +22,7 @@ from dlt_filesystem.staging import RemoteObjectNotFoundError
 
 from omniload import run_ingest
 from tests.util import invoke_ingest_command
-from tests.util.common import has_exception
+from tests.util.common import find_exception
 from tests.warehouse.manager import get_remote_filesystem_services
 
 pytestmark = pytest.mark.integration
@@ -355,9 +355,10 @@ def test_s3_missing_concrete_source_fails(s3_emulator, tmp_path, missing_bucket)
     )
 
     assert result.exit_code != 0
-    assert has_exception(result.exception, NoFilesFoundError)
-    assert f"s3://{bucket}/" in str(result.exception)
-    assert "path/to/missing.csv" in str(result.exception)
+    error = find_exception(result.exception, NoFilesFoundError)
+    assert error is not None
+    assert f"s3://{bucket}/" in str(error)
+    assert "path/to/missing.csv" in str(error)
 
 
 @pytest.mark.parametrize(
