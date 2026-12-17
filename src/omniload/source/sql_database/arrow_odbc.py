@@ -387,10 +387,10 @@ def _declared_type(sql_type: t.Any) -> t.Any:
 
 
 def _is_cratedb_array(sql_type: t.Any) -> bool:
-    """Whether a type is an array, of objects too, for which the dialect has its own."""
-    from sqlalchemy_cratedb.type import ObjectArray
+    """Whether a type is an array, including the dialect's own for objects and vectors."""
+    from sqlalchemy_cratedb.type import FloatVector, ObjectArray
 
-    return isinstance(sql_type, (sa.ARRAY, type(ObjectArray)))
+    return isinstance(sql_type, (sa.ARRAY, type(ObjectArray), FloatVector))
 
 
 def _is_exact_number(sql_type: t.Any) -> bool:

@@ -768,9 +768,9 @@ def test_cratedb_values_that_would_change_are_refused(cratedb, monkeypatch):
     execute(
         cratedb["http"],
         f"CREATE TABLE {table} (id INTEGER PRIMARY KEY, list ARRAY(INTEGER),"
-        " docs ARRAY(OBJECT), seen TIMESTAMP)",
+        " docs ARRAY(OBJECT), vector FLOAT_VECTOR(2), seen TIMESTAMP)",
         # The first millisecond of the year 10000.
-        f"INSERT INTO {table} VALUES (1, [1, 2], [{{a=1}}], 253402300800000)",
+        f"INSERT INTO {table} VALUES (1, [1, 2], [{{a=1}}], [1.5, 2], 253402300800000)",
         f"REFRESH TABLE {table}",
     )
 
@@ -789,11 +789,12 @@ def test_cratedb_values_that_would_change_are_refused(cratedb, monkeypatch):
 
     assert "Column 'list' is an array" in failure()
     assert "Column 'docs' is an array" in failure(excluded="list")
-    assert "Column 'seen'" in failure(excluded="list,docs")
+    assert "Column 'vector' is an array" in failure(excluded="list,docs")
+    assert "Column 'seen'" in failure(excluded="list,docs,vector")
     load(
         cratedb["http"],
         table,
         "arrow_odbc_crate.refused",
-        sql_exclude_columns="list,docs,seen",
+        sql_exclude_columns="list,docs,vector,seen",
     )
     assert rows("arrow_odbc_crate.refused") == [(1,)]
