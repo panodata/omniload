@@ -41,7 +41,7 @@ Delta Lake
 :link-type: ref
 :class-item: sd-fs-1 sd-text-center
 :class-footer: sd-fs-5 sd-font-weight-bold
-```{image} /_static/logo/oss.svg
+```{image} /_static/logo/oss.png
 :height: 80px
 :alt:
 ```

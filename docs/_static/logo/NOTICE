@@ -1,15 +1,15 @@
 Logo and icon attribution list
 
 The files in this directory are connector and category icons used in the
-OmniLoad documentation. Product names, logos, and brand marks remain the
+omniload documentation. Product names, logos, and brand marks remain the
 property of their respective owners. Their use here identifies the relevant
 connectors and does not imply affiliation with or endorsement by the owners.
 
 Generated letter badges (52 files)
 ----------------------------------
-These simple letter badges were generated locally for the OmniLoad
+These simple letter badges were generated locally for the omniload
 documentation and contain no third-party artwork. They are part of the
-OmniLoad repository (MIT License).
+omniload repository (MIT License).
 
 Files:
   adjust.svg, allium.svg, amqp.svg, applovin.svg, applovin_max.svg,
@@ -49,7 +49,7 @@ Embedded upstream notices carried by files from this source:
     https://streamlinehq.com (notice embedded in each file).
   - shopify.svg: SVG Repo, https://www.svgrepo.com (notice embedded in file).
 
-Simple Icons (31 files)
+Simple Icons (30 files)
 -----------------------
 Source: https://github.com/simple-icons/simple-icons
         https://cdn.simpleicons.org/
@@ -73,7 +73,6 @@ Files (local filename, followed by the Simple Icons slug when different):
   mqtt.svg
   nextcloud.svg
   notion.svg
-  oss.svg (alibabacloud)
   personio.svg
   pinterest.svg
   pulsar.svg (apachepulsar)
@@ -143,6 +142,16 @@ Files (local filename, followed by the path inside the downloaded zip):
   google-cloud-storage.svg
     (Unique Icons/Cloud Storage/SVG/Cloud_Storage-512-color.svg)
   spanner.svg (Unique Icons/Cloud Spanner/SVG/CloudSpanner-512-color.svg)
+
+Alibaba Cloud Object Storage Service logo (1 file)
+---------------------------------------------------
+File: oss.png
+Source (hosted by IBM Instana):
+  https://www.ibm.com/content/dam/adobe-cms/instana/media_logo/Alibaba-Cloud-Object-Storage-(OSS)-logo.png/_jcr_content/renditions/cq5dam.web.1280.1280.png
+Attribution: Alibaba Cloud and Object Storage Service (OSS) are trademarks of
+Alibaba Group. The logo identifies the connector and does not imply
+affiliation with or endorsement by Alibaba Group. No license is stated at the
+source. The image was cropped to its visible logo bounds.
 
 Wikimedia Commons (1 file)
 --------------------------
