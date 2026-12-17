@@ -115,7 +115,7 @@ Format
         <td>✅</td>
     </tr>
     <tr>
-        <td>Databricks</td>
+        <td>Databricks warehouse</td>
         <td>✅</td>
         <td>✅</td>
     </tr>
@@ -195,7 +195,7 @@ Format
         <td>✅</td>
     </tr>
      <tr>
-        <td>Redshift</td>
+        <td>Amazon Redshift</td>
         <td>✅</td>
         <td>✅</td>
     </tr>

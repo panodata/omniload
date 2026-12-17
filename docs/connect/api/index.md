@@ -179,7 +179,7 @@ Bruin
 :alt:
 ```
 +++
-Chess.com
+Chess\.com
 ::::
 
 ::::{grid-item-card}
@@ -219,7 +219,7 @@ Cursor
 :alt:
 ```
 +++
-Customer.io
+Customer\.io
 ::::
 
 ::::{grid-item-card}
@@ -271,7 +271,7 @@ Facebook Ads
 :alt:
 ```
 +++
-Fireflies.ai
+Fireflies\.ai
 ::::
 
 ::::{grid-item-card}
@@ -572,7 +572,7 @@ Mixpanel
 :alt:
 ```
 +++
-Monday.com
+Monday\.com
 ::::
 
 ::::{grid-item-card}

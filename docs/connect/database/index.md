@@ -113,7 +113,7 @@ Exasol
 :alt:
 ```
 +++
-Google Spanner
+GCP Spanner
 ::::
 
 ::::{grid-item-card}
@@ -155,7 +155,7 @@ InfluxDB
 :class: invert-on-dark
 ```
 +++
-Microsoft SQL
+Microsoft SQL Server
 ::::
 
 ::::{grid-item-card}
@@ -279,7 +279,7 @@ Turso
 :alt:
 ```
 +++
-AWS Redshift
+Amazon Redshift
 ::::
 
 ::::{grid-item-card}
@@ -305,7 +305,7 @@ BigQuery
 :alt:
 ```
 +++
-Databricks
+Databricks warehouse
 ::::
 
 ::::{grid-item-card}

@@ -98,7 +98,7 @@ Cloudflare R2
 :alt:
 ```
 +++
-Databricks
+Databricks files
 ::::
 
 ::::{grid-item-card}

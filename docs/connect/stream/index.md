@@ -76,7 +76,7 @@ Apache Pulsar
 :alt:
 ```
 +++
-AWS Kinesis
+Amazon Kinesis
 ::::
 
 ::::{grid-item-card}
