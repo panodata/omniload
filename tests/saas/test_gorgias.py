@@ -102,7 +102,10 @@ def test_get_pages_propagates_connection_error_after_one_request():
     assert get.call_count == 1
 
 
-@pytest.mark.parametrize("payload", [{}, {"meta": {}}, [{"id": 1}]])
+@pytest.mark.parametrize(
+    "payload",
+    [{}, {"meta": {}}, [{"id": 1}], {"data": None}, {"data": "not-a-list"}],
+)
 def test_get_pages_rejects_response_without_data(payload):
     client = GorgiasApi("example", "user@example.com", "api-key")
     response = _make_response(payload)

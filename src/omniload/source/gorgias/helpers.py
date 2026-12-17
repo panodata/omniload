@@ -133,13 +133,15 @@ class GorgiasApi:
                     "Gorgias API returned a response that is not valid JSON"
                 ) from None
 
-            if not isinstance(payload, dict) or "data" not in payload:
+            if not isinstance(payload, dict) or not isinstance(
+                payload.get("data"), list
+            ):
                 raise ValueError(
                     "Gorgias API returned an unexpected response: "
-                    "expected a JSON object with a 'data' field"
+                    "expected a JSON object with a 'data' list"
                 )
 
-            data = payload.get("data") or []
+            data = payload["data"]
             if len(data) == 0:
                 break
 
@@ -147,8 +149,15 @@ class GorgiasApi:
             if len(items) > 0:
                 yield items
 
+            meta = payload.get("meta", {})
+            if not isinstance(meta, dict):
+                raise ValueError(
+                    "Gorgias API returned an unexpected response: "
+                    "expected 'meta' to be a JSON object"
+                )
+
             # if there is no cursor, yield the items first and then break the loop
-            cursor = (payload.get("meta") or {}).get("next_cursor")
+            cursor = meta.get("next_cursor")
             params["cursor"] = cursor
             if not cursor:
                 break
