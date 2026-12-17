@@ -99,6 +99,20 @@ def test_projection_expressions_are_not_treated_as_exclusions():
     }
 
 
+def test_slice_projection_is_not_treated_as_inclusion():
+    loader = make_loader("_id")
+
+    assert loader._projection_op({"comments": {"$slice": 2}}) == {
+        "comments": {"$slice": 2}
+    }
+
+
+def test_nested_exclusion_projection_is_not_treated_as_inclusion():
+    loader = make_loader("_id")
+
+    assert loader._projection_op({"nested": {"secret": 0}}) == {"nested": {"secret": 0}}
+
+
 def test_exclusion_projection_removes_cursor_and_primary_key_and_warns():
     loader = make_loader("id")
 
