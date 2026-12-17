@@ -19,7 +19,7 @@ embeddable Python API. These guidelines apply to the whole repository.
 - When someone says "submit a patch", they usually mean "please commit,
   push, and create or update a PR".
 - Use [Conventional Commits] for commit messages:
-  `type(scope): Imperative summary`. Types include `feat`, `fix`, `chore`,
+  `type(scope): imperative summary`. Types include `feat`, `fix`, `chore`,
   `docs`, `test`, `ci`, `build`, `perf`, and `refactor`; the scope names the
   touched area, such as `core`, `api`, `saas`, `source/<name>`, or
   `target/<name>`. Example:
