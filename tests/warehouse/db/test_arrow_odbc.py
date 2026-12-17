@@ -721,12 +721,13 @@ def test_cratedb_over_the_postgresql_wire(cratedb, monkeypatch):
     execute(
         cratedb["http"],
         f"CREATE TABLE {table} (id INTEGER PRIMARY KEY, val DOUBLE, name TEXT,"
-        " amount NUMERIC(10, 2), flag BOOLEAN, doc OBJECT, seen TIMESTAMP,"
-        " seen_tz TIMESTAMP WITH TIME ZONE)",
+        " amount NUMERIC(10, 2), exact NUMERIC(20, 8), wide NUMERIC(38, 9),"
+        " flag BOOLEAN, doc OBJECT, seen TIMESTAMP, seen_tz TIMESTAMP WITH TIME ZONE)",
         f"INSERT INTO {table} VALUES"
-        " (1, 0.1, 'héllo 世界', 12.34, true, {a=1}, '2022-01-01',"
+        " (1, 0.1, 'héllo 世界', 12.34, 1.12345678,"
+        " 12345678901234567890123456789.123456789, true, {a=1}, '2022-01-01',"
         " '2022-01-01T12:00:00+02:00'),"
-        " (2, NULL, NULL, NULL, NULL, NULL, '9999-12-31',"
+        " (2, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '9999-12-31',"
         " '2022-01-02T12:00:00+02:00')",
         f"REFRESH TABLE {table}",
     )
@@ -740,24 +741,32 @@ def test_cratedb_over_the_postgresql_wire(cratedb, monkeypatch):
             inc_strategy="append",
             inc_key="seen_tz",
         )
-        return rows(f"{target}.{backend}")
+        # CrateDB's own client reads a numeric as a float, which cannot hold this one.
+        kept = [name for name, _ in columns(f"{target}.{backend}") if name != "wide"]
+        return rows(f"{target}.{backend}", ", ".join(kept))
 
     assert len(run(BACKEND_NAME)) == 2
     assert run(BACKEND_NAME) == run("pyarrow")
     execute(
         cratedb["http"],
         f"INSERT INTO {table} VALUES"
-        " (3, 1, 'later', 0, true, NULL, '2022-01-03', '2022-01-02T06:00:00-05:00'),"
-        " (4, 1, 'earlier', 0, true, NULL, '2022-01-03', '2022-01-02T18:00:00+09:00')",
+        " (3, 1, 'later', 0, 0, 0, true, NULL, '2022-01-03',"
+        " '2022-01-02T06:00:00-05:00'),"
+        " (4, 1, 'earlier', 0, 0, 0, true, NULL, '2022-01-03',"
+        " '2022-01-02T18:00:00+09:00')",
         f"REFRESH TABLE {table}",
     )
     assert [row[0] for row in rows(f"{target}.pyarrow", "id")] == [1, 2]
     loaded = run(BACKEND_NAME)
     assert loaded == run("pyarrow")
     assert [row[0] for row in rows(f"{target}.{BACKEND_NAME}", "id")] == [1, 2, 3]
-    assert rows(f"{target}.{BACKEND_NAME}", "epoch_ms(seen_tz), name")[0] == (
+    assert rows(
+        f"{target}.{BACKEND_NAME}", "epoch_ms(seen_tz), name, exact, wide"
+    )[0] == (
         1641031200000,
         "héllo 世界",
+        Decimal("1.12345678"),
+        Decimal("12345678901234567890123456789.123456789"),
     )
 
 
