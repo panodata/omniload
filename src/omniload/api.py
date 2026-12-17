@@ -317,7 +317,14 @@ def _refuse_run_options(jr: LoadRequest, *, is_pipelines_dir_temp: bool) -> None
         return
     from omniload.core.factory import SourceDestinationFactory
 
-    destination = SourceDestinationFactory(jr.source_uri, jr.dest_uri).get_destination()
+    try:
+        destination = SourceDestinationFactory(
+            jr.source_uri, jr.dest_uri
+        ).get_destination()
+    except ValidationError:
+        raise
+    except (NotImplementedError, ValueError) as exc:
+        raise ValidationError(str(exc)) from exc
     if not is_pipelines_dir_temp:
         refusal = getattr(
             destination, "persistent_pipelines_dir_refusal", lambda uri: None

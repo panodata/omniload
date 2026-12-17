@@ -103,3 +103,20 @@ def test_refused_incremental_key_is_a_validation_error(tmp_path):
             incremental_key="id",
             progress="log",
         )
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{"full_refresh": True}, {"pipelines_dir": "/tmp/omniload-pipelines"}],
+    ids=["full-refresh", "pipelines-dir"],
+)
+def test_unknown_destination_scheme_is_wrapped_before_run_options(tmp_path, options):
+    with pytest.raises(ValidationError, match="Unsupported destination scheme"):
+        run_ingest(
+            source_uri=f"file://{tmp_path / 'people.csv'}",
+            source_table="people",
+            dest_uri="no-such-destination://",
+            dest_table="main.people",
+            progress="log",
+            **options,
+        )
