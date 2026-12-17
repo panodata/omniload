@@ -254,7 +254,7 @@ def ingest(
             help="ODBC connection string for the 'adbcbridge' and 'arrow_odbc' SQL "
             "backends, e.g. "
             "'Driver={PostgreSQL Unicode};Server=host;Port=5432;Database=db;"
-            "Uid=u;Pwd=p;'. Derived from the source URI when omitted "
+            "Uid=u;Pwd=p;SSLmode=prefer;'. Derived from the source URI when omitted "
             "(PostgreSQL, SQL Server, CrateDB, MySQL)",
             envvar=["SQL_ODBC_URI", "OMNILOAD_SQL_ODBC_URI"],
         ),
