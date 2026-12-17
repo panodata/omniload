@@ -58,7 +58,7 @@ omniload ingest \
   --incremental-strategy replace
 ```
 
-`merge` and `delete+insert` are not supported for this destination yet; omniload refuses them before loading. `--full-refresh` is refused as well, because the destination cannot drop the index itself; use `--incremental-strategy replace` instead to reload an index from scratch.
+`merge` and `delete+insert` are not supported for this destination yet; omniload refuses them before loading. This also covers sources that set a merge disposition on their own resources and ignore `--incremental-strategy`, such as many SaaS tables (for example Shopify and most HubSpot resources); those tables cannot load into Elasticsearch until merge support is added. `--full-refresh` is refused as well, because the destination cannot drop the index itself; use `--incremental-strategy replace` instead to reload an index from scratch.
 
 ### Elasticsearch Cloud (with authentication)
 
