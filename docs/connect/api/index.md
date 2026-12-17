@@ -57,6 +57,7 @@ Allium
 ```{image} /_static/logo/anthropic.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 Anthropic
@@ -83,6 +84,7 @@ App Store
 ```{image} /_static/logo/appleads.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 Apple Ads
@@ -148,6 +150,7 @@ Asana
 ```{image} /_static/logo/attio.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 Attio
@@ -200,6 +203,7 @@ ClickUp
 ```{image} /_static/logo/cursor.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 Cursor
@@ -343,6 +347,7 @@ G2
 ```{image} /_static/logo/github.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 GitHub
@@ -538,6 +543,7 @@ LinkedIn Ads
 ```{image} /_static/logo/mailchimp.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 Mailchimp
@@ -577,6 +583,7 @@ Monday.com
 ```{image} /_static/logo/notion.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 Notion
@@ -590,6 +597,7 @@ Notion
 ```{image} /_static/logo/personio.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 Personio
@@ -837,6 +845,7 @@ SurveyMonkey
 ```{image} /_static/logo/tiktok-ads.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 TikTok Ads

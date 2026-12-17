@@ -124,6 +124,7 @@ Google Spanner
 ```{image} /_static/logo/db2.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 IBM Db2
@@ -137,6 +138,7 @@ IBM Db2
 ```{image} /_static/logo/influxdb.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 InfluxDB
@@ -150,6 +152,7 @@ InfluxDB
 ```{image} /_static/logo/mssql.svg
 :height: 80px
 :alt:
+:class: invert-on-dark
 ```
 +++
 Microsoft SQL
