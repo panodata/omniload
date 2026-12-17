@@ -54,8 +54,9 @@
   `verify-full`, and is otherwise `PGSSLMODE` or `prefer`, where the driver's own
   default never asked and sent the password in plaintext. A mode in another case,
   such as `Require`, is sent in lower case. A mode outside libpq's list, from the
-  URI or `PGSSLMODE`, now stops the run, where the driver read most such values as
-  `disable` and connected without TLS. The string also honours a host and port in
+  URI or `PGSSLMODE`, now stops a CrateDB run, where the driver read most such values
+  as `disable` and connected without TLS; a PostgreSQL source already failed on it
+  in reflection. The string also honours a host and port in
   a PostgreSQL URI's query string, keeps the driver on Windows from changing
   newlines in text, and refuses a user or database name the driver would read as
   another.
