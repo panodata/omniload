@@ -20,6 +20,7 @@ from dlt.sources.sql_database.helpers import get_table_loader_class
 from dlt.sources.sql_database.schema_types import table_to_columns
 from sqlalchemy.dialects import mssql, mysql, oracle, postgresql, sqlite
 from sqlalchemy.dialects.postgresql import psycopg
+from sqlalchemy_cratedb.type import ObjectArray
 
 from omniload import ValidationError
 from omniload.core.router import SqlSourceRouter
@@ -588,10 +589,11 @@ def test_a_cratedb_timestamp_out_of_range_is_refused(driver, value):
         read({"at": sa.DateTime()}, [pa.array([0, value])], driver, "crate")
 
 
-def test_a_cratedb_array_is_refused(driver):
+@pytest.mark.parametrize("sql_type", [sa.ARRAY(sa.Integer), ObjectArray])
+def test_a_cratedb_array_is_refused(driver, sql_type):
     conn = driver()
     with pytest.raises(ValidationError, match="'list' is an array.*exclude-columns"):
-        list(loader({"list": sa.ARRAY(sa.Integer)}, "crate").load_rows())
+        list(loader({"list": sql_type}, "crate").load_rows())
     assert conn.calls == []
 
 

@@ -347,6 +347,13 @@ def _declared_type(sql_type: t.Any) -> t.Any:
     return sql_type
 
 
+def _is_cratedb_array(sql_type: t.Any) -> bool:
+    """Whether a type is an array, of objects too, for which the dialect has its own."""
+    from sqlalchemy_cratedb.type import ObjectArray
+
+    return isinstance(sql_type, (sa.ARRAY, type(ObjectArray)))
+
+
 def _is_exact_number(sql_type: t.Any) -> bool:
     return isinstance(sql_type, sa.Numeric) and not isinstance(sql_type, sa.Float)
 
@@ -380,7 +387,7 @@ def _selected(
         selected = sa.cast(column, sa.String(length))
     elif family == "cratedb" and isinstance(sql_type, sa.DateTime):
         selected = sa.cast(column, sa.BigInteger())
-    elif family == "cratedb" and isinstance(sql_type, sa.ARRAY):
+    elif family == "cratedb" and _is_cratedb_array(sql_type):
         raise ValidationError(
             f"Column '{column.name}' is an array, which the 'arrow_odbc' SQL backend "
             "does not read from CrateDB. Exclude it with '--sql-exclude-columns', or "

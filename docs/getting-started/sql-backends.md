@@ -122,8 +122,9 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
   `sqlalchemy`, as with `adbcbridge`.
 
 :::{note}
-A text or binary value may have up to 1 MiB, with text counted in UTF-8. A larger one
-fails the read, and is never cut. Raise the limits, in bytes, with `OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE` and
+A text or binary value may have up to 1 MiB. A larger one fails the read, and is never
+cut. How many characters that is depends on the encoding the driver uses for text.
+Raise the limits with `OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE` and
 `OMNILOAD_ARROW_ODBC_MAX_BINARY_SIZE`. A connection string given with
 `--sql-odbc-uri` needs `MaxVarcharSize` and `MaxLongVarcharSize` as well for
 PostgreSQL and CrateDB, whose driver describes text as 8 KB or less without them.

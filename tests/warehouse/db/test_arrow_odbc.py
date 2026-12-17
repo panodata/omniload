@@ -161,7 +161,7 @@ def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(postgresql):
           (2, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
            NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
            NULL),
-          (3, 7, -1, 1e30, 1e300, -0.01, -5, false, '', '', '', '9999-12-31',
+          (3, 7, -1, 1e30, 1e300, -99999999.99, -5, false, '', '', '', '9999-12-31',
            '00:00:00', '0001-01-01 00:00:00', '9999-12-31 23:59:59.999999',
            '1999-12-31 23:59:59.999-05:30', '-03:00:00',
            '00000000-0000-0000-0000-00000000000A', '', '00000', '{{}}', '{{}}', 'null', '0', 0,
@@ -719,9 +719,9 @@ def test_cratedb_values_that_would_change_are_refused(cratedb, monkeypatch):
     execute(
         cratedb["http"],
         f"CREATE TABLE {table} (id INTEGER PRIMARY KEY, list ARRAY(INTEGER),"
-        " seen TIMESTAMP)",
+        " docs ARRAY(OBJECT), seen TIMESTAMP)",
         # The first millisecond of the year 10000.
-        f"INSERT INTO {table} VALUES (1, [1, 2], 253402300800000)",
+        f"INSERT INTO {table} VALUES (1, [1, 2], [{{a=1}}], 253402300800000)",
         f"REFRESH TABLE {table}",
     )
 
@@ -739,11 +739,12 @@ def test_cratedb_values_that_would_change_are_refused(cratedb, monkeypatch):
         return str(result.exception)
 
     assert "Column 'list' is an array" in failure()
-    assert "Column 'seen'" in failure(excluded="list")
+    assert "Column 'docs' is an array" in failure(excluded="list")
+    assert "Column 'seen'" in failure(excluded="list,docs")
     load(
         cratedb["http"],
         table,
         "arrow_odbc_crate.refused",
-        sql_exclude_columns="list,seen",
+        sql_exclude_columns="list,docs,seen",
     )
     assert rows("arrow_odbc_crate.refused") == [(1,)]
