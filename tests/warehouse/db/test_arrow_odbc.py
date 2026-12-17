@@ -147,7 +147,7 @@ def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(postgresql):
             clock TIME, seen TIMESTAMP(0), seen_us TIMESTAMP,
             seen_tz TIMESTAMP(3) WITH TIME ZONE, lasted INTERVAL, token UUID,
             payload BYTEA, bits BIT(5), list INTEGER[],
-            amounts NUMERIC(6, 2)[], price MONEY, object OID,
+            amounts NUMERIC(6, 2)[], doc JSONB, price MONEY, object OID,
             closing closing_day
         )""",
         f"""
@@ -157,17 +157,18 @@ def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(postgresql):
            '2024-02-29 13:45:10', '2024-02-29 13:45:10.123456',
            '2024-02-29 15:45:10.123+02:00', '1 day 02:03:04.5',
            '6f1f1a5e-0c4b-4c1e-9a53-3f0b6e1c2d4a', '\\x00ff10', '10101',
-           '{{1,NULL}}', '{{1.20,NULL}}', '-1234567.89', 4000000000, 'infinity'),
+           '{{1,NULL}}', '{{1.20,NULL}}', '{{"a": [1]}}', '-1234567.89', 4000000000, 'infinity'),
           (2, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-           NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
+           NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+           NULL),
           (3, 7, -1, 1e30, 1e300, -0.01, -5, false, '', '', '', '9999-12-31',
            '00:00:00', '0001-01-01 00:00:00', '9999-12-31 23:59:59.999999',
            '1999-12-31 23:59:59.999-05:30', '-03:00:00',
-           '00000000-0000-0000-0000-00000000000A', '', '00000', '{{}}', '{{}}', '0', 0,
+           '00000000-0000-0000-0000-00000000000A', '', '00000', '{{}}', '{{}}', 'null', '0', 0,
            '-infinity'),
           (4, 0, 0, 0, 0, 0, 0, true, 'endless', '', '', 'infinity', '23:59:59',
            'infinity', '-infinity', 'infinity', '0', NULL, NULL, NULL, NULL, NULL, NULL,
-           NULL, NULL)""",
+           NULL, NULL, NULL)""",
     )
     load(postgresql, "public.types", "arrow_odbc_pg.reference", backend="pyarrow")
     load(postgresql, "public.types", "arrow_odbc_pg.types")
@@ -181,7 +182,7 @@ def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(postgresql):
     assert rows(
         "arrow_odbc_pg.types",
         "epoch_ms(seen_tz), twofold, exact, length(long), length(unsized), lasted,"
-        " closing, object",
+        " closing, object, doc IS NULL",
     )[0] == (
         1709214310123,
         0.1,
@@ -191,7 +192,9 @@ def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(postgresql):
         "1 day 02:03:04.5",
         dt.date(9999, 12, 31),
         4000000000,
+        False,
     )
+    assert rows("arrow_odbc_pg.types", "doc IS NULL")[2] == (True,)
 
 
 @needs_psqlodbc
@@ -583,8 +586,34 @@ def test_mssql_text_over_the_limit_fails_instead_of_being_cut(mssql, monkeypatch
     check_the_limit(uri, f"{schema}.oversized", "arrow_odbc_ms.oversized", monkeypatch)
 
 
-def check_the_limit(uri, table, dest_table, monkeypatch):
-    monkeypatch.setenv("OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE", "4096")
+@needs_psqlodbc
+def test_postgresql_bytes_over_the_limit_fail_instead_of_being_cut(
+    postgresql, monkeypatch
+):
+    execute(
+        postgresql,
+        "CREATE TABLE oversized_bytes (id INTEGER PRIMARY KEY, val BYTEA)",
+        "INSERT INTO oversized_bytes VALUES (1, decode(repeat('ab', 5000), 'hex'))",
+    )
+    check_the_limit(
+        postgresql,
+        "public.oversized_bytes",
+        "arrow_odbc_pg.oversized_bytes",
+        monkeypatch,
+        setting="OMNILOAD_ARROW_ODBC_MAX_BINARY_SIZE",
+        length="octet_length(val)",
+    )
+
+
+def check_the_limit(
+    uri,
+    table,
+    dest_table,
+    monkeypatch,
+    setting="OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE",
+    length="length(val)",
+):
+    monkeypatch.setenv(setting, "4096")
     result = invoke_ingest_command(
         uri,
         table,
@@ -594,11 +623,11 @@ def check_the_limit(uri, table, dest_table, monkeypatch):
         print_output=False,
     )
     assert result.exit_code != 0
-    assert "OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE" in str(result.exception)
+    assert setting in str(result.exception)
 
-    monkeypatch.setenv("OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE", "5000")
+    monkeypatch.setenv(setting, "5000")
     load(uri, table, dest_table)
-    assert rows(dest_table, "length(val)", order="1") == [(5000,)]
+    assert rows(dest_table, length, order="1") == [(5000,)]
 
 
 @needs_mssql
@@ -643,12 +672,13 @@ def test_cratedb_over_the_postgresql_wire(cratedb, monkeypatch):
     execute(
         cratedb["http"],
         f"CREATE TABLE {table} (id INTEGER PRIMARY KEY, val DOUBLE, name TEXT,"
-        " amount NUMERIC(10, 2), flag BOOLEAN, seen TIMESTAMP,"
+        " amount NUMERIC(10, 2), flag BOOLEAN, doc OBJECT, seen TIMESTAMP,"
         " seen_tz TIMESTAMP WITH TIME ZONE)",
         f"INSERT INTO {table} VALUES"
-        " (1, 0.1, 'héllo 世界', 12.34, true, '2022-01-01',"
+        " (1, 0.1, 'héllo 世界', 12.34, true, {a=1}, '2022-01-01',"
         " '2022-01-01T12:00:00+02:00'),"
-        " (2, NULL, NULL, NULL, NULL, '2022-01-02', '2022-01-02T12:00:00+02:00')",
+        " (2, NULL, NULL, NULL, NULL, NULL, '9999-12-31',"
+        " '2022-01-02T12:00:00+02:00')",
         f"REFRESH TABLE {table}",
     )
 
@@ -668,8 +698,8 @@ def test_cratedb_over_the_postgresql_wire(cratedb, monkeypatch):
     execute(
         cratedb["http"],
         f"INSERT INTO {table} VALUES"
-        " (3, 1, 'later', 0, true, '2022-01-03', '2022-01-02T06:00:00-05:00'),"
-        " (4, 1, 'earlier', 0, true, '2022-01-03', '2022-01-02T18:00:00+09:00')",
+        " (3, 1, 'later', 0, true, NULL, '2022-01-03', '2022-01-02T06:00:00-05:00'),"
+        " (4, 1, 'earlier', 0, true, NULL, '2022-01-03', '2022-01-02T18:00:00+09:00')",
         f"REFRESH TABLE {table}",
     )
     assert [row[0] for row in rows(f"{target}.pyarrow", "id")] == [1, 2]
@@ -680,3 +710,40 @@ def test_cratedb_over_the_postgresql_wire(cratedb, monkeypatch):
         1641031200000,
         "héllo 世界",
     )
+
+
+@needs_psqlodbc
+def test_cratedb_values_that_would_change_are_refused(cratedb, monkeypatch):
+    monkeypatch.setenv("OMNILOAD_SQL_ODBC_URI", cratedb["odbc_uri"])
+    table = "doc.arrow_odbc_refused"
+    execute(
+        cratedb["http"],
+        f"CREATE TABLE {table} (id INTEGER PRIMARY KEY, list ARRAY(INTEGER),"
+        " seen TIMESTAMP)",
+        # The first millisecond of the year 10000.
+        f"INSERT INTO {table} VALUES (1, [1, 2], 253402300800000)",
+        f"REFRESH TABLE {table}",
+    )
+
+    def failure(excluded=None):
+        result = invoke_ingest_command(
+            cratedb["http"],
+            table,
+            duckdb_uri(),
+            "arrow_odbc_crate.refused",
+            sql_backend=BACKEND_NAME,
+            sql_exclude_columns=excluded,
+            print_output=False,
+        )
+        assert result.exit_code != 0
+        return str(result.exception)
+
+    assert "Column 'list' is an array" in failure()
+    assert "Column 'seen'" in failure(excluded="list")
+    load(
+        cratedb["http"],
+        table,
+        "arrow_odbc_crate.refused",
+        sql_exclude_columns="list,seen",
+    )
+    assert rows("arrow_odbc_crate.refused") == [(1,)]
