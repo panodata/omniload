@@ -59,7 +59,10 @@ def postgresql_database() -> Generator[str]:
     """A database of its own, whose sessions are not in UTC unless told to be.
 
     psqlodbc returns a `timestamptz` in the session's zone, without saying so. The
-    database is not the shared one, whose zone the tests of other modules read.
+    database is not the shared one, whose zone the tests of other modules read. The
+    URI names psycopg2, which the `pyarrow` backend the tests compare with reads
+    `infinity` through on every SQLAlchemy version; psycopg 3, SQLAlchemy 2.1's
+    default, refuses it.
     """
     import sqlalchemy as sa
 
@@ -73,7 +76,11 @@ def postgresql_database() -> Generator[str]:
         conn.exec_driver_sql(
             f"ALTER DATABASE {name} SET timezone TO 'America/New_York'"
         )
-    yield sa.make_url(uri).set(database=name).render_as_string(hide_password=False)
+    yield (
+        sa.make_url(uri)
+        .set(drivername="postgresql+psycopg2", database=name)
+        .render_as_string(hide_password=False)
+    )
     with admin.connect() as conn:
         conn.exec_driver_sql(f"DROP DATABASE {name} WITH (FORCE)")
     admin.dispose()
