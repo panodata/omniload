@@ -21,6 +21,10 @@
   so add `--incremental-strategy replace` to scheduled CSV loads that should
   reset it. Merge, delete+insert and `--full-refresh` are refused until the sink
   can implement them.
+- Google Sheets: data types now stay with their columns when a non-date format
+  precedes a date format; previously the following columns inherited the previous
+  column's type. A table loaded before this fix keeps its old column types, so run
+  once with `--full-refresh` to recreate it.
 
 ## 2026/12/11 v0.26.0
 
