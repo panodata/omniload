@@ -1,3 +1,5 @@
+(connectors-format)=
+
 # Format
 
 File formats for reading and writing data.

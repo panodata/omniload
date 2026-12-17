@@ -1,9 +1,13 @@
+(pulsar)=
+
 # Apache Pulsar
 
 [Apache Pulsar](https://pulsar.apache.org/) is a distributed pub/sub and event-streaming
 platform with durable, cursor-based subscriptions and multi-tenant topics.
 
-omniload consumes from Pulsar via [mq-bridge](mqbridge.md).
+omniload consumes from Pulsar via {ref}`mq-bridge <mq-bridge>`.
+
+(pulsar-installation)=
 
 ## Installation
 
@@ -35,7 +39,7 @@ committed position. `initial_position` (`earliest` / `latest`, default `latest`)
 when the subscription is created** — pointing a run at a subscription that has already read to
 the end will not replay it, so use a fresh `subscription` name to re-read a topic's backlog.
 
-See [mq-bridge](mqbridge.md) for the transfer parameters and delivery semantics.
+See {ref}`mq-bridge <mq-bridge>` for the transfer parameters and delivery semantics.
 
 ## Sample command
 
