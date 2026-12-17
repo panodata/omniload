@@ -60,6 +60,7 @@ def clickup_source(
         ] = dlt.sources.incremental(
             "date_updated",
             initial_value=ensure_datetime_utc(start_date).in_timezone("UTC"),
+            end_value=ensure_datetime_utc(end_date) if end_date else None,
             range_end="closed",
             range_start="closed",
         ),

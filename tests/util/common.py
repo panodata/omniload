@@ -24,15 +24,24 @@ def get_random_string(length) -> str:
     return result_str
 
 
-def has_exception(exception, exc_type):
+def find_exception(exception, exc_type):
+    """Return the first exception of ``exc_type`` on the cause/context chain."""
     if isinstance(exception, pytest.ExceptionInfo):
         exception = exception.value
 
-    while exception:
+    seen = set()
+    while exception and id(exception) not in seen:
         if isinstance(exception, exc_type):
-            return True
-        exception = exception.__cause__
-    return False
+            return exception
+        seen.add(id(exception))
+        # Frameworks such as Click wrap the raised error in a new exception that
+        # records the original on either the cause or the implicit context chain.
+        exception = exception.__cause__ or exception.__context__
+    return None
+
+
+def has_exception(exception, exc_type):
+    return find_exception(exception, exc_type) is not None
 
 
 def get_abs_path(relative_path: Union[str, Path]) -> str:

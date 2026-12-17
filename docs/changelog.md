@@ -2,6 +2,11 @@
 
 ## in progress
 
+- DynamoDB: A table with a sort key now loads with a composite primary key of
+  its hash and range key instead of the hash key alone, so rows sharing a hash
+  key are no longer merged. dlt's row identity hash changes with the key, so
+  the first incremental append after upgrading can load the rows at the stored
+  cursor value once more for such a table.
 - Oracle: `oracledb` 26.x can be installed again, so Python 3.15 no longer
   builds it from source. The upper bound `<5` excluded every calendar-versioned
   release after 4.x. The cx_Oracle compatibility shim now handles the `version`
@@ -10,6 +15,26 @@
   reports its own error. Deleting the temporary pipelines directory failed, and
   `run_ingest()` raised that `PermissionError` (`NotADirectoryError` on Python
   3.10) instead. A directory that cannot be deleted is now named in a warning.
+- ClickUp: `--interval-end` now bounds the `tasks` resource; previously the end
+  date was accepted but ignored.
+- Elasticsearch: write dispositions are now honoured. `replace` deletes the
+  index once per load package; `append` no longer clears it. A file-family load
+  without `--incremental-strategy` now appends instead of replacing the index,
+  so add `--incremental-strategy replace` to scheduled CSV loads that should
+  reset it. Merge, delete+insert and `--full-refresh` are refused until the sink
+  can implement them.
+- Google Sheets: data types now stay with their columns when a non-date format
+  precedes a date format; previously the following columns inherited the previous
+  column's type. A table loaded before this fix keeps its old column types, so run
+  once with `--full-refresh` to recreate it.
+- MongoDB: `--dest-table` now uses the documented `database.collection` form and
+  is required explicitly. Previously the whole name was treated as a collection in
+  the URI database, so `mydb.users` wrote to `omniload_db.mydb_users`. Jobs that
+  already name a database now target that database; omitting `--dest-table` is
+  refused because the defaulted source name could overwrite the source collection
+  on the same server. An incremental job that keeps its `--pipelines-dir` loads
+  only new rows into the newly targeted collection after the upgrade; run once
+  with `--full-refresh` to load the older rows into it too.
 
 ## 2026/12/11 v0.26.0
 

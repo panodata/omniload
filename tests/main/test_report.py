@@ -21,6 +21,7 @@ from omniload.core.report import (
     render_scheme,
     render_selector,
 )
+from omniload.error import MissingValueError
 from omniload.model import LoadRequest
 
 SECRET = "SENTINEL7f3a"  # noqa: S105 - leak canary
@@ -139,6 +140,25 @@ def test_setup_failure_has_no_counts(tmp_path):
     assert "Rows normalized: unavailable" in text
     assert "Load packages: unavailable" in text
     assert "Failed jobs: unavailable" in text
+
+
+def test_validation_failure_reports_the_causal_class(tmp_path):
+    request = _request(
+        source_uri="applovin://",
+        dest_uri=f"duckdb:///{tmp_path / 'warehouse.duckdb'}",
+        source_table="publisher-report",
+        dest_table="public.publisher_report",
+    )
+    started_at = _now()
+    with pytest.raises(Exception) as excinfo:
+        run_ingest(**_ingest_kwargs(request))
+    report = build(
+        request, started_at, _now(), exception=excinfo.value, stage=Stage.setup
+    )
+
+    assert isinstance(excinfo.value.__cause__, MissingValueError)
+    assert report.exception_type == "ValidationError (MissingValueError)"
+    _assert_no_secret(report)
 
 
 def test_extract_failure_from_a_real_pipeline(tmp_path):

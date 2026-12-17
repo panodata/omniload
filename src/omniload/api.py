@@ -20,7 +20,12 @@ from typing import TYPE_CHECKING
 
 from omniload.core.report import Stage
 from omniload.core.tablename import split
-from omniload.error import IngestJobError, ValidationError
+from omniload.error import (
+    IngestJobError,
+    MissingValueError,
+    UnsupportedResourceError,
+    ValidationError,
+)
 from omniload.model import (
     JSON_RETURNING_SOURCES,
     PARQUET_SUPPORTED_DESTINATIONS,
@@ -147,7 +152,7 @@ def _reject_unconsumed_incremental_key(
             consumed_run_options
         )
     ):
-        raise ValueError(
+        raise ValidationError(
             f"{scheme} takes care of incrementality on its own, "
             "you should not provide incremental_key"
         )
@@ -312,7 +317,14 @@ def _refuse_run_options(jr: LoadRequest, *, is_pipelines_dir_temp: bool) -> None
         return
     from omniload.core.factory import SourceDestinationFactory
 
-    destination = SourceDestinationFactory(jr.source_uri, jr.dest_uri).get_destination()
+    try:
+        destination = SourceDestinationFactory(
+            jr.source_uri, jr.dest_uri
+        ).get_destination()
+    except ValidationError:
+        raise
+    except (NotImplementedError, ValueError) as exc:
+        raise ValidationError(str(exc)) from exc
     if not is_pipelines_dir_temp:
         refusal = getattr(
             destination, "persistent_pipelines_dir_refusal", lambda uri: None
@@ -601,11 +613,24 @@ def _assemble_and_run(
         jr.source_table, jr.dest_table
     )
 
-    factory = SourceDestinationFactory(jr.source_uri, jr.dest_uri)
-
-    source = factory.get_source()
-    destination = factory.get_destination()
+    try:
+        factory = SourceDestinationFactory(jr.source_uri, jr.dest_uri)
+        source = factory.get_source()
+        destination = factory.get_destination()
+    except ValidationError:
+        raise
+    except (NotImplementedError, ValueError) as exc:
+        raise ValidationError(str(exc)) from exc
     on_destination(destination)
+
+    if dest_table_was_defaulted and getattr(
+        destination, "requires_explicit_table", False
+    ):
+        raise ValidationError(
+            f"The '{factory.destination_scheme}' destination requires an explicit "
+            "--dest-table: its name selects the destination target, which the "
+            "source table's spelling need not match. Give --dest-table explicitly."
+        )
 
     produces_multiple_tables = getattr(
         source, "produces_multiple_tables", lambda uri, table: False
@@ -718,11 +743,16 @@ def _assemble_and_run(
     stage_under = getattr(destination, "set_remote_database_staging_root", None)
     if stage_under is not None:
         stage_under(jr.remote_database_staging_root)
-    dlt_dest = destination.dlt_dest(
-        uri=jr.dest_uri,
-        dest_table=dest_table,
-        staging_bucket=jr.staging_bucket,
-    )
+    try:
+        dlt_dest = destination.dlt_dest(
+            uri=jr.dest_uri,
+            dest_table=dest_table,
+            staging_bucket=jr.staging_bucket,
+        )
+    except ValidationError:
+        raise
+    except (NotImplementedError, ValueError) as exc:
+        raise ValidationError(str(exc)) from exc
     if dest_table_was_defaulted:
         # A defaulted name carries the source's spelling into a destination that may
         # read its dots differently. A destination that splits on them would claim
@@ -1109,11 +1139,20 @@ def _assemble_and_run(
             if key in consumed_run_options
         }
 
-    dlt_source = source.dlt_source(
-        uri=jr.source_uri,
-        table=source_table,
-        **run_options,
-    )
+    try:
+        dlt_source = source.dlt_source(
+            uri=jr.source_uri,
+            table=source_table,
+            **run_options,
+        )
+    except ValidationError:
+        raise
+    except (MissingValueError, UnsupportedResourceError, ValueError) as exc:
+        # Connectors report bad source tables, missing credentials and invalid
+        # options as plain Python errors. `run_ingest` promises ValidationError
+        # for invalid parameters, and the CLI only turns that into a clean
+        # "Validation failed: ..." instead of a traceback.
+        raise ValidationError(str(exc)) from exc
 
     resource.for_each(dlt_source, lambda x: x.add_map(cast_set_to_list))
     if factory.source_scheme.startswith("mysql"):
