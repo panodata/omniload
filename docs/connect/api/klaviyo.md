@@ -1,3 +1,5 @@
+(klaviyo)=
+
 # Klaviyo
 
 [Klaviyo](https://www.klaviyo.com/) is a marketing automation platform that helps businesses build and manage smarter digital relationships with their customers by connecting through personalized email and enhancing customer loyalty.

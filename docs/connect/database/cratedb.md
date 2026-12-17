@@ -1,3 +1,5 @@
+(cratedb)=
+
 # CrateDB
 
 [CrateDB] is a distributed and scalable SQL database for storing and analyzing

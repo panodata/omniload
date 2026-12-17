@@ -1,3 +1,5 @@
+(sap-hana)=
+
 # SAP HANA
 SAP HANA is an in-memory, column-oriented, relational database management system.
 

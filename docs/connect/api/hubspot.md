@@ -1,3 +1,5 @@
+(hubspot)=
+
 # HubSpot
 
 [HubSpot](https://www.hubspot.com/) is a customer relationship management software that helps businesses attract visitors, connect with customers, and close deals.

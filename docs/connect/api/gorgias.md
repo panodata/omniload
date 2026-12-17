@@ -1,3 +1,5 @@
+(gorgias)=
+
 # Gorgias
 [Gorgias](https://www.gorgias.com/) is a helpdesk for e-commerce merchants, providing customer service via email, social media, SMS, and live chat.
 

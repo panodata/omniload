@@ -1,3 +1,5 @@
+(posthog)=
+
 # PostHog
 
 [PostHog](https://posthog.com/) is an open-source product analytics platform that helps teams understand user behavior with features like event tracking, feature flags, session recordings, and more.

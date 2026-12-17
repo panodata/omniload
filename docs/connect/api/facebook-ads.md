@@ -1,3 +1,5 @@
+(facebook-ads)=
+
 # Facebook Ads
 
 Facebook Ads is the advertising platform that helps users to create targeted ads on Facebook, Instagram and Messenger.

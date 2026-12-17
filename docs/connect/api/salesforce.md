@@ -1,3 +1,5 @@
+(salesforce)=
+
 # Salesforce
 [Salesforce](https://www.salesforce.com/) is a cloud-based customer relationship management (CRM) platform that helps businesses manage sales, customer interactions, and business processes. It provides tools for sales automation, customer service, marketing, analytics, and application development.
 

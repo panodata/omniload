@@ -4,13 +4,89 @@
 (destinations)=
 (sources-and-destinations)=
 
-# Supported sources & destinations
+# Connectors
 
-Browse connectors by category: {ref}`Filesystem <connectors-filesystem>`,
-{ref}`Format <connectors-format>`, {ref}`Database <connectors-database>`, {ref}`API <connectors-api>`,
-or {ref}`Stream <connectors-stream>`.
+:::{div} sd-text-muted
+Copy data between any source and any destination.
+:::
 
+Browse connectors by category or inspect the connector matrix below.
 Feel free to [create an issue][Issues] if you'd like to see support for another source or destination.
+
+## Categories
+
+:::::{grid} 2 3 3 5
+:gutter: 2
+:padding: 0
+
+::::{grid-item-card}
+:link: connectors-api
+:link-type: ref
+:class-item: sd-fs-1 sd-text-center
+:class-footer: sd-fs-5 sd-font-weight-bold
+```{image} /_static/logo/category-api.svg
+:height: 80px
+:alt:
+```
++++
+API
+::::
+
+::::{grid-item-card}
+:link: connectors-database
+:link-type: ref
+:class-item: sd-fs-1 sd-text-center
+:class-footer: sd-fs-5 sd-font-weight-bold
+```{image} /_static/logo/category-database.svg
+:height: 80px
+:alt:
+```
++++
+Database
+::::
+
+::::{grid-item-card}
+:link: connectors-filesystem
+:link-type: ref
+:class-item: sd-fs-1 sd-text-center
+:class-footer: sd-fs-5 sd-font-weight-bold
+```{image} /_static/logo/category-filesystem.svg
+:height: 80px
+:alt:
+```
++++
+Filesystem
+::::
+
+::::{grid-item-card}
+:link: connectors-stream
+:link-type: ref
+:class-item: sd-fs-1 sd-text-center
+:class-footer: sd-fs-5 sd-font-weight-bold
+```{image} /_static/logo/category-stream.svg
+:height: 80px
+:alt:
+```
++++
+Stream
+::::
+
+::::{grid-item-card}
+:link: connectors-format
+:link-type: ref
+:class-item: sd-fs-1 sd-text-center
+:class-footer: sd-fs-5 sd-font-weight-bold
+```{image} /_static/logo/category-format.svg
+:height: 80px
+:alt:
+```
++++
+Format
+::::
+:::::
+
+(connector-matrix)=
+## Connector matrix
 
 <table>
     <tr style="text-align: left;">

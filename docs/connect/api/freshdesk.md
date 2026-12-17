@@ -1,3 +1,5 @@
+(freshdesk)=
+
 # Freshdesk
 
 [Freshdesk](https://www.freshworks.com/freshdesk/) is a cloud-based customer service platform that helps businesses manages customer support via multiple channels including email,phone,websites, and social media.

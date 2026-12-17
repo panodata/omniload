@@ -1,3 +1,5 @@
+(kinesis)=
+
 # Kinesis
 
 [Amazon Kinesis](https://docs.aws.amazon.com/streams/latest/dev/key-concepts.html) is a
