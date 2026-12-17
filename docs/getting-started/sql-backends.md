@@ -25,6 +25,9 @@ their cursor state as usual.
 pip install 'omniload[adbcbridge]'
 ```
 
+A `mssql://` source needs the `odbc` extra as well, since SQLAlchemy reflects the
+table through pyodbc: `pip install 'omniload[adbcbridge,odbc]'`.
+
 The `adbcbridge` backend executes the compiled query through the database's
 ODBC driver via [adbcBridge] and yields Arrow record batches without a Python
 row in between. It needs an ODBC driver manager (unixODBC on Linux and macOS,
@@ -71,6 +74,9 @@ omniload ingest \
 pip install 'omniload[arrow-odbc]'
 ```
 
+A `mssql://` source needs the `odbc` extra as well, since SQLAlchemy reflects the
+table through pyodbc: `pip install 'omniload[arrow-odbc,odbc]'`.
+
 The `arrow_odbc` backend runs the query through the database's ODBC driver via
 [arrow-odbc] and yields Arrow record batches without a Python row in between. Like
 `adbcbridge`, it needs an ODBC driver manager and the database's ODBC driver, and
@@ -100,22 +106,41 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
 
 ### What to expect from `arrow_odbc`
 
-- Values and column types are those of the `pyarrow` backend, with the exceptions
-  below. Timestamps have microseconds, so the seventh digit of a SQL Server
+- Values and column types are those of the `pyarrow` backend, except where this list
+  says otherwise. Timestamps have microseconds, so the seventh digit of a SQL Server
   `datetime2` is cut.
 - Time-zone-aware columns load as UTC instants. On a database other than the tested
-  ones, such a column is refused if its driver returns it without a zone.
+  ones, such a column is refused if its driver returns it without a zone. A MySQL
+  `TIMESTAMP` is reflected without a zone, so it loads as the wall time of the
+  session's zone.
 - An incremental cursor value is sent as ISO 8601 text, such as
   `2024-02-29T13:45:10.000`. A database other than the tested ones has to accept that
   for the type of the column.
 - Some types load in the form the database writes them. In PostgreSQL, an `interval`
   keeps its calendar units (`1 year 2 mons`), a range (`[1,5)`) and an `hstore`
-  (`"a"=>"1"`) are text, JSON keeps its spacing, and in an array, `bytea` is
-  hexadecimal text and an infinite date is `"infinity"`. In CrateDB, a `GEO_POINT` is text (`(1.0,2.0)`).
-- Dates before the year 1 or after 9999 fail the read, as does a `NaN` in a
-  `numeric` column. CrateDB arrays are refused.
+  (`"a"=>"1"`) are text, and a `time` of `24:00:00` stays `24:00:00`, where `pyarrow`
+  loads midnight. JSON keeps its spacing, and a JSON string such as `"123"` stays a
+  string, where `pyarrow` loads the number `123`. In an array, `bytea` is hexadecimal
+  text, an infinite date is `"infinity"`, and a floating-point `NaN` or infinity is
+  the string `"NaN"` or `"Infinity"`, where `pyarrow` loads `null`.
+- A column over a PostgreSQL domain has no type from dlt, so it keeps the type of the
+  driver: a numeric is text, an array is JSON text, and an integer has 32 bits.
+  `pyarrow` takes a type from the values it reads instead. A domain over
+  `timestamptz` loads in UTC, where `pyarrow` keeps the session's offset of the same
+  instant.
+- In CrateDB, a `GEO_POINT` is text (`(1.0,2.0)`), a `GEO_SHAPE` is JSON text, a
+  `BYTE` is text, and a `BIT` lacks its `B'...'` wrapper. A `NUMERIC` with more
+  digits than a float holds is exact, where `pyarrow` loads it rounded. Arrays, of objects too, and
+  `FLOAT_VECTOR` columns are refused.
+- Dates before the year 1 or after 9999 fail the read. So does a `NaN` in a `numeric`
+  column, except under `--sql-reflection-level minimal` in one without a declared
+  precision, where it loads as the text `NaN`.
 - With `--sql-reflection-level minimal`, most columns keep the type the ODBC driver
-  gives them. A `numeric` without a declared precision is text there.
+  gives them: an integer may have 32 bits, a PostgreSQL `boolean` is the text `1` or
+  `0`, and JSON, an array, a `numeric` without a declared precision and a time with
+  an offset are text.
+- `--mask` hashes the text of a value, so a value that loads in another form than with
+  `pyarrow` masks to another hash.
 - `--page-size` sets the largest number of rows in an Arrow batch. Batches of a table
   with wide columns have fewer.
 - `scd2` is rejected with this backend, and a `query:` source is read with
@@ -133,8 +158,12 @@ it is, and the read fails.
 
 :::{tip}
 The PostgreSQL driver collects the whole result in memory before it returns the first
-row. For a large table, give the connection string with `--sql-odbc-uri` and add
-`UseDeclareFetch=1;`, which reads it in portions.
+row. For a large table, give the connection string with `--sql-odbc-uri`, as the
+backend derives it, and add `UseDeclareFetch=1;`, which reads it in portions:
+
+```text
+Driver={PostgreSQL Unicode};Server=host;Port=5432;Database=db;Uid=u;SSLmode=prefer;Pwd=p;LFConversion=0;MaxLongVarcharSize=1048576;MaxVarcharSize=1048576;UseDeclareFetch=1;
+```
 :::
 
 (odbc-connection-string)=
@@ -146,9 +175,9 @@ the source URI:
 
 | Source URI | ODBC connection string |
 |---|---|
-| `postgresql://u:p@host:5432/db?sslmode=require` | `Driver={PostgreSQL Unicode};Server=host;Port=5432;Database=db;Uid=u;SSLmode=require;Pwd=p;` |
+| `postgresql://u:p@host:5432/db?sslmode=require` | `Driver={PostgreSQL Unicode};Server=host;Port=5432;Database=db;Uid=u;SSLmode=require;Pwd=p;LFConversion=0;` |
 | `mssql://u:p@host:1433/db?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes` | `Driver={ODBC Driver 18 for SQL Server};Server=host,1433;Database=db;Uid=u;Pwd=p;TrustServerCertificate=yes;` |
-| `crate://crate@host:4200/` | `Driver={PostgreSQL Unicode};Server=host;Port=5432;Database=doc;Uid=crate;` |
+| `crate://crate@host:4200/` | `Driver={PostgreSQL Unicode};Server=host;Port=5432;Database=doc;Uid=crate;SSLmode=prefer;LFConversion=0;` |
 | `mysql://u:p@host:3306/db` | `Driver={MySQL ODBC 9.4 Unicode Driver};Server=host;Port=3306;Database=db;User=u;Password=p;` |
 
 CrateDB is reached over its PostgreSQL wire protocol, so a `crate://` URI that
@@ -156,6 +185,21 @@ names the HTTP port (4200), or no port, maps to port 5432; any other port is
 taken as the wire-protocol port. The `mssql://` URI's own `driver` parameter
 names the driver, and its other parameters (`TrustServerCertificate`,
 `Encrypt`, ...) are passed through.
+
+For PostgreSQL and CrateDB:
+
+- TLS is asked for as the URI asks for it, with `sslmode`, or with `ssl=true` for
+  CrateDB, which becomes `SSLmode=require`. Otherwise the string has
+  `SSLmode=prefer`, as libpq has by default: TLS where the server offers it.
+- A host and port in a PostgreSQL URI's query string (`?host=db&port=6432`,
+  `?host=db:6432`, or a socket directory) are where the driver connects. Several
+  hosts need `--sql-odbc-uri`.
+- `LFConversion=0` keeps the driver on Windows from turning each newline of a text
+  value into two characters.
+- `arrow_odbc` adds `MaxLongVarcharSize` and `MaxVarcharSize`, at the size limit of
+  text (`1048576` by default), so that the driver describes long text at its length.
+- A user or database name the driver would read as another, such as one with a `;`,
+  is refused.
 
 Two overrides cover everything else:
 

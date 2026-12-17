@@ -47,6 +47,13 @@
   start, no longer breaks the ODBC connection string derived from the source URI.
   For PostgreSQL and CrateDB, one with a `%` or a `+` is no longer URL-decoded a
   second time, and a user or database name with a `}` is found.
+- SQL: With `--sql-backend adbcbridge` and `arrow_odbc`, the ODBC connection string
+  derived from a PostgreSQL or CrateDB URI asks for TLS. It follows the URI's
+  `sslmode`, takes CrateDB's `ssl=true` as `require`, and is otherwise `prefer`,
+  libpq's default, where the driver's own default never asked and sent the
+  password in plaintext. The string also honours a host and port in a PostgreSQL
+  URI's query string, keeps the driver on Windows from changing newlines in text,
+  and refuses a user or database name the driver would read as another.
 
 ## 2026/12/11 v0.26.0
 
