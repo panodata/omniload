@@ -37,6 +37,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo ACCEPT_EULA=Y apt-get install msodbcsql18 odbc-postgresql -y
+          # The driver tests skip without these, which would leave the job green.
+          odbcinst -q -d | grep -qxF '[PostgreSQL Unicode]'
+          odbcinst -q -d | grep -qxF '[ODBC Driver 18 for SQL Server]'
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.2
