@@ -389,8 +389,9 @@ def _without_loss(schema: pa.Schema) -> pa.Schema:
     - A ``datetime2`` is given nanoseconds by default, where a year such as 9999 does
       not fit and fails the read. Microseconds are the precision of every other SQL
       backend.
-    - An unsigned integer, such as SQL Server's ``tinyint``, takes the next wider
-      signed type, which every destination has. Without a type from dlt, as under
+    - An unsigned integer of up to 32 bits, such as SQL Server's ``tinyint``, takes
+      the next wider signed type, which every destination has. No tested driver
+      yields a 64-bit one, which has none. Without a type from dlt, as under
       ``--sql-reflection-level minimal``, a destination may read it as signed.
     """
 

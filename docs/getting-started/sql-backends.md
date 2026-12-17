@@ -123,22 +123,26 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
   string, where `pyarrow` loads the number `123`. In an array, `bytea` is hexadecimal
   text, an infinite date is `"infinity"`, and a floating-point `NaN` or infinity is
   the string `"NaN"` or `"Infinity"`, where `pyarrow` loads `null`.
-- A column over a PostgreSQL domain has no type from dlt, so it keeps the type of the
-  driver: a numeric is text, an array is JSON text, and an integer has 32 bits.
+- A column over a PostgreSQL domain has no type from dlt. An integer keeps the width
+  of the domain's type (`smallint`, `integer` or `bigint`). A numeric is text, as the
+  backend selects it to keep `NaN` and every digit, and an array is JSON text.
   `pyarrow` takes a type from the values it reads instead. A domain over
   `timestamptz` loads in UTC, where `pyarrow` keeps the session's offset of the same
   instant.
 - In CrateDB, a `GEO_POINT` is text (`(1.0,2.0)`), a `GEO_SHAPE` is JSON text, a
   `BYTE` is text, and a `BIT` lacks its `B'...'` wrapper. A `NUMERIC` with more
-  digits than a float holds is exact, where `pyarrow` loads it rounded. Arrays, of objects too, and
-  `FLOAT_VECTOR` columns are refused.
+  digits than a float holds is exact, where `pyarrow` loads it rounded. CrateDB
+  reflects a `NUMERIC(p, s)` without its scale, so dlt gives it 9 decimals, and a
+  value with more fails the read. Arrays, of objects too, and `FLOAT_VECTOR` columns
+  are refused.
 - Dates before the year 1 or after 9999 fail the read. So does a `NaN` in a `numeric`
   column, except under `--sql-reflection-level minimal` in one without a declared
   precision, where it loads as the text `NaN`.
 - With `--sql-reflection-level minimal`, most columns keep the type the ODBC driver
   gives them: an integer may have 32 bits, a PostgreSQL `boolean` is the text `1` or
   `0`, and JSON, an array, a `numeric` without a declared precision and a time with
-  an offset are text.
+  an offset are text. An unsigned integer of up to 32 bits, such as SQL Server's
+  `tinyint`, takes the next wider signed type; a 64-bit one keeps its type.
 - `--mask` hashes the text of a value, so a value that loads in another form than with
   `pyarrow` masks to another hash.
 - `--page-size` sets the largest number of rows in an Arrow batch. Batches of a table
@@ -188,9 +192,10 @@ names the driver, and its other parameters (`TrustServerCertificate`,
 
 For PostgreSQL and CrateDB:
 
-- TLS is asked for as the URI asks for it, with `sslmode`, or with `ssl=true` for
-  CrateDB, which becomes `SSLmode=require`. Otherwise the string has
-  `SSLmode=prefer`, as libpq has by default: TLS where the server offers it.
+- TLS is asked for as libpq would ask for it. The URI's `sslmode` comes first, that
+  of a `cratedb://` URI included, and a `crate://` URI's `ssl=true` becomes
+  `SSLmode=require`. Without either, the string takes `PGSSLMODE` from the
+  environment, or else has `SSLmode=prefer`: TLS where the server offers it.
 - A host and port in a PostgreSQL URI's query string (`?host=db&port=6432`,
   `?host=db:6432`, or a socket directory) are where the driver connects. Several
   hosts need `--sql-odbc-uri`.
@@ -209,7 +214,10 @@ Two overrides cover everything else:
   the default name above.
 - `--sql-odbc-uri` (or `OMNILOAD_SQL_ODBC_URI`): the whole ODBC connection
   string, for any database with an ODBC driver, a DSN, or a non-default port.
-  The source URI is still used for reflection and query compilation.
+  The source URI is still used for reflection and query compilation. The string is
+  used as it is given, without anything the list above adds: write `SSLmode`,
+  `LFConversion=0` and, for `arrow_odbc`, the size options into it. psqlodbc's own
+  `SSLmode` default is `disable`.
 
 ```shell
 omniload ingest \
@@ -218,7 +226,7 @@ omniload ingest \
     --dest-uri 'duckdb:///warehouse.duckdb' \
     --dest-table 'shop.orders' \
     --sql-backend adbcbridge \
-    --sql-odbc-uri 'Driver={PostgreSQL Unicode};Server=localhost;Port=15432;Database=doc;Uid=crate;'
+    --sql-odbc-uri 'Driver={PostgreSQL Unicode};Server=localhost;Port=15432;Database=doc;Uid=crate;SSLmode=prefer;'
 ```
 
 [adbcBridge]: https://github.com/singhpratech/adbcbridge

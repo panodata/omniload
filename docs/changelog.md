@@ -48,10 +48,10 @@
   For PostgreSQL and CrateDB, one with a `%` or a `+` is no longer URL-decoded a
   second time, and a user or database name with a `}` is found.
 - SQL: With `--sql-backend adbcbridge` and `arrow_odbc`, the ODBC connection string
-  derived from a PostgreSQL or CrateDB URI asks for TLS. It follows the URI's
-  `sslmode`, takes CrateDB's `ssl=true` as `require`, and is otherwise `prefer`,
-  libpq's default, where the driver's own default never asked and sent the
-  password in plaintext. The string also honours a host and port in a PostgreSQL
+  derived from a PostgreSQL or CrateDB URI asks for TLS as libpq does. It follows
+  the URI's `sslmode`, that of a `cratedb://` URI included, takes CrateDB's
+  `ssl=true` as `require`, and is otherwise `PGSSLMODE` or `prefer`, where the
+  driver's own default never asked and sent the password in plaintext. The string also honours a host and port in a PostgreSQL
   URI's query string, keeps the driver on Windows from changing newlines in text,
   and refuses a user or database name the driver would read as another.
 
