@@ -87,6 +87,13 @@ DEFAULT_MAX_VALUE_SIZE = 1024 * 1024
 #: omniload's page size a single text column is enough to fill it.
 MAX_BYTES_PER_BATCH = 128 * 1024 * 1024
 
+#: Signed types that hold every value of an unsigned one.
+WIDER_SIGNED = {
+    pa.uint8(): pa.int16(),
+    pa.uint16(): pa.int32(),
+    pa.uint32(): pa.int64(),
+}
+
 #: Zone-aware types whose class does not say so in `timezone`.
 ZONE_AWARE_TYPES = ("DATETIMEOFFSET", "TIMESTAMP_LTZ", "TIMESTAMP_TZ")
 
@@ -355,11 +362,16 @@ def _without_loss(schema: pa.Schema) -> pa.Schema:
     - A ``datetime2`` is given nanoseconds by default, where a year such as 9999 does
       not fit and fails the read. Microseconds are the precision of every other SQL
       backend.
+    - An unsigned integer, such as SQL Server's ``tinyint``, takes the next wider
+      signed type, which every destination has. Without a type from dlt, as under
+      ``--sql-reflection-level minimal``, a destination may read it as signed.
     """
 
     def corrected(arrow_type: pa.DataType) -> pa.DataType:
         if pa.types.is_float32(arrow_type):
             return pa.float64()
+        if arrow_type in WIDER_SIGNED:
+            return WIDER_SIGNED[arrow_type]
         if pa.types.is_timestamp(arrow_type) and arrow_type.unit == "ns":
             return pa.timestamp("us", arrow_type.tz)
         return arrow_type

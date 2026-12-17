@@ -692,7 +692,10 @@ def test_an_instant_as_text_without_an_offset_is_refused(driver):
 
 
 def test_types_that_lose_a_value_are_corrected_before_the_read(driver):
-    """In nanoseconds the driver fails on the year 9999, in 32 bits 0.1 changes."""
+    """In nanoseconds the driver fails on the year 9999, in 32 bits 0.1 changes.
+
+    An unsigned number fails to load where a destination reads it as signed.
+    """
     conn = driver()
     list(loader({"id": sa.Integer}).load_rows())
     derived = {
@@ -702,6 +705,10 @@ def test_types_that_lose_a_value_are_corrected_before_the_read(driver):
         "d": pa.timestamp("ns", "UTC"),
         "e": pa.float32(),
         "f": pa.int32(),
+        "g": pa.uint8(),
+        "h": pa.uint16(),
+        "i": pa.uint32(),
+        "j": pa.uint64(),
     }
     asked = conn.read["map_schema"](pa.schema(derived))
     assert dict(zip(asked.names, asked.types)) == {
@@ -709,6 +716,9 @@ def test_types_that_lose_a_value_are_corrected_before_the_read(driver):
         "a": pa.timestamp("us"),
         "d": pa.timestamp("us", "UTC"),
         "e": pa.float64(),
+        "g": pa.int16(),
+        "h": pa.int32(),
+        "i": pa.int64(),
     }
 
 

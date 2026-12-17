@@ -287,6 +287,20 @@ def test_mssql_reads_the_same_rows_as_the_backends_that_read_python_rows(mssql):
     )
 
 
+@needs_mssql
+def test_mssql_an_unsigned_number_loads_without_a_type_from_dlt(mssql, monkeypatch):
+    """The driver's own type of a `tinyint` is an unsigned one, which dlt cannot load."""
+    uri, schema = mssql
+    execute(
+        uri,
+        f"CREATE TABLE {schema}.tiny (id INT PRIMARY KEY, val TINYINT)",
+        f"INSERT INTO {schema}.tiny VALUES (1, 200), (2, 0), (3, NULL)",
+    )
+    monkeypatch.setenv("OMNILOAD_SQL_REFLECTION_LEVEL", "minimal")
+    load(uri, f"{schema}.tiny", "arrow_odbc_ms.tiny")
+    assert rows("arrow_odbc_ms.tiny", "val") == [(200,), (0,), (None,)]
+
+
 # --- incremental cursors ------------------------------------------------------
 
 # Per cursor type: the column type, then a first value, the stored cursor, a later
