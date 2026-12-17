@@ -90,8 +90,8 @@ columns:
   `TIMESTAMP WITH LOCAL TIME ZONE` values are evaluated in UTC.
 - `--interval-start` and `--interval-end` values with a UTC offset are converted to
   UTC. Values without an offset are used as written.
-- The `adbcbridge` and `connectorx` SQL backends read over a connection of their own,
-  outside the UTC session, so they are refused for Exasol.
+- The `adbcbridge`, `arrow_odbc` and `connectorx` SQL backends read over a connection
+  of their own, outside the UTC session, so they are refused for Exasol.
 
 Plain `TIMESTAMP` values are not affected.
 :::

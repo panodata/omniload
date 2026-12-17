@@ -160,7 +160,7 @@ def test_scd2_allows_a_deterministic_mask(tmp_path):
         con.close()
 
 
-@pytest.mark.parametrize("backend", ["pyarrow", "connectorx"])
+@pytest.mark.parametrize("backend", ["pyarrow", "connectorx", "arrow_odbc"])
 def test_scd2_rejects_the_arrow_backends(tmp_path, backend):
     """The Arrow-yielding backends can't carry scd2's row hash, so an explicit one is
     refused up front rather than failing deep inside dlt's normalize step."""

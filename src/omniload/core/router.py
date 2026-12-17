@@ -33,7 +33,7 @@ from omniload.error import ValidationError
 EXASOL_SESSION_SETUP = "ALTER SESSION SET TIME_ZONE = 'UTC'"
 # The backends Exasol is read with, the two the integration tests run. They read
 # through the SQLAlchemy engine, and so through the listener that puts each session in
-# UTC; adbcbridge and connectorx open a connection of their own, outside it.
+# UTC; adbcbridge, arrow_odbc and connectorx open a connection of their own, outside it.
 EXASOL_ENGINE_BACKENDS = ("sqlalchemy", "pyarrow")
 
 
@@ -396,11 +396,14 @@ class SqlSourceRouter:
         defer_table_reflect = False
         sql_backend = kwargs.get("sql_backend", "sqlalchemy")
         backend_kwargs: Dict[str, Any] | None = None
-        if sql_backend == "adbcbridge":
-            # ADBC over ODBC through adbcBridge: SQLAlchemy reflects and compiles,
-            # the ODBC driver reads, Arrow batches come out. Registered with dlt on
-            # first use so the optional dependency is only needed when selected.
-            from omniload.source.sql_database.adbcbridge import register
+        if sql_backend in ("adbcbridge", "arrow_odbc"):
+            # SQLAlchemy reflects and compiles, the ODBC driver reads, Arrow batches
+            # come out. Registered with dlt on first use so the optional dependency
+            # is only needed when selected.
+            if sql_backend == "adbcbridge":
+                from omniload.source.sql_database.adbcbridge import register
+            else:
+                from omniload.source.sql_database.arrow_odbc import register
 
             register()
             if kwargs.get("sql_odbc_uri"):
@@ -513,10 +516,10 @@ class SqlSourceRouter:
         if is_exasol and sql_backend not in EXASOL_ENGINE_BACKENDS:
             raise ValidationError(
                 f"Exasol cannot be read with --sql-backend {sql_backend}: it supports "
-                "only the pyarrow and sqlalchemy backends. adbcbridge and connectorx "
-                "read over a connection of their own, outside the session omniload "
-                "sets to UTC, which would load TIMESTAMP WITH LOCAL TIME ZONE values "
-                "shifted."
+                "only the pyarrow and sqlalchemy backends. adbcbridge, arrow_odbc and "
+                "connectorx read over a connection of their own, outside the session "
+                "omniload sets to UTC, which would load TIMESTAMP WITH LOCAL TIME ZONE "
+                "values shifted."
             )
 
         credentials = ConnectionStringCredentials(uri)

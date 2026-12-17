@@ -303,7 +303,7 @@ SCD2 compares the row values it receives, so anything that rewrites a value diff
 :::
 
 :::{note}
-SCD2 compares rows by a hash that dlt computes only for row-oriented data, so it does not work on data read as Arrow tables. For SCD2, SQL sources are read with the `sqlalchemy` backend, which omniload selects for you. Passing `--sql-backend pyarrow`, `--sql-backend connectorx` or `--sql-backend adbcbridge` alongside `scd2` is rejected, except for a `query:` table, which is read with `sqlalchemy` whichever backend you name.
+SCD2 compares rows by a hash that dlt computes only for row-oriented data, so it does not work on data read as Arrow tables. For SCD2, SQL sources are read with the `sqlalchemy` backend, which omniload selects for you. Passing `--sql-backend pyarrow`, `--sql-backend connectorx`, `--sql-backend adbcbridge` or `--sql-backend arrow_odbc` alongside `scd2` is rejected, except for a `query:` table, which is read with `sqlalchemy` whichever backend you name.
 :::
 
 (incremental-loading-upsert)=
@@ -353,7 +353,7 @@ omniload ingest \
 ```
 
 :::{caution}
-- An empty source table is handled according to the SQL backend. With `sqlalchemy` and `pyarrow`, which is the default, a run that reads no rows loads nothing and deletes nothing, so the destination keeps the rows it had. With `connectorx`, the same run deletes every row in the destination. A `query:` table is always read with `sqlalchemy`, and `adbcbridge` is not verified.
+- An empty source table is handled according to the SQL backend. With `sqlalchemy`, `arrow_odbc` and `pyarrow`, which is the default, a run that reads no rows loads nothing and deletes nothing, so the destination keeps the rows it had. With `connectorx`, the same run deletes every row in the destination. A `query:` table is always read with `sqlalchemy`, and `adbcbridge` is not verified.
 - A destination table loaded earlier with `delete+insert` keeps its incremental key as a merge key, and a later `cdc` run then deletes only among the values of that key it has read. Add `--full-refresh` to the first `cdc` run into such a table.
 - Masking a primary-key column with `--mask` changes the key rows are matched on. A mask that draws a fresh value per run deletes and inserts every row again on every run, and a mask that maps two keys to one value merges those rows.
 :::

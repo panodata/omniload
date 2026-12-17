@@ -22,6 +22,8 @@ from sqlalchemy.dialects import mssql, mysql, oracle, postgresql, sqlite
 from sqlalchemy.dialects.postgresql import psycopg
 
 from omniload import ValidationError
+from omniload.core.router import SqlSourceRouter
+from omniload.model import SqlBackend
 from omniload.source.sql_database import arrow_odbc as backend
 from omniload.source.sql_database.arrow_odbc import (
     BACKEND_NAME,
@@ -120,6 +122,39 @@ def read(columns, arrays, driver, name="postgresql", level="full"):
 
 
 # --- registration -----------------------------------------------------------
+
+
+def test_the_backend_is_a_command_line_choice():
+    assert SqlBackend(BACKEND_NAME) is SqlBackend.arrow_odbc
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        ({}, None),
+        ({"sql_odbc_uri": "Driver={x};"}, {"odbc_uri": "Driver={x};"}),
+    ],
+    ids=["derived", "given"],
+)
+def test_the_router_selects_the_loader(driver, monkeypatch, options, expected):
+    """Selecting the backend registers it, and the connection string goes along."""
+    driver()
+    monkeypatch.setattr(backend, "_registered", False)
+    seen = {}
+
+    def sql_table(**kwargs):
+        seen.update(kwargs)
+        return types.SimpleNamespace()
+
+    SqlSourceRouter(table_builder=sql_table).dlt_source(
+        uri="postgresql://u:p@localhost/db",
+        table="public.t",
+        sql_backend=BACKEND_NAME,
+        **options,
+    )
+    assert backend._registered
+    assert seen["backend"] == BACKEND_NAME
+    assert seen["backend_kwargs"] == expected
 
 
 def test_register_is_idempotent_and_reaches_dlt(driver):

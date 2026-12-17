@@ -35,6 +35,14 @@
   on the same server. An incremental job that keeps its `--pipelines-dir` loads
   only new rows into the newly targeted collection after the upgrade; run once
   with `--full-refresh` to load the older rows into it too.
+- SQL: `--sql-backend arrow_odbc` reads a SQL source through the database's ODBC
+  driver via [arrow-odbc](https://github.com/pacman82/arrow-odbc-py) and yields
+  Arrow record batches, with no Python row in between. It is tested with
+  CrateDB, Microsoft SQL Server and PostgreSQL, where it loads the values and
+  types the `pyarrow` backend does, with the exceptions the handbook lists.
+  Incremental keys, `append` and `merge` work as with the other backends, and
+  `scd2` is rejected. `--sql-odbc-uri` names any other database with an ODBC
+  driver. Installed with the `arrow-odbc` extra, part of `full`.
 - SQL: With `--sql-backend adbcbridge`, a password may hold any character. One
   with a `}`, or with a `{` at its start, broke the ODBC connection string derived
   from the source URI. For PostgreSQL and CrateDB, one with a `%` or a `+` was

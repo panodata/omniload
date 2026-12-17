@@ -12,6 +12,7 @@ rows through one of dlt's table-loader backends, selected with
 | `pyarrow` | Arrow tables built from Python rows | the SQLAlchemy driver | The default for most sources. |
 | `connectorx` | Arrow tables | ConnectorX, from the source URI | Needs `connectorx`. |
 | `adbcbridge` | Arrow record batches straight from the database's ODBC driver | [adbcBridge], an ADBC driver over ODBC | Needs `omniload[adbcbridge]` and an ODBC driver manager. |
+| `arrow_odbc` | Arrow record batches straight from the database's ODBC driver | [arrow-odbc], a generic ODBC reader | Needs `omniload[arrow-odbc]` and an ODBC driver manager. |
 
 Whatever the backend, SQLAlchemy still builds the query, so `--incremental-key`,
 `--interval-start`/`--interval-end`, `--sql-limit` and `--sql-exclude-columns`
@@ -49,9 +50,95 @@ omniload ingest \
     --sql-backend adbcbridge
 ```
 
-### The ODBC connection string
+### What to expect
 
-The backend derives the ODBC connection string from the source URI:
+- Column types come from the ODBC driver's description of the result, at the
+  precision the column declares: a PostgreSQL `TIMESTAMP(0)` arrives as a
+  second-precision timestamp, `TIMESTAMPTZ(3)` as milliseconds with a UTC zone.
+- `--page-size` sets the Arrow batch size the driver hands back.
+- An ODBC driver the driver manager cannot find fails before the first row,
+  with a message naming `OMNILOAD_ODBC_DRIVER_<FAMILY>` and `--sql-odbc-uri`;
+  register the driver in `odbcinst.ini` or point either of those at its library.
+- `scd2` is rejected with this backend, as with `pyarrow` and `connectorx`:
+  dlt computes the row hash SCD2 needs only for Python rows. A `query:` source
+  is read with `sqlalchemy` whatever backend is named.
+- adbcBridge's [compatibility matrix] records, per database and ODBC driver,
+  what the route reads and writes correctly.
+
+## `arrow_odbc`: arrow-odbc
+
+```shell
+pip install 'omniload[arrow-odbc]'
+```
+
+The `arrow_odbc` backend runs the query through the database's ODBC driver via
+[arrow-odbc] and yields Arrow record batches without a Python row in between. Like
+`adbcbridge`, it needs an ODBC driver manager and the database's ODBC driver, and
+the omniload container image has both for PostgreSQL and Microsoft SQL Server:
+
+```shell
+omniload ingest \
+    --source-uri 'mssql://user:password@localhost:1433/shop?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes' \
+    --source-table 'dbo.orders' \
+    --dest-uri 'duckdb:///warehouse.duckdb' \
+    --dest-table 'shop.orders' \
+    --sql-backend arrow_odbc
+```
+
+```shell
+omniload ingest \
+    --source-uri 'postgresql://user:password@localhost:5432/shop' \
+    --source-table 'public.orders' \
+    --dest-uri 'duckdb:///warehouse.duckdb' \
+    --dest-table 'shop.orders' \
+    --sql-backend arrow_odbc
+```
+
+It is tested with CrateDB, Microsoft SQL Server and PostgreSQL. Any other database
+is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
+{ref}`odbc-connection-string`.
+
+### What to expect from `arrow_odbc`
+
+- Values and column types are those of the `pyarrow` backend, with the exceptions
+  below. Timestamps have microseconds, so the seventh digit of a SQL Server
+  `datetime2` is cut.
+- Time-zone-aware columns load as UTC instants. On a database other than the tested
+  ones, such a column is refused if its driver returns it without a zone.
+- On other databases, an incremental cursor value is compared as ISO 8601 text, such
+  as `2024-02-29T13:45:10.000`, which the database has to accept for the type of the
+  column.
+- A PostgreSQL `interval` loads as PostgreSQL writes it, with calendar units kept
+  (`1 year 2 mons`), and a range loads as text (`[1,5)`).
+- PostgreSQL dates before Christ or after the year 9999, and a `NaN` in a `numeric`
+  column, fail the read.
+- With `--sql-reflection-level minimal`, columns keep the type the ODBC driver
+  gives them. A `numeric` without a declared precision is text there.
+- `--page-size` sets the largest number of rows in an Arrow batch. Batches of a table
+  with wide columns have fewer.
+- `scd2` is rejected with this backend, and a `query:` source is read with
+  `sqlalchemy`, as with `adbcbridge`.
+
+:::{note}
+A text or binary value may have up to 1 MiB. A larger one fails the read, and is
+never cut. Raise the limits, in bytes, with `OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE` and
+`OMNILOAD_ARROW_ODBC_MAX_BINARY_SIZE`. A connection string given with
+`--sql-odbc-uri` needs `MaxVarcharSize` and `MaxLongVarcharSize` as well for
+PostgreSQL and CrateDB, whose driver describes text as 8 KB or less without them.
+:::
+
+:::{tip}
+The PostgreSQL driver collects the whole result in memory before it returns the first
+row. For a large table, give the connection string with `--sql-odbc-uri` and add
+`UseDeclareFetch=1;`, which reads it in portions.
+:::
+
+(odbc-connection-string)=
+
+## The ODBC connection string
+
+The `adbcbridge` and `arrow_odbc` backends derive the ODBC connection string from
+the source URI:
 
 | Source URI | ODBC connection string |
 |---|---|
@@ -86,20 +173,6 @@ omniload ingest \
     --sql-odbc-uri 'Driver={PostgreSQL Unicode};Server=localhost;Port=15432;Database=doc;Uid=crate;'
 ```
 
-### What to expect
-
-- Column types come from the ODBC driver's description of the result, at the
-  precision the column declares: a PostgreSQL `TIMESTAMP(0)` arrives as a
-  second-precision timestamp, `TIMESTAMPTZ(3)` as milliseconds with a UTC zone.
-- `--page-size` sets the Arrow batch size the driver hands back.
-- An ODBC driver the driver manager cannot find fails before the first row,
-  with a message naming `OMNILOAD_ODBC_DRIVER_<FAMILY>` and `--sql-odbc-uri`;
-  register the driver in `odbcinst.ini` or point either of those at its library.
-- `scd2` is rejected with this backend, as with `pyarrow` and `connectorx`:
-  dlt computes the row hash SCD2 needs only for Python rows. A `query:` source
-  is read with `sqlalchemy` whatever backend is named.
-- adbcBridge's [compatibility matrix] records, per database and ODBC driver,
-  what the route reads and writes correctly.
-
 [adbcBridge]: https://github.com/singhpratech/adbcbridge
+[arrow-odbc]: https://arrow-odbc.readthedocs.io/
 [compatibility matrix]: https://adbcbridge.org/matrix/
