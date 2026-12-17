@@ -20,6 +20,7 @@ from dlt.sources.sql_database.helpers import get_table_loader_class
 from dlt.sources.sql_database.schema_types import table_to_columns
 from sqlalchemy.dialects import mssql, mysql, oracle, postgresql, sqlite
 from sqlalchemy.dialects.postgresql import psycopg, psycopg2
+from sqlalchemy_cratedb.dialect import CrateDialect
 from sqlalchemy_cratedb.type import FloatVector, ObjectArray
 
 from omniload import ValidationError
@@ -105,6 +106,7 @@ def engine_for(name):
         "mysql": mysql.dialect,
         "oracle": oracle.dialect,
         "sqlite": sqlite.dialect,
+        "crate": CrateDialect,
     }
     dialect = dialects[name]() if name in dialects else psycopg2.dialect()
     dialect.name = name
@@ -293,8 +295,14 @@ ITEMS = sa.Table(
             'WHERE "t%a"."a%b" LIKE \'50%\' AND "t%a".id > ? LIMIT ? OFFSET ?',
             ["3", "0"],
         ),
+        (
+            CrateDialect(),
+            'SELECT "t%a".id, "t%a"."a%b" FROM "t%a" '
+            'WHERE "t%a"."a%b" LIKE \'50%\' AND "t%a".id > ? LIMIT ?',
+            ["3"],
+        ),
     ],
-    ids=["postgresql", "mysql", "mssql", "oracle", "sqlite"],
+    ids=["postgresql", "mysql", "mssql", "oracle", "sqlite", "crate"],
 )
 def test_a_query_compiles_to_question_marks(dialect, expected, limit):
     style = dialect.paramstyle
@@ -656,6 +664,18 @@ def test_another_driver_error_passes_through(driver):
         list(loader({"id": sa.Integer}).load_rows())
 
 
+def test_another_connect_error_passes_through(driver):
+    """A refused login is not a missing driver."""
+    driver()
+
+    def connect(uri):
+        raise DriverError("FATAL: password authentication failed for user u")
+
+    sys.modules["arrow_odbc"].__dict__["connect"] = connect
+    with pytest.raises(DriverError, match="password authentication"):
+        list(loader({"id": sa.Integer}).load_rows())
+
+
 @pytest.mark.parametrize(
     ("name", "setting"),
     [("postgresql", "OMNILOAD_ODBC_DRIVER_POSTGRESQL"), ("db2", "--sql-odbc-uri")],
@@ -755,7 +775,9 @@ def test_an_engine_without_an_address_is_refused(driver):
     ids=["mssql", "postgresql", "oracle", "oracle-local"],
 )
 def test_an_instant_without_its_zone_is_refused(driver, name, sql_type):
-    with pytest.raises(ValidationError, match="'at' is time-zone-aware.*pyarrow"):
+    with pytest.raises(
+        ValidationError, match=r"^Column 'at' is time-zone-aware.*pyarrow"
+    ):
         read(
             {"at": sql_type},
             [pa.array([dt.datetime(2022, 1, 1)], pa.timestamp("us"))],
@@ -908,8 +930,8 @@ def test_a_uuid_is_in_lower_case_as_from_the_other_backends(driver, sql_type):
         ("postgresql", sa.types.NullType(), "CAST(t.v AS VARCHAR) AS anon_1"),
         ("postgresql", postgresql.DOUBLE_PRECISION(), "t.v"),
         ("postgresql", sa.Text(), "t.v"),
-        ("crate", sa.Numeric(10, 2), "CAST(t.v AS VARCHAR(15)) AS anon_1"),
-        ("crate", sa.DateTime(timezone=True), "CAST(t.v AS BIGINT) AS anon_1"),
+        ("crate", sa.Numeric(10, 2), "CAST(t.v AS STRING) AS anon_1"),
+        ("crate", sa.DateTime(timezone=True), "CAST(t.v AS LONG) AS anon_1"),
         ("crate", sa.Text(), "t.v"),
         ("mssql", sa.Numeric(10, 2), "t.v"),
         ("mssql", sa.Date(), "t.v"),
@@ -1002,6 +1024,12 @@ def test_a_numeric_takes_its_declared_type(driver, level):
     assert batch.column(0).to_pylist() == [Decimal("12.50")]
 
 
+def test_a_numeric_too_wide_for_decimal128_takes_decimal256(driver):
+    batch = read({"n": sa.Numeric(50, 2)}, [pa.array(["12.5"])], driver)
+    assert batch.schema.types == [pa.decimal256(50, 2)]
+    assert batch.column(0).to_pylist() == [Decimal("12.50")]
+
+
 @pytest.mark.parametrize(
     ("precision", "scale", "text"), [(3, -2, "12300"), (2, 5, "0.00012")]
 )
@@ -1064,4 +1092,19 @@ def test_closing_the_reader_releases_the_connection(driver):
     rows.close()
     del sys.modules["arrow_odbc"]
     gc.collect()
+    assert conn() is None
+
+
+def test_a_failed_read_releases_the_connection(driver):
+    """dlt keeps the exception, and its traceback the loader's frame."""
+    import gc
+    import weakref
+
+    holder = [driver(pa.record_batch({"a": [1], "b": [2]}))]
+    conn = weakref.ref(holder[0])
+    sys.modules["arrow_odbc"].__dict__["connect"] = lambda uri: holder.pop()
+    with pytest.raises(ValidationError, match="2 columns") as info:
+        list(loader({"id": sa.Integer}).load_rows())
+    gc.collect()
+    assert info.value.__traceback__ is not None
     assert conn() is None
