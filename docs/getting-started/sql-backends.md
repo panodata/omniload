@@ -195,7 +195,9 @@ For PostgreSQL and CrateDB:
 - TLS is asked for as libpq would ask for it. The URI's `sslmode` comes first, that
   of a `cratedb://` URI included, and a `crate://` URI's `ssl=true` becomes
   `SSLmode=require`. Without either, the string takes `PGSSLMODE` from the
-  environment, or else has `SSLmode=prefer`: TLS where the server offers it.
+  environment, or else has `SSLmode=prefer`: TLS where the server offers it. A mode
+  goes to the driver in lower case, and one libpq does not know is refused, since the
+  driver reads either as `disable`.
 - A host and port in a PostgreSQL URI's query string (`?host=db&port=6432`,
   `?host=db:6432`, or a socket directory) are where the driver connects. Several
   hosts need `--sql-odbc-uri`.

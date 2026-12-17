@@ -36,6 +36,10 @@ DEFAULT_DRIVERS: dict[str, str] = {
 CRATEDB_HTTP_PORT = 4200
 CRATEDB_PG_PORT = 5432
 
+#: The TLS modes libpq knows. psqlodbc reads any other value, one of these in another
+#: case included, as ``disable``, and connects without TLS.
+SSL_MODES = ("disable", "allow", "prefer", "require", "verify-ca", "verify-full")
+
 
 def family_of_dialect(backend: str) -> str | None:
     """Name the database family of a SQLAlchemy dialect, if it is one known here."""
@@ -182,7 +186,7 @@ def odbc_uri_from_url(
             parts.append(_psqlodbc_name("Database", url.database))
         if url.username:
             parts.append(_psqlodbc_name("Uid", url.username))
-    parts.append(_keyword("SSLmode", sslmode or _sslmode(url)))
+    parts.append(_keyword("SSLmode", _sslmode(url, sslmode)))
     if url.password:
         parts.append(_psqlodbc_password(url.password))
     # psqlodbc on Windows turns each `\n` of a text value into `\r\n` unless told not to.
@@ -200,19 +204,33 @@ def _query_value(url: URL, key: str) -> str | None:
     return ",".join(value)
 
 
-def _sslmode(url: URL) -> str:
+def _sslmode(url: URL, sslmode: str | None = None) -> str:
     """TLS as libpq would ask for it: as the source URI says, else as ``PGSSLMODE``
     says, else where the server offers it.
 
     psqlodbc's own default is to never ask, and it reads no environment. A CrateDB URI
-    may ask with ``ssl=true``.
+    may ask with ``ssl=true``. ``sslmode`` is the URI's own where the URL has lost it.
     """
-    sslmode = _query_value(url, "sslmode")
+    sslmode = sslmode or _query_value(url, "sslmode")
     if sslmode:
-        return sslmode
+        return _known_sslmode(sslmode, "The source URI's 'sslmode'")
     if url.get_backend_name() == "crate" and asbool(_query_value(url, "ssl")):
         return "require"
-    return os.environ.get("PGSSLMODE") or "prefer"
+    environment = os.environ.get("PGSSLMODE")
+    if environment:
+        return _known_sslmode(environment, "PGSSLMODE")
+    return "prefer"
+
+
+def _known_sslmode(sslmode: str, origin: str) -> str:
+    """A TLS mode in the lower case psqlodbc reads, or a refusal."""
+    mode = sslmode.lower()
+    if mode not in SSL_MODES:
+        raise ValidationError(
+            f"{origin} is {sslmode!r}, which is not one of {', '.join(SSL_MODES)}. "
+            "The ODBC driver would connect without TLS."
+        )
+    return mode
 
 
 def _postgresql_address(url: URL, backend_name: str) -> tuple[str, int | str | None]:

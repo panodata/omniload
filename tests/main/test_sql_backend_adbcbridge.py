@@ -181,9 +181,41 @@ def test_pgsslmode_applies_where_the_uri_names_no_tls(monkeypatch, uri, mode):
 
 
 @pytest.mark.parametrize(
+    ("uri", "pgsslmode", "mode"),
+    [
+        ("postgresql://u@h/d?sslmode=Require", None, "require"),
+        ("crate://u@h/?sslmode=VERIFY-CA", None, "verify-ca"),
+        ("postgresql://u@h/d", "Verify-Full", "verify-full"),
+    ],
+)
+def test_a_tls_mode_reaches_psqlodbc_in_lower_case(monkeypatch, uri, pgsslmode, mode):
+    """psqlodbc reads a mode in any other case as `disable`."""
+    if pgsslmode:
+        monkeypatch.setenv("PGSSLMODE", pgsslmode)
+    assert f";SSLmode={mode};" in odbc_uri_from_url(uri)
+
+
+@pytest.mark.parametrize(
+    ("uri", "pgsslmode", "named"),
+    [
+        ("postgresql://u@h/d?sslmode=on", None, "sslmode"),
+        ("crate://u@h/?sslmode=verify_full", None, "sslmode"),
+        ("postgresql://u@h/d", "strict", "PGSSLMODE"),
+    ],
+)
+def test_a_tls_mode_libpq_does_not_know_is_refused(monkeypatch, uri, pgsslmode, named):
+    """psqlodbc would read it as `disable`, and connect without TLS."""
+    if pgsslmode:
+        monkeypatch.setenv("PGSSLMODE", pgsslmode)
+    with pytest.raises(ValidationError, match=named):
+        odbc_uri_from_url(uri)
+
+
+@pytest.mark.parametrize(
     ("sslmode", "ssl"),
     [
         ("verify-full", "true"),
+        ("Verify-Full", "true"),
         ("verify-ca", "true"),
         ("require", "true"),
         ("prefer", "false"),
@@ -212,7 +244,7 @@ def test_a_cratedb_uri_keeps_its_sslmode_through_the_router(monkeypatch, sslmode
 
     _stub_adbcbridge(monkeypatch, connect)
     list(_loader(engine, chunk_size=100).load_rows(seen["backend_kwargs"]))
-    assert f";SSLmode={sslmode};" in seen["connect"].pop("uri")
+    assert f";SSLmode={sslmode.lower()};" in seen["connect"].pop("uri")
     assert seen["connect"] == {"autocommit": True, "batch_size": 100}
 
 
