@@ -3,6 +3,7 @@ import math
 import random
 import unittest
 from datetime import date, datetime
+from decimal import Decimal
 
 import duckdb
 import pyarrow as pa
@@ -180,12 +181,15 @@ class TestMaskingEngine(unittest.TestCase):
         self.assertEqual(result, 40)
 
         # A value that is not a number cannot be masked: fail without naming it.
-        for text in ("not_a_number", ""):
-            with self.assertRaises(ValueError) as raised:
-                self.engine._round_number(text, 10)
-            self.assertIn("round", str(raised.exception))
-            if text:
-                self.assertNotIn(text, str(raised.exception))
+        with self.assertRaises(ValueError) as raised:
+            self.engine._round_number("not_a_number", 10)
+        self.assertIn("round", str(raised.exception))
+        self.assertNotIn("not_a_number", str(raised.exception))
+        # dlt follows `__context__` into `trace.pickle`.
+        self.assertIsNone(raised.exception.__context__)
+
+        # An empty string has nothing to hide and loads as NULL.
+        self.assertIsNone(self.engine._round_number("", 10))
 
         # Test None handling
         self.assertIsNone(self.engine._round_number(None, 10))
@@ -198,12 +202,14 @@ class TestMaskingEngine(unittest.TestCase):
         self.assertEqual(result, "200-300")
 
         # A value that is not a number cannot be masked: fail without naming it.
-        for text in ("not_a_number", ""):
-            with self.assertRaises(ValueError) as raised:
-                self.engine._range_mask(text, 100)
-            self.assertIn("range", str(raised.exception))
-            if text:
-                self.assertNotIn(text, str(raised.exception))
+        with self.assertRaises(ValueError) as raised:
+            self.engine._range_mask("not_a_number", 100)
+        self.assertIn("range", str(raised.exception))
+        self.assertNotIn("not_a_number", str(raised.exception))
+        self.assertIsNone(raised.exception.__context__)
+
+        # An empty string has nothing to hide and loads as NULL.
+        self.assertIsNone(self.engine._range_mask("", 100))
 
         # Test None handling
         self.assertIsNone(self.engine._range_mask(None, 100))
@@ -224,12 +230,14 @@ class TestMaskingEngine(unittest.TestCase):
         self.assertIsInstance(result, float)
 
         # A value that is not a number cannot be masked: fail without naming it.
-        for text in ("not_a_number", ""):
-            with self.assertRaises(ValueError) as raised:
-                self.engine._add_noise(text, 0.1)
-            self.assertIn("noise", str(raised.exception))
-            if text:
-                self.assertNotIn(text, str(raised.exception))
+        with self.assertRaises(ValueError) as raised:
+            self.engine._add_noise("not_a_number", 0.1)
+        self.assertIn("noise", str(raised.exception))
+        self.assertNotIn("not_a_number", str(raised.exception))
+        self.assertIsNone(raised.exception.__context__)
+
+        # An empty string has nothing to hide and loads as NULL.
+        self.assertIsNone(self.engine._add_noise("", 0.1))
 
         # Test None handling
         self.assertIsNone(self.engine._add_noise(None, 0.1))
@@ -247,13 +255,19 @@ class TestMaskingEngine(unittest.TestCase):
         result = self.engine._year_only("2024-03-15")
         self.assertEqual(result, 2024)
 
+        # An eight-digit date, as a CSV reader may hand it over.
+        self.assertEqual(self.engine._year_only(19900515), 1990)
+        self.assertEqual(self.engine._year_only("19900515"), 1990)
+
         # A value that is not a date cannot be masked: fail without naming it.
-        for text in ("not_a_date", ""):
-            with self.assertRaises(ValueError) as raised:
-                self.engine._year_only(text)
-            self.assertIn("year_only", str(raised.exception))
-            if text:
-                self.assertNotIn(text, str(raised.exception))
+        with self.assertRaises(ValueError) as raised:
+            self.engine._year_only("not_a_date")
+        self.assertIn("year_only", str(raised.exception))
+        self.assertNotIn("not_a_date", str(raised.exception))
+        self.assertIsNone(raised.exception.__context__)
+
+        # An empty string has nothing to hide and loads as NULL.
+        self.assertIsNone(self.engine._year_only(""))
 
         # Test None handling
         self.assertIsNone(self.engine._year_only(None))
@@ -271,13 +285,19 @@ class TestMaskingEngine(unittest.TestCase):
         result = self.engine._month_year("2024-03-15")
         self.assertEqual(result, "2024-03")
 
+        # An eight-digit date, as a CSV reader may hand it over.
+        self.assertEqual(self.engine._month_year(19900515), "1990-05")
+        self.assertEqual(self.engine._month_year("19900515"), "1990-05")
+
         # A value that is not a date cannot be masked: fail without naming it.
-        for text in ("not_a_date", ""):
-            with self.assertRaises(ValueError) as raised:
-                self.engine._month_year(text)
-            self.assertIn("month_year", str(raised.exception))
-            if text:
-                self.assertNotIn(text, str(raised.exception))
+        with self.assertRaises(ValueError) as raised:
+            self.engine._month_year("not_a_date")
+        self.assertIn("month_year", str(raised.exception))
+        self.assertNotIn("not_a_date", str(raised.exception))
+        self.assertIsNone(raised.exception.__context__)
+
+        # An empty string has nothing to hide and loads as NULL.
+        self.assertIsNone(self.engine._month_year(""))
 
         # Test None handling
         self.assertIsNone(self.engine._month_year(None))
@@ -290,16 +310,51 @@ class TestMaskingEngine(unittest.TestCase):
         result = self.engine._date_shift("2024-03-15", 0)
         self.assertEqual(result, "2024-03-15")
 
+        # An eight-digit date, as a CSV reader may hand it over.
+        self.assertEqual(self.engine._date_shift(19900515, 0), "1990-05-15")
+        self.assertEqual(self.engine._date_shift("19900515", 0), "1990-05-15")
+        self.assertEqual(
+            self.engine._as_date(19900515, "date_shift"), datetime(1990, 5, 15)
+        )
+
         # A value that is not a date cannot be masked: fail without naming it.
-        for text in ("not_a_date", ""):
-            with self.assertRaises(ValueError) as raised:
-                self.engine._date_shift(text, 30)
-            self.assertIn("date_shift", str(raised.exception))
-            if text:
-                self.assertNotIn(text, str(raised.exception))
+        with self.assertRaises(ValueError) as raised:
+            self.engine._date_shift("not_a_date", 30)
+        self.assertIn("date_shift", str(raised.exception))
+        self.assertNotIn("not_a_date", str(raised.exception))
+        self.assertIsNone(raised.exception.__context__)
+
+        # An empty string has nothing to hide and loads as NULL.
+        self.assertIsNone(self.engine._date_shift("", 30))
 
         # Test None handling
         self.assertIsNone(self.engine._date_shift(None, 30))
+
+    def test_random_masks_decimals_dates_and_datetimes(self):
+        random.seed(42)
+
+        # A Decimal stays a Decimal of a similar magnitude, not its text.
+        value = Decimal("1234.56")
+        result = self.engine._random_replace(value)
+        self.assertIs(type(result), Decimal)
+        self.assertNotEqual(result, value)
+        self.assertTrue(0 <= result < value * 3)
+
+        day = date(2024, 3, 15)
+        result = self.engine._random_replace(day)
+        self.assertIs(type(result), date)
+        self.assertNotEqual(result, day)
+
+        moment = datetime(2024, 3, 15, 10, 30, 45)
+        result = self.engine._random_replace(moment)
+        self.assertIs(type(result), datetime)
+        self.assertNotEqual(result, moment)
+
+        # An all-zero shift would leave the value in clear, so it never draws one.
+        random.seed(0)
+        for _ in range(100):
+            self.assertNotEqual(self.engine._random_replace(day), day)
+            self.assertNotEqual(self.engine._random_replace(moment), moment)
 
     def test_get_masking_function(self):
         # Test hash algorithms
@@ -435,28 +490,42 @@ class TestCreateMaskingMapper(unittest.TestCase):
         # clear: the message names the column and the mask, never the value.
         mapper = create_masking_mapper(["note:round:10"])
 
-        for text in ("Alice's private note", ""):
-            with self.assertRaises(ValueError) as raised:
-                mapper({"note": text, "id": 1})
-            message = str(raised.exception)
-            self.assertIn("note", message)
-            self.assertIn("round", message)
-            if text:
-                self.assertNotIn(text, message)
+        text = "Alice's private note"
+        with self.assertRaises(ValueError) as raised:
+            mapper({"note": text, "id": 1})
+        message = str(raised.exception)
+        self.assertIn("note", message)
+        self.assertIn("round", message)
+        self.assertNotIn(text, message)
+        # dlt follows `__context__` even when the cause is suppressed, so the
+        # parsing error must not carry the value as its context.
+        cause = raised.exception.__cause__
+        assert isinstance(cause, ValueError)
+        self.assertIsNone(cause.__context__)
+
+        # An empty string hides nothing: it loads as NULL.
+        result = mapper({"note": "", "id": 1})
+        self.assertIsNone(result["note"])
 
     def test_a_text_value_a_numeric_mask_cannot_read_fails_an_arrow_item(self):
         import pyarrow as pa
 
         mapper = create_masking_mapper(["note:round:10"])
         for kind in (pa.table, pa.record_batch):
-            for text in ("Alice's private note", ""):
-                item = kind({"note": [text], "id": [1]})
-                with self.assertRaises(ValueError) as raised:
-                    mapper(item)
-                message = str(raised.exception)
-                self.assertIn("round", message)
-                if text:
-                    self.assertNotIn(text, message)
+            text = "Alice's private note"
+            item = kind({"note": [text], "id": [1]})
+            with self.assertRaises(ValueError) as raised:
+                mapper(item)
+            message = str(raised.exception)
+            self.assertIn("round", message)
+            self.assertNotIn(text, message)
+
+            # An empty string hides nothing: it loads as NULL.
+            empty = mapper(kind({"note": [""], "id": [1]}))
+            self.assertEqual(empty.column("note").to_pylist(), [None])
+            alone = mapper(kind({"note": [""]}))
+            self.assertEqual(alone.schema.field("note").type, pa.string())
+            self.assertEqual(alone.column("note").to_pylist(), [None])
 
     def test_create_masking_mapper_arrow_items(self):
         import pyarrow as pa
@@ -914,6 +983,37 @@ class TestMaskingArrowParity(unittest.TestCase):
             mapper = create_masking_mapper([f"v:{algorithm}"])
             result = mapper(pa.table({"v": array}))
             self.assertEqual(result.num_rows, 2)
+
+    def test_random_masks_arrow_decimal_date_and_timestamp_columns(self):
+        import pyarrow as pa
+
+        day = date(2024, 3, 15)
+        moment = datetime(2024, 3, 15, 10, 30, 45)
+        amount = Decimal("1234.56")
+        for kind in (pa.Table, pa.RecordBatch):
+            result = create_masking_mapper(["d:random"])(
+                kind.from_arrays([pa.array([day])], ["d"])
+            )
+            self.assertTrue(pa.types.is_date(result.schema.field("d").type))
+            masked = result.column("d")[0].as_py()
+            self.assertIs(type(masked), date)
+            self.assertNotEqual(masked, day)
+
+            result = create_masking_mapper(["d:random"])(
+                kind.from_arrays([pa.array([moment], pa.timestamp("us"))], ["d"])
+            )
+            self.assertEqual(result.schema.field("d").type, pa.timestamp("us"))
+            masked = result.column("d")[0].as_py()
+            self.assertIs(type(masked), datetime)
+            self.assertNotEqual(masked, moment)
+
+            result = create_masking_mapper(["d:random"])(
+                kind.from_arrays([pa.array([amount], pa.decimal128(10, 2))], ["d"])
+            )
+            self.assertTrue(pa.types.is_decimal(result.schema.field("d").type))
+            masked = result.column("d")[0].as_py()
+            self.assertIs(type(masked), Decimal)
+            self.assertNotEqual(masked, amount)
 
     def test_masked_values_inference_cannot_hold_keep_the_column_type(self):
         import pyarrow as pa

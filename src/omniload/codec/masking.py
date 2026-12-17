@@ -197,7 +197,23 @@ class MaskingEngine:
         if value is None:
             return value
 
-        if isinstance(value, (int, float)):
+        if isinstance(value, Decimal):
+            # A randomized value of similar magnitude, kept a Decimal.
+            return Decimal(str(random.uniform(0, float(abs(value)) * 2)))
+        elif isinstance(value, datetime):
+            # Shift by whole days and seconds, kept a datetime. An out-of-range
+            # shift fails the run rather than loading the value in clear.
+            shift = timedelta(
+                days=random.randint(1, 365) * random.choice((-1, 1)),
+                seconds=random.randint(1, 86_400) * random.choice((-1, 1)),
+            )
+            return value + shift
+        elif isinstance(value, date):
+            # Shift by whole days, kept a date. An out-of-range shift fails the
+            # run rather than loading the value in clear.
+            shift_days = random.randint(1, 365) * random.choice((-1, 1))
+            return value + timedelta(days=shift_days)
+        elif isinstance(value, (int, float)):
             # Generate random number in similar range
             if isinstance(value, int):
                 magnitude = len(str(abs(value)))
@@ -233,21 +249,32 @@ class MaskingEngine:
     # Numeric masking
     def _as_number(self, value: Any, algorithm: str) -> float:
         """Read `value` as a number, or fail without printing the value."""
+        number = None
+        # Raised after the `except` block: dlt follows `__context__`, which an
+        # error raised while handling another one would set to that one, whose
+        # message can name the value.
         try:
-            return float(value)
+            number = float(value)
         except (ValueError, TypeError):
+            pass
+        if number is None:
             raise ValueError(
                 f"Cannot apply {algorithm!r} mask: the value is not a number "
                 f"(got {type(value).__name__})"
-            ) from None
+            )
+        return number
 
     def _round_number(self, value: Any, precision: int) -> Any:
+        if _is_empty_string(value):
+            return None
         if _loads_as_null(value):
             return value
         num = self._as_number(value, "round")
         return round(num / precision) * precision
 
     def _range_mask(self, value: Any, bucket_size: int) -> Any:
+        if _is_empty_string(value):
+            return None
         if _loads_as_null(value):
             return value
         num = self._as_number(value, "range")
@@ -256,6 +283,8 @@ class MaskingEngine:
         return f"{lower}-{upper}"
 
     def _add_noise(self, value: Any, noise_level: float) -> Any:
+        if _is_empty_string(value):
+            return None
         if _loads_as_null(value):
             return value
         num = self._as_number(value, "noise")
@@ -267,24 +296,42 @@ class MaskingEngine:
 
     # Date masking
     def _as_date(self, value: Any, algorithm: str) -> datetime:
-        """Read `value` as a date string, or fail without printing the value."""
-        try:
-            from dateutil import parser
+        """Read `value` as a date, or fail without printing the value.
 
-            if not isinstance(value, str):
-                raise TypeError("not a date string")
-            return parser.parse(value)
+        An eight-digit integer or digit-only string reads as `%Y%m%d`, as a CSV
+        reader may hand `19900515` over; other strings go to dateutil.
+        """
+        from dateutil import parser
+
+        parsed = None
+        # Raised after the `except` block, for the reason `_as_number` gives.
+        try:
+            if (
+                isinstance(value, int)
+                and not isinstance(value, bool)
+                and 10_000_000 <= value <= 99_999_999
+            ) or (isinstance(value, str) and len(value) == 8 and value.isdigit()):
+                parsed = datetime.strptime(str(value), "%Y%m%d")
+            elif isinstance(value, str):
+                parsed = parser.parse(value)
+            else:
+                raise TypeError("not a date")
         except (ValueError, TypeError):
+            pass
+        if parsed is None:
             raise ValueError(
                 f"Cannot apply {algorithm!r} mask: the value is not a date "
                 f"(got {type(value).__name__})"
-            ) from None
+            )
+        return parsed
 
     def _date_shift(self, value: Any, max_days: int) -> Any:
         if isinstance(value, (date, datetime)):
             shift_days = random.randint(-max_days, max_days)
             return value + timedelta(days=shift_days)
 
+        if _is_empty_string(value):
+            return None
         if _loads_as_null(value):
             return value
 
@@ -298,6 +345,8 @@ class MaskingEngine:
         if isinstance(value, (date, datetime)):
             return value.year
 
+        if _is_empty_string(value):
+            return None
         if _loads_as_null(value):
             return value
 
@@ -307,6 +356,8 @@ class MaskingEngine:
         if isinstance(value, (date, datetime)):
             return f"{value.year}-{value.month:02d}"
 
+        if _is_empty_string(value):
+            return None
         if _loads_as_null(value):
             return value
 
@@ -330,6 +381,14 @@ def non_deterministic_masks(mask_configs: list[str]) -> list[str]:
         if algorithm.lower() in NON_DETERMINISTIC_ALGORITHMS:
             unstable.append(config)
     return unstable
+
+
+def _is_empty_string(value: Any) -> bool:
+    """Whether `value` is an empty string, which has nothing to hide.
+
+    The numeric and date masks load it as NULL rather than failing the run.
+    """
+    return isinstance(value, str) and not value
 
 
 def _loads_as_null(value: Any) -> bool:
