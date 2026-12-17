@@ -329,9 +329,8 @@ def _without_loss(schema: pa.Schema) -> pa.Schema:
     return pa.schema([field.with_type(corrected(field.type)) for field in schema])
 
 
-def _declared_type(column: sa.ColumnElement[t.Any]) -> t.Any:
-    """The type of a column, looking through a PostgreSQL domain."""
-    sql_type = column.type
+def _declared_type(sql_type: t.Any) -> t.Any:
+    """The type of a column or an array element, looking through a domain."""
     while isinstance(sql_type, postgresql.DOMAIN):
         sql_type = sql_type.data_type
     return sql_type
@@ -355,8 +354,11 @@ def _selected(
     Text passes through both as it is. It has a length wherever there is a longest
     one: the driver describes text without one at the size limit, and the read buffer
     is sized by that.
+
+    The alias is an anonymous one. Under the name of the column, an `ORDER BY` on that
+    name would sort the text, and a limited read would return the wrong rows.
     """
-    sql_type = _declared_type(column)
+    sql_type = _declared_type(column.type)
     selected: sa.ColumnElement[t.Any]
     if _is_exact_number(sql_type) and family in UTC_SESSION:
         length = None
@@ -371,12 +373,17 @@ def _selected(
     elif isinstance(sql_type, postgresql.BIT):
         selected = sa.cast(column, sa.String(sql_type.length))
     elif isinstance(sql_type, sa.ARRAY):
-        selected = sa.cast(sa.func.to_json(column), sa.String())
+        elements: sa.ColumnElement[t.Any] = column
+        if _is_exact_number(_declared_type(sql_type.item_type)):
+            # As strings, which is how dlt writes them: a JSON number may be read
+            # as a floating-point one.
+            elements = sa.cast(column, postgresql.ARRAY(sa.Text()))
+        selected = sa.cast(sa.func.to_json(elements), sa.String())
     elif isinstance(sql_type, postgresql.OID):
         selected = sa.cast(column, sa.BigInteger())
     else:
         return column
-    return selected.label(str(column.name))
+    return selected.label(None)
 
 
 def _is_zone_aware(sql_type: t.Any) -> bool:
@@ -393,7 +400,7 @@ def _normalize(
     array: pa.Array, column: sa.ColumnElement[t.Any], family: str | None
 ) -> pa.Array:
     """Undo what an ODBC driver does to a value before dlt's types are applied."""
-    sql_type = _declared_type(column)
+    sql_type = _declared_type(column.type)
     is_text = pa.types.is_string(array.type) or pa.types.is_large_string(array.type)
     if (
         is_text

@@ -112,7 +112,7 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
   (`1 year 2 mons`), and a range loads as text (`[1,5)`).
 - PostgreSQL dates before Christ or after the year 9999, and a `NaN` in a `numeric`
   column, fail the read.
-- With `--sql-reflection-level minimal`, columns keep the type the ODBC driver
+- With `--sql-reflection-level minimal`, most columns keep the type the ODBC driver
   gives them. A `numeric` without a declared precision is text there.
 - `--page-size` sets the largest number of rows in an Arrow batch. Batches of a table
   with wide columns have fewer.

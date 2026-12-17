@@ -31,6 +31,7 @@ from omniload.source.sql_database.arrow_odbc import (
     compile_with_parameters,
     register,
 )
+from omniload.source.sql_database.callbacks import limit_callback
 from omniload.source.sql_database.odbc import family_of_dialect, odbc_uri_from_url
 
 UTC = dt.timezone.utc
@@ -376,7 +377,7 @@ def test_an_incremental_range_reaches_the_driver_in_order(driver):
         query_adapter_callback=lambda query, table: query.limit(3),
     ).load_rows()
     assert " ".join(conn.read["query"].split()) == (
-        "SELECT CAST(t.seen AS VARCHAR(64)) AS seen, t.id FROM t "
+        "SELECT CAST(t.seen AS VARCHAR(64)) AS anon_1, t.id FROM t "
         "WHERE t.seen >= ? AND t.seen < ? ORDER BY t.seen ASC LIMIT ?"
     )
     assert conn.read["parameters"] == [
@@ -388,6 +389,16 @@ def test_an_incremental_range_reaches_the_driver_in_order(driver):
 
 
 # --- connection, session and read -------------------------------------------
+
+
+def test_a_limited_read_is_in_the_order_of_the_column_not_of_its_text(driver):
+    """As text, 10 comes before 2, and the cursor would move past 2 for good."""
+    conn = driver(PLENTY.slice(0, 0))
+    adapter = limit_callback(2, "n")
+    list(loader({"n": sa.Numeric(10, 0)}, query_adapter_callback=adapter).load_rows())
+    assert " ".join(conn.read["query"].split()) == (
+        "SELECT CAST(t.n AS VARCHAR(13)) AS anon_1 FROM t ORDER BY t.n LIMIT ?"
+    )
 
 
 def test_text_sizes_reach_the_postgresql_driver_only_on_request():
@@ -673,26 +684,35 @@ def test_a_uuid_is_in_lower_case_as_from_the_other_backends(driver, sql_type):
 @pytest.mark.parametrize(
     ("name", "sql_type", "expected"),
     [
-        ("postgresql", sa.Date(), "CAST(t.v AS VARCHAR(64)) AS v"),
-        ("postgresql", sa.DateTime(timezone=True), "CAST(t.v AS VARCHAR(64)) AS v"),
-        ("postgresql", postgresql.MONEY(), "CAST(t.v AS VARCHAR(64)) AS v"),
-        ("postgresql", postgresql.BIT(5), "CAST(t.v AS VARCHAR(5)) AS v"),
-        ("postgresql", postgresql.OID(), "CAST(t.v AS BIGINT) AS v"),
+        ("postgresql", sa.Date(), "CAST(t.v AS VARCHAR(64)) AS anon_1"),
+        (
+            "postgresql",
+            sa.DateTime(timezone=True),
+            "CAST(t.v AS VARCHAR(64)) AS anon_1",
+        ),
+        ("postgresql", postgresql.MONEY(), "CAST(t.v AS VARCHAR(64)) AS anon_1"),
+        ("postgresql", postgresql.BIT(5), "CAST(t.v AS VARCHAR(5)) AS anon_1"),
+        ("postgresql", postgresql.OID(), "CAST(t.v AS BIGINT) AS anon_1"),
         (
             "postgresql",
             postgresql.ARRAY(sa.Integer),
-            "CAST(to_json(t.v) AS VARCHAR) AS v",
+            "CAST(to_json(t.v) AS VARCHAR) AS anon_1",
         ),
-        ("postgresql", sa.Numeric(10, 2), "CAST(t.v AS VARCHAR(15)) AS v"),
-        ("postgresql", sa.Numeric(), "CAST(t.v AS VARCHAR) AS v"),
+        (
+            "postgresql",
+            postgresql.ARRAY(sa.Numeric),
+            "CAST(to_json(CAST(t.v AS TEXT[])) AS VARCHAR) AS anon_1",
+        ),
+        ("postgresql", sa.Numeric(10, 2), "CAST(t.v AS VARCHAR(15)) AS anon_1"),
+        ("postgresql", sa.Numeric(), "CAST(t.v AS VARCHAR) AS anon_1"),
         (
             "postgresql",
             postgresql.DOMAIN("d", postgresql.DOMAIN("e", sa.Date())),
-            "CAST(t.v AS VARCHAR(64)) AS v",
+            "CAST(t.v AS VARCHAR(64)) AS anon_1",
         ),
         ("postgresql", postgresql.DOUBLE_PRECISION(), "t.v"),
         ("postgresql", sa.Text(), "t.v"),
-        ("crate", sa.Numeric(10, 2), "CAST(t.v AS VARCHAR(15)) AS v"),
+        ("crate", sa.Numeric(10, 2), "CAST(t.v AS VARCHAR(15)) AS anon_1"),
         # CrateDB writes a timestamp as text in milliseconds since the epoch.
         ("crate", sa.DateTime(timezone=True), "t.v"),
         ("mssql", sa.Numeric(10, 2), "t.v"),
@@ -784,6 +804,17 @@ def test_a_numeric_takes_its_declared_type(driver, level):
     batch = read({"n": sa.Numeric(10, 2)}, [pa.array(["12.5"])], driver, level=level)
     assert batch.schema.types == [pa.decimal128(10, 2)]
     assert batch.column(0).to_pylist() == [Decimal("12.50")]
+
+
+@pytest.mark.parametrize(
+    ("precision", "scale", "text"), [(3, -2, "12300"), (2, 5, "0.00012")]
+)
+def test_a_numeric_may_have_a_scale_outside_its_precision(
+    driver, precision, scale, text
+):
+    batch = read({"n": sa.Numeric(precision, scale)}, [pa.array([text])], driver)
+    assert batch.schema.types == [pa.decimal128(precision, scale)]
+    assert batch.column(0).to_pylist() == [Decimal(text)]
 
 
 def test_a_numeric_without_precision_is_exact_or_refused(driver):
