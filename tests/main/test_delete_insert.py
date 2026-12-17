@@ -6,8 +6,10 @@ import sqlite3
 import dlt
 import duckdb
 import pytest
+from dlt.extract.exceptions import DataItemRequiredForDynamicTableHints
 
 from omniload import ValidationError, run_ingest
+from omniload.api import _has_table_key
 from omniload.core.factory import SourceDestinationFactory
 
 
@@ -71,6 +73,34 @@ class _SourceWithMergeKey:
         return rows()
 
 
+class _DynamicHintsResource:
+    def __init__(self, hints):
+        self._hints = hints
+
+    def compute_table_schema(self):
+        raise DataItemRequiredForDynamicTableHints("rows", "columns")
+
+
+class _SourceWithMixedKeys:
+    def handles_incrementality(self) -> bool:
+        return False
+
+    def dlt_source(self, uri, table, **kwargs):
+        @dlt.resource(name="keyed", primary_key="id")
+        def keyed():
+            yield [{"id": 1}]
+
+        @dlt.resource(name="unkeyed")
+        def unkeyed():
+            yield [{"id": 2}]
+
+        @dlt.source
+        def both():
+            return keyed(), unkeyed()
+
+        return both()
+
+
 def _run(tmp_path, monkeypatch, source, **kwargs):
     destination = tmp_path / "warehouse.duckdb"
     monkeypatch.setattr(SourceDestinationFactory, "get_source", lambda self: source)
@@ -100,6 +130,27 @@ def test_delete_insert_skips_resources_without_an_incremental(tmp_path, monkeypa
     )
 
     assert _warehouse_rows(tmp_path) == [(1, "a"), (2, "b")]
+
+
+def test_dynamic_hints_use_only_the_known_keys():
+    assert not _has_table_key(_DynamicHintsResource({}))
+    assert _has_table_key(_DynamicHintsResource({"primary_key": "id"}))
+    assert _has_table_key(_DynamicHintsResource({"merge_key": "id"}))
+
+
+def test_delete_insert_refuses_a_mixed_source_with_an_unkeyed_table(
+    tmp_path, monkeypatch
+):
+    with pytest.raises(
+        ValidationError,
+        match="'delete\\+insert' needs a primary or merge key",
+    ):
+        _run(
+            tmp_path,
+            monkeypatch,
+            _SourceWithMixedKeys(),
+            incremental_strategy="delete+insert",
+        )
 
 
 def test_delete_insert_without_any_key_is_refused(tmp_path, monkeypatch):

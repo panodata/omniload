@@ -191,7 +191,7 @@ def _require_primary_key(
     """Raise unless ``resource`` declares a primary key ``strategy`` can match rows on.
 
     A resource whose table hints depend on the data cannot be inspected before it is
-    read, so it is left to dlt's own check at the load step.
+    read; use the hints that are already known, and let dlt's own check catch the rest.
     """
     from dlt.extract.exceptions import DataItemRequiredForDynamicTableHints
 
@@ -217,14 +217,15 @@ def _has_table_key(resource) -> bool:
     """Return whether ``resource``'s table schema declares a primary or merge key.
 
     A resource whose table hints depend on the data cannot be inspected before it is
-    read, so it is left to dlt's own check at the load step.
+    read; use the hints that are already known, and let dlt's own check catch the rest.
     """
     from dlt.extract.exceptions import DataItemRequiredForDynamicTableHints
 
     try:
         columns = resource.compute_table_schema().get("columns", {})
     except DataItemRequiredForDynamicTableHints:
-        return True
+        hints = resource._hints
+        return bool(hints.get("primary_key") or hints.get("merge_key"))
     return any(
         column.get("primary_key") or column.get("merge_key")
         for column in columns.values()
@@ -1238,7 +1239,7 @@ def _assemble_and_run(
                 dlt_source,
                 lambda x: keyed.append(_has_table_key(x)),
             )
-            if not any(keyed):
+            if not keyed or not all(keyed):
                 raise ValidationError(
                     "Incremental strategy 'delete+insert' needs a primary or merge key "
                     "to match records on, and the selected resources declare none. Name "
