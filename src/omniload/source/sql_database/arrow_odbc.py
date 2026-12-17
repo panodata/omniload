@@ -53,7 +53,8 @@ from dlt.sources.sql_database.helpers import (
     BaseTableLoader,
     register_table_loader_backend,
 )
-from sqlalchemy.dialects import postgresql
+from sqlalchemy.dialects import mssql, postgresql
+from sqlalchemy.sql import visitors
 
 from omniload.error import ValidationError
 from omniload.source.sql_database.odbc import (
@@ -148,10 +149,10 @@ class ArrowOdbcTableLoader(BaseTableLoader):
         query = t.cast("sa.Select[t.Any]", self.make_query())
         columns = list(query.selected_columns)
         selected = [_selected(column, family) for column in columns]
-        sql, parameters = compile_with_parameters(
-            query.with_only_columns(*selected, maintain_column_froms=True),
-            self.engine.dialect,
-        )
+        query = query.with_only_columns(*selected, maintain_column_froms=True)
+        if family == "mssql":
+            query = _bounds_in_microseconds(query)
+        sql, parameters = compile_with_parameters(query, self.engine.dialect)
 
         read: dict[str, t.Any] = {
             "parameters": parameters,
@@ -266,6 +267,24 @@ def compile_with_parameters(
     values = compiled.construct_params(escape_names=False)
     names = compiled.positiontup or []
     return str(compiled), [_render_parameter(values[name]) for name in names]
+
+
+def _bounds_in_microseconds(query: sa.Select[t.Any]) -> sa.Select[t.Any]:
+    """Compare a SQL Server ``datetime`` or ``smalldatetime`` with a ``datetime2``.
+
+    SQL Server converts text to the type of the column it is compared with, and
+    refuses text finer than that type, such as a bound in microseconds. The other
+    backends pass a ``datetime2``, which the column is converted to instead.
+    """
+
+    def replace(element: t.Any, **_: t.Any) -> t.Any:
+        if isinstance(element, sa.BindParameter) and (
+            type(element.type) in (sa.DateTime, sa.DATETIME, mssql.SMALLDATETIME)
+        ):
+            return sa.cast(element, mssql.DATETIME2())
+        return None
+
+    return t.cast("sa.Select[t.Any]", visitors.replacement_traverse(query, {}, replace))
 
 
 def _render_parameter(value: t.Any) -> str | None:

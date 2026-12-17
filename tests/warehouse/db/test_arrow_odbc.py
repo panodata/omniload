@@ -694,6 +694,28 @@ def test_a_datetime2_is_cut_to_microseconds_before_dlt_sees_it(mssql):
     assert value.replace(tzinfo=None) == dt.datetime(2022, 1, 1, 0, 0, 0, 123456)
 
 
+@needs_mssql
+@pytest.mark.parametrize("kind", ["DATETIME", "SMALLDATETIME"])
+def test_mssql_a_bound_finer_than_its_column_still_reads(mssql, kind):
+    """A start in microseconds, as the Python API takes one, for a coarser type."""
+    uri, schema = mssql
+    table = f"coarse_{kind.lower()}"
+    execute(
+        uri,
+        f"CREATE TABLE {schema}.{table} (id INT PRIMARY KEY, val {kind})",
+        f"INSERT INTO {schema}.{table} VALUES"
+        " (1, '2022-01-01T00:00:00'), (2, '2022-01-01T00:01:00')",
+    )
+    start = dt.datetime(2022, 1, 1, 0, 0, 0, 123456)
+    loaded = batches(
+        uri,
+        schema,
+        table,
+        incremental=dlt.sources.incremental("val", initial_value=start),
+    )
+    assert [row["id"] for batch in loaded for row in batch.to_pylist()] == [2]
+
+
 # --- other sources ------------------------------------------------------------
 
 

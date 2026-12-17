@@ -389,6 +389,27 @@ def test_an_incremental_range_reaches_the_driver_in_order(driver):
     assert batch.num_rows == 1
 
 
+@pytest.mark.parametrize(
+    ("sql_type", "bound"),
+    [
+        (sa.DATETIME(), "CAST(? AS DATETIME2)"),
+        (mssql.SMALLDATETIME(), "CAST(? AS DATETIME2)"),
+        (sa.DateTime(), "CAST(? AS DATETIME2)"),
+        (mssql.DATETIME2(), "?"),
+        # A start finer than the column takes the type of the start.
+        (sa.Date(), "CAST(? AS DATETIME2)"),
+    ],
+)
+def test_a_sql_server_bound_is_compared_in_microseconds(driver, sql_type, bound):
+    """`datetime` and `smalldatetime` refuse text finer than they are."""
+    conn = driver(PLENTY.slice(0, 0))
+    start = dt.datetime(2022, 1, 1, 0, 0, 0, 123456)
+    incremental = dlt.sources.incremental("seen", initial_value=start)
+    list(loader({"seen": sql_type}, "mssql", incremental=incremental).load_rows())
+    assert " ".join(conn.read["query"].split()).endswith(f"WHERE t.seen >= {bound}")
+    assert conn.read["parameters"][-1].startswith("2022-01-01")
+
+
 # --- connection, session and read -------------------------------------------
 
 
