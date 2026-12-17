@@ -33,10 +33,10 @@ jobs:
       - name: Acquire sources
         uses: actions/checkout@v7
 
-      - name: Install Microsoft ODBC (Linux)
+      - name: Install ODBC drivers for PostgreSQL and Microsoft SQL Server (Linux)
         run: |
           sudo apt-get update
-          sudo ACCEPT_EULA=Y apt-get install msodbcsql18 -y
+          sudo ACCEPT_EULA=Y apt-get install msodbcsql18 odbc-postgresql -y
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.2
