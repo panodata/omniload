@@ -5,8 +5,8 @@
 - DynamoDB: A table with a sort key now loads with a composite primary key of
   its hash and range key instead of the hash key alone, so rows sharing a hash
   key are no longer merged. dlt's row identity hash changes with the key, so
-  the first incremental append after upgrading can load one already-loaded row
-  again for such a table.
+  the first incremental append after upgrading can load the rows at the stored
+  cursor value once more for such a table.
 - Oracle: `oracledb` 26.x can be installed again, so Python 3.15 no longer
   builds it from source. The upper bound `<5` excluded every calendar-versioned
   release after 4.x. The cx_Oracle compatibility shim now handles the `version`
