@@ -438,6 +438,17 @@ def test_an_unknown_scheme_names_this_backend():
         odbc_uri_from_url("sqlite:///some.db", BACKEND_NAME)
 
 
+def test_the_loader_names_itself_where_it_cannot_derive_a_string(driver):
+    conn = driver()
+    unknown = loader({"id": sa.Integer}, "sqlite")
+    unknown.engine = types.SimpleNamespace(
+        dialect=sqlite.dialect(), url=sa.make_url("sqlite:///some.db")
+    )
+    with pytest.raises(ValidationError, match=f"'{BACKEND_NAME}'.*--sql-odbc-uri"):
+        list(unknown.load_rows())
+    assert conn.calls == []
+
+
 def test_the_family_is_keyed_on_the_dialect_name():
     assert family_of_dialect("crate") == "cratedb"
     assert family_of_dialect("mariadb") == "mysql"
@@ -702,6 +713,14 @@ def test_an_instant_with_its_offset_as_text_becomes_utc(driver, level):
         dt.datetime(9999, 12, 31, 23, 59, 59, 999999, UTC),
         None,
     ]
+
+
+@pytest.mark.parametrize("sql_type", [postgresql.TIME(timezone=True), sa.Time()])
+def test_a_time_of_day_with_an_offset_is_not_an_instant(sql_type):
+    """A `timetz` has no date, so it stays the text the driver returns."""
+    texts = pa.array(["13:45:10+02", None])
+    column = sa.Column("at", sql_type)
+    assert backend._normalize(texts, column, "postgresql").equals(texts)
 
 
 def test_an_instant_as_text_without_an_offset_is_refused(driver):
