@@ -186,7 +186,9 @@ def test_postgresql_takes_names_as_they_are():
 def test_postgresql_host_and_port_in_the_query_string():
     url = sqlalchemy.make_url(postgresql_uri())
     _select_one(
-        url.set(host=None, port=None, query={"host": url.host, "port": str(url.port)})
+        url.set(
+            host=None, port=None, query={"host": str(url.host), "port": str(url.port)}
+        )
     )
     _select_one(url.set(host=None, port=None, query={"host": f"{url.host}:{url.port}"}))
 
