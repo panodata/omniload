@@ -449,6 +449,8 @@ def _selected(
     sized = sql_type is column.type
     selected: sa.ColumnElement[t.Any]
     if _is_exact_number(sql_type) and family in UTC_SESSION:
+        # No column CrateDB stores needs this today; it is kept for CrateDB as a
+        # defence, since both families are read through psqlodbc.
         length = None
         if sized and sql_type.precision is not None:
             # A sign, a decimal point and a leading zero, or `NaN`.
