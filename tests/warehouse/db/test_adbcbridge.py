@@ -33,6 +33,12 @@ from tests.warehouse.manager import registry
 pytestmark = pytest.mark.odbc
 
 
+@pytest.fixture(autouse=True)
+def _no_pgsslmode(monkeypatch):
+    """The derived string reads libpq's environment, which the host may set."""
+    monkeypatch.delenv("PGSSLMODE", raising=False)
+
+
 @pytest.fixture(scope="module")
 def postgresql():
     with postgresql_database() as uri:
@@ -170,8 +176,6 @@ def test_the_driver_asks_for_tls_before_it_sends_credentials(
     """`True` is a request for TLS, `False` the user name in plaintext."""
     if pgsslmode:
         monkeypatch.setenv("PGSSLMODE", pgsslmode)
-    else:
-        monkeypatch.delenv("PGSSLMODE", raising=False)
     assert _messages(uri) == messages
 
 
