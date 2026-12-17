@@ -140,11 +140,9 @@ class ArrowOdbcTableLoader(BaseTableLoader):
             )
         query = t.cast("sa.Select[t.Any]", self.make_query())
         columns = list(query.selected_columns)
+        selected = [_selected(column, family) for column in columns]
         sql, parameters = compile_with_parameters(
-            query.with_only_columns(
-                *(_selected(column, family) for column in columns),
-                maintain_column_froms=True,
-            ),
+            query.with_only_columns(*selected, maintain_column_froms=True),
             self.engine.dialect,
         )
 
@@ -152,11 +150,10 @@ class ArrowOdbcTableLoader(BaseTableLoader):
             "parameters": parameters,
             "max_text_size": text_size,
             "max_binary_size": binary_size,
-            # A row has to fit whatever its columns hold, at two bytes per unit of text
-            # where the driver hands over UTF-16.
+            # A row has to fit whatever its columns hold.
             "max_bytes_per_batch": max(
                 MAX_BYTES_PER_BATCH,
-                len(columns) * (2 * max(text_size, binary_size) + 1024),
+                sum(_widest(column.type, text_size, binary_size) for column in selected),
             ),
             "map_schema": _without_loss,
         }
@@ -295,6 +292,36 @@ def _render_parameter(value: t.Any) -> str | None:
 
 def _timespec(value: dt.datetime | dt.time) -> str:
     return "microseconds" if value.microsecond % 1000 else "milliseconds"
+
+
+#: Types whose values take a few bytes each, whatever the value limits.
+NARROW_TYPES = (
+    sa.Integer,
+    sa.Numeric,
+    sa.Boolean,
+    sa.Date,
+    sa.DateTime,
+    sa.Time,
+    sa.Uuid,
+)
+
+
+def _widest(sql_type: t.Any, text_size: int, binary_size: int) -> int:
+    """An upper bound of the bytes a value of a column takes in the read buffer.
+
+    A driver describes text or binary without a declared length, or a type it does
+    not know, at the size limit, and text at two bytes per unit where it hands over
+    UTF-16. Every other column takes a few bytes.
+    """
+    overhead = 1024
+    if isinstance(sql_type, NARROW_TYPES):
+        return overhead
+    length = getattr(sql_type, "length", None)
+    if isinstance(sql_type, (sa.String, sa.LargeBinary, sa.BINARY, sa.VARBINARY)) and (
+        length is not None
+    ):
+        return 4 * (length + 1) + overhead
+    return 2 * max(text_size, binary_size) + overhead
 
 
 def _size_limit(variable: str) -> int:

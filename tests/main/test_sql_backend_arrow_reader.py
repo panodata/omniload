@@ -495,6 +495,27 @@ def test_the_read_buffer_holds_at_least_one_row(driver):
     assert conn.read["max_bytes_per_batch"] > width * 2 * (1 << 20)
 
 
+@pytest.mark.parametrize(
+    "narrow",
+    [sa.Integer, sa.Float, sa.Boolean, sa.Date, sa.DateTime, sa.Time, sa.String(40)],
+)
+@pytest.mark.parametrize("name", ["postgresql", "mssql"])
+def test_only_text_binary_and_unknown_columns_size_the_read_buffer(
+    driver, narrow, name
+):
+    """Columns of a known width take a fixed one, however large the value limits."""
+    width = 300
+    conn = driver(PLENTY.slice(0, 0))
+    columns = {f"c{i}": narrow for i in range(width)}
+    list(loader({**columns, "text": sa.Text}, name).load_rows())
+    assert conn.read["max_bytes_per_batch"] == 128 * 1024 * 1024
+    for wide in (sa.LargeBinary, sa.types.NullType, sa.String):
+        list(loader({**columns, "text": wide}, name).load_rows())
+        assert conn.read["max_bytes_per_batch"] == 128 * 1024 * 1024
+        list(loader({f"c{i}": wide for i in range(width + 1)}, name).load_rows())
+        assert conn.read["max_bytes_per_batch"] > width * 2 * (1 << 20)
+
+
 def test_only_a_parameter_beyond_ascii_is_sent_as_utf16(driver):
     conn = driver(pa.record_batch({"name": ["x"]}))
     columns = {"name": sa.Text}
