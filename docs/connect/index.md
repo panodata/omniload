@@ -1,3 +1,4 @@
+(connectors)=
 (adapters)=
 (sources)=
 (destinations)=
@@ -5,9 +6,9 @@
 
 # Supported sources & destinations
 
-Browse connectors by category: [Filesystem](filesystem/index.md),
-[Format](format/index.md), [Database](database/index.md), [API](api/index.md),
-or [Stream](stream/index.md).
+Browse connectors by category: {ref}`Filesystem <connectors-filesystem>`,
+{ref}`Format <connectors-format>`, {ref}`Database <connectors-database>`, {ref}`API <connectors-api>`,
+or {ref}`Stream <connectors-stream>`.
 
 Feel free to [create an issue][Issues] if you'd like to see support for another source or destination.
 
