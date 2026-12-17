@@ -631,7 +631,9 @@ def test_a_cratedb_timestamp_out_of_range_is_refused(driver, value):
         read({"at": sa.DateTime()}, [pa.array([0, value])], driver, "crate")
 
 
-@pytest.mark.parametrize("sql_type", [sa.ARRAY(sa.Integer), ObjectArray, FloatVector(2)])
+@pytest.mark.parametrize(
+    "sql_type", [sa.ARRAY(sa.Integer), ObjectArray, FloatVector(2)]
+)
 def test_a_cratedb_array_is_refused(driver, sql_type):
     conn = driver()
     with pytest.raises(ValidationError, match="'list' is an array.*exclude-columns"):
