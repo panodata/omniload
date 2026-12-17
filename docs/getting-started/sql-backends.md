@@ -109,9 +109,9 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
   `2024-02-29T13:45:10.000`. A database other than the tested ones has to accept that
   for the type of the column.
 - Some types load in the form the database writes them. In PostgreSQL, an `interval`
-  keeps its calendar units (`1 year 2 mons`), a range is text (`[1,5)`), JSON keeps its
-  spacing, and in an array, `bytea` is hexadecimal text and an infinite date is
-  `"infinity"`. In CrateDB, a `GEO_POINT` is text (`(1.0,2.0)`).
+  keeps its calendar units (`1 year 2 mons`), a range (`[1,5)`) and an `hstore`
+  (`"a"=>"1"`) are text, JSON keeps its spacing, and in an array, `bytea` is
+  hexadecimal text and an infinite date is `"infinity"`. In CrateDB, a `GEO_POINT` is text (`(1.0,2.0)`).
 - Dates before the year 1 or after 9999 fail the read, as does a `NaN` in a
   `numeric` column. CrateDB arrays are refused.
 - With `--sql-reflection-level minimal`, most columns keep the type the ODBC driver
@@ -127,7 +127,8 @@ cut. How many characters that is depends on the encoding the driver uses for tex
 Raise the limits with `OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE` and
 `OMNILOAD_ARROW_ODBC_MAX_BINARY_SIZE`. A connection string given with
 `--sql-odbc-uri` needs `MaxVarcharSize` and `MaxLongVarcharSize` as well for
-PostgreSQL and CrateDB, whose driver describes text as 8 KB or less without them.
+PostgreSQL and CrateDB. Without them, their driver describes long text as shorter than
+it is, and the read fails.
 :::
 
 :::{tip}

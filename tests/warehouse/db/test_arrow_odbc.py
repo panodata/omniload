@@ -33,7 +33,8 @@ from tests.util.odbc import (
 
 pytestmark = pytest.mark.odbc
 
-LONG_TEXT = "long wörds " * 1000
+# Past the size psqlodbc gives text unless told otherwise, for `TEXT` too.
+LONG_TEXT = "long wörds " * 10_000
 
 
 def execute(uri, *statements):
@@ -198,13 +199,18 @@ def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(postgresql):
 
 
 @needs_psqlodbc
-def test_a_postgresql_interval_keeps_its_calendar_units(postgresql):
+def test_postgresql_types_without_a_counterpart_load_as_its_text(postgresql):
     execute(
         postgresql,
-        "CREATE TABLE spans AS SELECT 1 AS id, INTERVAL '1 year 2 mons 3 days' AS val",
+        "CREATE EXTENSION hstore",
+        "CREATE TABLE texts AS SELECT 1 AS id,"
+        " INTERVAL '1 year 2 mons 3 days' AS lasted, int4range(1, 5) AS span,"
+        " hstore('a', '1') AS pairs",
     )
-    load(postgresql, "public.spans", "arrow_odbc_pg.spans")
-    assert rows("arrow_odbc_pg.spans", "val") == [("1 year 2 mons 3 days",)]
+    load(postgresql, "public.texts", "arrow_odbc_pg.texts")
+    assert rows("arrow_odbc_pg.texts", "lasted, span, pairs") == [
+        ("1 year 2 mons 3 days", "[1,5)", '"a"=>"1"')
+    ]
 
 
 @needs_mssql
