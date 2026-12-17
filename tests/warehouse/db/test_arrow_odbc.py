@@ -140,6 +140,7 @@ def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(postgresql):
     execute(
         postgresql,
         "CREATE DOMAIN closing_day AS DATE",
+        "CREATE DOMAIN code_bits AS BIT(3)",
         """
         CREATE TABLE types (
             id INTEGER PRIMARY KEY, small SMALLINT, big BIGINT, single REAL,
@@ -149,7 +150,7 @@ def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(postgresql):
             seen_tz TIMESTAMP(3) WITH TIME ZONE, lasted INTERVAL, token UUID,
             payload BYTEA, bits BIT(5), list INTEGER[],
             amounts NUMERIC(6, 2)[], doc JSONB, price MONEY, object OID,
-            closing closing_day
+            closing closing_day, code code_bits, txn XID, command CID
         )""",
         f"""
         INSERT INTO types VALUES
@@ -158,18 +159,19 @@ def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(postgresql):
            '2024-02-29 13:45:10', '2024-02-29 13:45:10.123456',
            '2024-02-29 15:45:10.123+02:00', '1 day 02:03:04.5',
            '6f1f1a5e-0c4b-4c1e-9a53-3f0b6e1c2d4a', '\\x00ff10', '10101',
-           '{{1,NULL}}', '{{1.20,NULL}}', '{{"a": [1]}}', '-1234567.89', 4000000000, 'infinity'),
+           '{{1,NULL}}', '{{1.20,NULL}}', '{{"a": [1]}}', '-1234567.89', 4000000000, 'infinity',
+           '101', '4294967295', '7'),
           (2, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
            NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-           NULL),
+           NULL, NULL, NULL, NULL),
           (3, 7, -1, 1e30, 1e300, -99999999.99, -5, false, '', '', '', '9999-12-31',
            '00:00:00', '0001-01-01 00:00:00', '9999-12-31 23:59:59.999999',
            '1999-12-31 23:59:59.999-05:30', '-03:00:00',
            '00000000-0000-0000-0000-00000000000A', '', '00000', '{{}}', '{{}}', 'null', '0', 0,
-           '-infinity'),
+           '-infinity', '010', '3', '0'),
           (4, 0, 0, 0, 0, 0, 0, true, 'endless', '', '', 'infinity', '23:59:59',
            'infinity', '-infinity', 'infinity', '0', NULL, NULL, NULL, NULL, NULL, NULL,
-           NULL, NULL, NULL)""",
+           NULL, NULL, NULL, NULL, NULL, NULL)""",
     )
     load(postgresql, "public.types", "arrow_odbc_pg.reference", backend="pyarrow")
     load(postgresql, "public.types", "arrow_odbc_pg.types")
@@ -183,7 +185,7 @@ def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(postgresql):
     assert rows(
         "arrow_odbc_pg.types",
         "epoch_ms(seen_tz), twofold, exact, length(long), length(unsized), lasted,"
-        " closing, object, doc IS NULL",
+        " closing, object, doc IS NULL, code, txn",
     )[0] == (
         1709214310123,
         0.1,
@@ -194,6 +196,8 @@ def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(postgresql):
         dt.date(9999, 12, 31),
         4000000000,
         False,
+        "101",
+        "4294967295",
     )
     assert rows("arrow_odbc_pg.types", "doc IS NULL")[2] == (True,)
 

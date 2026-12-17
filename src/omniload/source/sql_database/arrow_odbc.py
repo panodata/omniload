@@ -366,7 +366,7 @@ def _selected(
     psqlodbc receives every value as text and parses it. It reads a date such as
     ``infinity`` as today's and one before Christ without its era, a numeric ``NaN``
     as zero, and a numeric without a declared precision with six decimals. arrow-odbc
-    reads an OID as signed, and a bit string makes it abort the process. An array
+    reads an OID or an ``xid`` as signed, and a bit string makes it abort the process. An array
     arrives as PostgreSQL writes it, where dlt expects JSON. CrateDB has no form of an
     array that is JSON, so it is refused there.
 
@@ -410,6 +410,10 @@ def _selected(
         selected = sa.cast(sa.func.to_json(elements), sa.String())
     elif isinstance(sql_type, postgresql.OID):
         selected = sa.cast(column, sa.BigInteger())
+    elif isinstance(sql_type, sa.types.NullType):
+        # A type SQLAlchemy does not know, which the other backends read as text. The
+        # driver reads an `xid` as a signed number.
+        selected = sa.cast(column, sa.String())
     else:
         return column
     return selected.label(None)
