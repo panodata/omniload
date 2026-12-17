@@ -34,24 +34,24 @@ def test_backend_is_a_cli_choice():
         (
             "postgresql://user:secret@db.example.org:5433/shop?sslmode=require",
             "Driver={PostgreSQL Unicode};Server=db.example.org;Port=5433;"
-            "Database=shop;Uid=user;SSLmode=require;Pwd=secret;",
+            "Database=shop;Uid=user;SSLmode=require;Pwd=secret;LFConversion=0;",
         ),
         (
             "postgres://user@localhost/shop",
             "Driver={PostgreSQL Unicode};Server=localhost;Port=5432;Database=shop;"
-            "Uid=user;SSLmode=prefer;",
+            "Uid=user;SSLmode=prefer;LFConversion=0;",
         ),
         # CrateDB URIs name the HTTP port; the ODBC route is the PostgreSQL wire
         # protocol on 5432.
         (
             "crate://crate@localhost:4200/",
             "Driver={PostgreSQL Unicode};Server=localhost;Port=5432;Database=doc;"
-            "Uid=crate;SSLmode=prefer;",
+            "Uid=crate;SSLmode=prefer;LFConversion=0;",
         ),
         (
             "crate://admin:pw@cluster.example.net:15432/?ssl=true",
             "Driver={PostgreSQL Unicode};Server=cluster.example.net;Port=15432;"
-            "Database=doc;Uid=admin;SSLmode=require;Pwd=pw;",
+            "Database=doc;Uid=admin;SSLmode=require;Pwd=pw;LFConversion=0;",
         ),
         (
             "mssql://sa:pw@sql.example.org:1433/master"
@@ -145,6 +145,13 @@ def test_a_user_or_database_name_is_quoted_as_the_driver_reads_it(
 )
 def test_tls_is_asked_for_as_the_source_uri_asks_for_it(uri, mode):
     assert f";SSLmode={mode};" in odbc_uri_from_url(uri)
+
+
+def test_newlines_reach_psqlodbc_unconverted():
+    """On Windows, psqlodbc turns `\\n` into `\\r\\n` unless told not to."""
+    assert odbc_uri_from_url("postgresql://u@h/d").endswith(";LFConversion=0;")
+    assert ";LFConversion=0;" in odbc_uri_from_url("crate://u@h/")
+    assert "LFConversion" not in odbc_uri_from_url("mssql://u@h/d")
 
 
 def test_an_unknown_scheme_asks_for_an_explicit_odbc_uri():

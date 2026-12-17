@@ -164,6 +164,8 @@ def odbc_uri_from_url(
     parts.append(_keyword("SSLmode", _sslmode(url)))
     if url.password:
         parts.append(_psqlodbc_password(url.password))
+    # psqlodbc on Windows turns each `\n` of a text value into `\r\n` unless told not to.
+    parts.append(_keyword("LFConversion", 0))
     if text_cap is not None:
         parts.append(_keyword("MaxLongVarcharSize", text_cap))
         parts.append(_keyword("MaxVarcharSize", text_cap))
