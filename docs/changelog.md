@@ -15,6 +15,8 @@
   reports its own error. Deleting the temporary pipelines directory failed, and
   `run_ingest()` raised that `PermissionError` (`NotADirectoryError` on Python
   3.10) instead. A directory that cannot be deleted is now named in a warning.
+- ClickUp: `--interval-end` now bounds the `tasks` resource; previously the end
+  date was accepted but ignored.
 - Elasticsearch: write dispositions are now honoured. `replace` deletes the
   index once per load package; `append` no longer clears it. A file-family load
   without `--incremental-strategy` now appends instead of replacing the index,
