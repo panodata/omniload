@@ -77,7 +77,11 @@ def cratedb_with_both_ports() -> Generator[dict[str, str]]:
     container = (
         DockerContainer(CRATEDB_IMAGE)
         .with_exposed_ports(4200, 5432)
-        .with_command("-Cdiscovery.type=single-node")
+        # CrateDB places no shard on a disk over 90% full, and its tests would hang.
+        .with_command(
+            "-Cdiscovery.type=single-node"
+            " -Ccluster.routing.allocation.disk.threshold_enabled=false"
+        )
     )
     with container:
         wait_for_logs(container, "started", timeout=120)
