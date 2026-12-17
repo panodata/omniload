@@ -1,9 +1,10 @@
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, List, Optional, Union
 
 import boto3
 import dlt
 from boto3.dynamodb.conditions import Attr
+from botocore.exceptions import BotoCoreError, ClientError
 from dlt.common.configuration.specs import AwsCredentials
 
 PAGINATION_KEY = "LastEvaluatedKey"
@@ -32,6 +33,26 @@ def parseSchema(table) -> TableSchema:
     return schema
 
 
+def build_primary_key(schema: TableSchema) -> Union[str, List[str]]:
+    """Build the dlt primary key from the table's hash and optional range key."""
+    if schema.primary_key is None:
+        raise ValueError("Table schema has no primary key!")
+
+    if schema.sort_key is not None:
+        return [schema.primary_key, schema.sort_key]
+    return schema.primary_key
+
+
+def validate_table(table, table_name: str) -> None:
+    """Load the table so missing or inaccessible tables fail during source creation."""
+    try:
+        table.load()
+    except (ClientError, BotoCoreError) as error:
+        raise ValueError(
+            f"Unable to access DynamoDB table {table_name!r}: {error}"
+        ) from error
+
+
 @dlt.source
 def dynamodb(
     table_name: str,
@@ -45,10 +66,11 @@ def dynamodb(
     )
     db = sesh.resource("dynamodb", endpoint_url=credentials.endpoint_url)
     table = db.Table(table_name)
+    validate_table(table, table_name)
     schema = parseSchema(table)
-    resource = dlt.resource(  # ty: ignore[no-matching-overload]
+    resource = dlt.resource(
         dynamodb_table,
-        primary_key=schema.primary_key,
+        primary_key=build_primary_key(schema),
     )
 
     yield resource(table, incremental)
