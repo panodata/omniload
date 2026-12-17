@@ -677,21 +677,28 @@ def test_another_connect_error_passes_through(driver):
 
 
 @pytest.mark.parametrize(
-    ("name", "setting"),
-    [("postgresql", "OMNILOAD_ODBC_DRIVER_POSTGRESQL"), ("db2", "--sql-odbc-uri")],
-    ids=["postgresql", "db2"],
+    ("name", "options", "named"),
+    [
+        ("postgresql", {}, True),
+        ("postgresql", {"odbc_uri": "Driver={x};"}, False),
+        ("db2", {"odbc_uri": "Driver={x};"}, False),
+    ],
+    ids=["derived", "given", "given-unknown-dialect"],
 )
-def test_a_missing_driver_names_the_settings(driver, name, setting):
+def test_a_missing_driver_names_the_settings(driver, name, options, named):
+    """Only a derived string is pointed at the settings that would change it."""
     driver()
 
     def connect(uri):
         raise DriverError("Data source name not found (IM002)")
 
     sys.modules["arrow_odbc"].__dict__["connect"] = connect
-    with pytest.raises(ValidationError, match=setting) as info:
-        list(loader({"id": sa.Integer}, name).load_rows({"odbc_uri": "Driver={x};"}))
-    assert "IM002" in str(info.value)
-    assert ("OMNILOAD_ODBC_DRIVER" in str(info.value)) == (name == "postgresql")
+    with pytest.raises(ValidationError, match="could not load the driver") as info:
+        list(loader({"id": sa.Integer}, name).load_rows(options))
+    message = str(info.value)
+    assert "IM002" in message
+    assert ("OMNILOAD_ODBC_DRIVER_POSTGRESQL" in message) == named
+    assert ("--sql-odbc-uri" in message) == named
 
 
 # --- the types dlt reflected ------------------------------------------------

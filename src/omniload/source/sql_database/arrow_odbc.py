@@ -135,6 +135,7 @@ class ArrowOdbcTableLoader(BaseTableLoader):
         text_size = _size_limit(MAX_TEXT_SIZE_VARIABLE)
         binary_size = _size_limit(MAX_BINARY_SIZE_VARIABLE)
         odbc_uri = options.pop("odbc_uri", None)
+        given = bool(odbc_uri)
         sslmode = options.pop("sslmode", None)
         if not odbc_uri:
             if family == "mssql" and not self.engine.url.host:
@@ -185,7 +186,7 @@ class ArrowOdbcTableLoader(BaseTableLoader):
         except Exception as exc:
             if not looks_like_missing_driver(exc):
                 raise
-            raise missing_driver_error(exc, family) from exc
+            raise missing_driver_error(exc, family, given=given) from exc
         reader = None
         try:
             _set_up_session(conn, family)
@@ -198,8 +199,8 @@ class ArrowOdbcTableLoader(BaseTableLoader):
                 raise
             raise ValidationError(
                 f"Table '{self.table.name}' holds a value larger than its read buffer. "
-                f"Text columns are read up to {text_size} bytes and binary columns up "
-                f"to {binary_size}: raise {MAX_TEXT_SIZE_VARIABLE} or "
+                f"Text values are read up to {text_size} units of the driver's text "
+                f"encoding and binary ones up to {binary_size} bytes: raise {MAX_TEXT_SIZE_VARIABLE} or "
                 f"{MAX_BINARY_SIZE_VARIABLE}, or, with --sql-odbc-uri, the driver's own "
                 f"size options. '--sql-backend pyarrow' has no such limit. ({exc})"
             ) from exc

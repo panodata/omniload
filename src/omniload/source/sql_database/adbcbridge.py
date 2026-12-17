@@ -65,9 +65,8 @@ class AdbcBridgeTableLoader(BaseTableLoader):
 
         kwargs = dict(backend_kwargs or {})
         sslmode = kwargs.pop("sslmode", None)
-        odbc_uri = kwargs.pop("odbc_uri", None) or odbc_uri_from_url(
-            self.engine.url, sslmode=sslmode
-        )
+        given = kwargs.pop("odbc_uri", None)
+        odbc_uri = given or odbc_uri_from_url(self.engine.url, sslmode=sslmode)
         query = self.compile_query(self.make_query())
         options: dict[str, t.Any] = {}
         if self.chunk_size:
@@ -79,7 +78,7 @@ class AdbcBridgeTableLoader(BaseTableLoader):
             if not looks_like_missing_driver(exc):
                 raise
             family = family_of_dialect(self.engine.url.get_backend_name())
-            raise missing_driver_error(exc, family) from exc
+            raise missing_driver_error(exc, family, given=bool(given)) from exc
         with conn:
             with conn.cursor() as cur:
                 cur.execute(query)

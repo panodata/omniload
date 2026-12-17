@@ -271,15 +271,25 @@ def looks_like_missing_driver(exc: BaseException) -> bool:
     return any(marker in text for marker in _MISSING_DRIVER_MARKERS)
 
 
-def missing_driver_error(exc: BaseException, family: str | None) -> ValidationError:
-    """Point at the settings that name a driver, whatever the driver manager said."""
-    library = (
-        f"point OMNILOAD_ODBC_DRIVER_{family.upper()} at its library, "
-        if family
-        else ""
-    )
+def missing_driver_error(
+    exc: BaseException, family: str | None, given: bool = False
+) -> ValidationError:
+    """Point at the settings that name a driver, whatever the driver manager said.
+
+    ``given`` says the connection string came from the user, who is then not told
+    to pass one.
+    """
+    remedies = ["Register it in odbcinst.ini"]
+    if family and not given:
+        remedies.append(f"point OMNILOAD_ODBC_DRIVER_{family.upper()} at its library")
+    if not given:
+        remedies.append(
+            "pass a complete connection string with --sql-odbc-uri / "
+            "OMNILOAD_SQL_ODBC_URI"
+        )
+    else:
+        remedies.append("check the driver named in the connection string")
     return ValidationError(
         "The ODBC driver manager could not load the driver for this source "
-        f"({exc}). Register it in odbcinst.ini, {library}or pass a "
-        "complete connection string with --sql-odbc-uri / OMNILOAD_SQL_ODBC_URI."
+        f"({exc}). {', '.join(remedies[:-1])}, or {remedies[-1]}."
     )

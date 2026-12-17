@@ -475,6 +475,7 @@ def test_a_missing_driver_for_a_given_string_is_not_told_to_give_one(monkeypatch
         list(_loader(engine, chunk_size=100).load_rows({"odbc_uri": "Driver={x};"}))
     assert "IM002" in str(info.value)
     assert "OMNILOAD_ODBC_DRIVER_" not in str(info.value)
+    assert "--sql-odbc-uri" not in str(info.value)
 
 
 def test_other_connection_errors_pass_through_unchanged(monkeypatch):
