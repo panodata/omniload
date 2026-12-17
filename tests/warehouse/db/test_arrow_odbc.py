@@ -75,9 +75,17 @@ def columns(dest_table):
 def rows(dest_table, select="*", order="id"):
     if select == "*":
         select = ", ".join(f'"{name}"' for name, _ in columns(dest_table))
-    return get_query_result(
-        duckdb_uri(), f"SELECT {select} FROM {dest_table} ORDER BY {order}"
-    )
+    engine = sa.create_engine(duckdb_uri(), poolclass=sa.NullPool)
+    try:
+        with engine.connect() as conn:
+            # DuckDB before 2.0 turns an instant into the session's zone through
+            # pytz, which fails past the year 9999 in a zone east of UTC.
+            conn.exec_driver_sql("SET TimeZone = 'UTC'")
+            return conn.exec_driver_sql(
+                f"SELECT {select} FROM {dest_table} ORDER BY {order}"
+            ).fetchall()
+    finally:
+        engine.dispose()
 
 
 def batches(source_uri, schema, table, **options):
@@ -729,7 +737,7 @@ def cratedb():
 
 
 @needs_psqlodbc
-def test_cratedb_over_the_postgresql_wire(cratedb, monkeypatch):
+def test_cratedb_over_the_postgresql_wire(cratedb, monkeypatch, pages):
     monkeypatch.setenv("OMNILOAD_SQL_ODBC_URI", cratedb["odbc_uri"])
     table, target = "doc.arrow_odbc_input", "arrow_odbc_crate"
     execute(
@@ -771,7 +779,10 @@ def test_cratedb_over_the_postgresql_wire(cratedb, monkeypatch):
         f"REFRESH TABLE {table}",
     )
     assert [row[0] for row in rows(f"{target}.pyarrow", "id")] == [1, 2]
+    pages.clear()
     loaded = run(BACKEND_NAME)
+    # dlt would drop the fourth row too, had the database returned it.
+    assert [sorted(page) for page in pages] == [[2, 3]]
     assert loaded == run("pyarrow")
     assert [row[0] for row in rows(f"{target}.{BACKEND_NAME}", "id")] == [1, 2, 3]
     assert rows(f"{target}.{BACKEND_NAME}", "epoch_ms(seen_tz), name, exact, wide")[
