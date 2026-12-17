@@ -571,11 +571,23 @@ def test_the_read_buffer_holds_at_least_one_row(driver):
     assert conn.read["max_bytes_per_batch"] > width * 2 * (1 << 20)
 
 
+NARROW = [sa.Integer, sa.Float, sa.Boolean, sa.Date, sa.DateTime, sa.Time, sa.Uuid]
+
+
 @pytest.mark.parametrize(
-    "narrow",
-    [sa.Integer, sa.Float, sa.Boolean, sa.Date, sa.DateTime, sa.Time, sa.String(40)],
+    ("name", "narrow"),
+    [
+        *((name, kind) for name in ("postgresql", "mssql") for kind in NARROW),
+        ("postgresql", sa.String(40)),
+        ("mssql", sa.String(40)),
+        ("postgresql", postgresql.DOMAIN("amount", sa.Integer)),
+    ],
+    ids=lambda value: (
+        value
+        if isinstance(value, str)
+        else getattr(value, "__name__", type(value).__name__)
+    ),
 )
-@pytest.mark.parametrize("name", ["postgresql", "mssql"])
 def test_only_text_binary_and_unknown_columns_size_the_read_buffer(
     driver, narrow, name
 ):
@@ -590,6 +602,15 @@ def test_only_text_binary_and_unknown_columns_size_the_read_buffer(
         assert conn.read["max_bytes_per_batch"] == 128 * 1024 * 1024
         list(loader({f"c{i}": wide for i in range(width + 1)}, name).load_rows())
         assert conn.read["max_bytes_per_batch"] > width * 2 * (1 << 20)
+
+
+@pytest.mark.parametrize("name", ["postgresql", "mssql"])
+def test_sized_text_takes_four_bytes_a_character_in_the_read_buffer(driver, name):
+    """The most a character takes in UTF-8, past the floor of the buffer."""
+    width, length = 300, 200_000
+    conn = driver(PLENTY.slice(0, 0))
+    list(loader({f"c{i}": sa.String(length) for i in range(width)}, name).load_rows())
+    assert conn.read["max_bytes_per_batch"] == width * (4 * (length + 1) + 1024)
 
 
 def test_only_a_parameter_beyond_ascii_is_sent_as_utf16(driver):

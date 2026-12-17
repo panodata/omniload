@@ -163,7 +163,8 @@ class ArrowOdbcTableLoader(BaseTableLoader):
             "max_bytes_per_batch": max(
                 MAX_BYTES_PER_BATCH,
                 sum(
-                    _widest(column.type, text_size, binary_size) for column in selected
+                    _widest(_declared_type(column.type), text_size, binary_size)
+                    for column in selected
                 ),
             ),
             "map_schema": _without_loss,
