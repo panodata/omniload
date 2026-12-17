@@ -341,8 +341,8 @@ def test_an_incremental_range_reaches_the_driver_in_order(driver):
         query_adapter_callback=lambda query, table: query.limit(3),
     ).load_rows()
     assert " ".join(conn.read["query"].split()) == (
-        "SELECT t.seen, t.id FROM t WHERE t.seen >= ? AND t.seen < ? "
-        "ORDER BY t.seen ASC LIMIT ?"
+        "SELECT CAST(t.seen AS VARCHAR(64)) AS seen, t.id FROM t "
+        "WHERE t.seen >= ? AND t.seen < ? ORDER BY t.seen ASC LIMIT ?"
     )
     assert conn.read["parameters"] == [
         "2022-01-01T00:00:00.000",
@@ -359,9 +359,9 @@ def test_text_sizes_reach_the_postgresql_driver_only_on_request():
     uri = "postgresql://u:p@db/shop"
     plain = odbc_uri_from_url(uri)
     assert odbc_uri_from_url(uri, text_cap=4096) == (
-        plain + "MaxLongVarcharSize=4096;MaxVarcharSize=4096;NumericAs=12;"
+        plain + "MaxLongVarcharSize=4096;MaxVarcharSize=4096;"
     )
-    assert odbc_uri_from_url("crate://db/", text_cap=1).endswith("NumericAs=12;")
+    assert odbc_uri_from_url("crate://db/", text_cap=1).endswith("MaxVarcharSize=1;")
     assert "Varchar" not in odbc_uri_from_url("mssql://u:p@db/shop", text_cap=4096)
 
 
@@ -636,31 +636,119 @@ def test_a_uuid_is_in_lower_case_as_from_the_other_backends(driver, sql_type):
 
 
 @pytest.mark.parametrize(
-    "cut",
+    ("name", "sql_type", "expected"),
     [
-        pa.array([Decimal("1.123456")], pa.decimal128(28, 6)),
-        pa.array([9007199254740992.0], pa.float64()),
+        ("postgresql", sa.Date(), "CAST(t.v AS VARCHAR(64)) AS v"),
+        ("postgresql", sa.DateTime(timezone=True), "CAST(t.v AS VARCHAR(64)) AS v"),
+        ("postgresql", postgresql.MONEY(), "CAST(t.v AS VARCHAR(64)) AS v"),
+        ("postgresql", postgresql.BIT(5), "CAST(t.v AS VARCHAR(5)) AS v"),
+        ("postgresql", postgresql.OID(), "CAST(t.v AS BIGINT) AS v"),
+        (
+            "postgresql",
+            postgresql.ARRAY(sa.Integer),
+            "CAST(to_json(t.v) AS VARCHAR) AS v",
+        ),
+        ("postgresql", sa.Numeric(10, 2), "CAST(t.v AS VARCHAR(15)) AS v"),
+        ("postgresql", sa.Numeric(), "CAST(t.v AS VARCHAR) AS v"),
+        (
+            "postgresql",
+            postgresql.DOMAIN("d", postgresql.DOMAIN("e", sa.Date())),
+            "CAST(t.v AS VARCHAR(64)) AS v",
+        ),
+        ("postgresql", postgresql.DOUBLE_PRECISION(), "t.v"),
+        ("postgresql", sa.Text(), "t.v"),
+        ("crate", sa.Numeric(10, 2), "CAST(t.v AS VARCHAR(15)) AS v"),
+        # CrateDB writes a timestamp as text in milliseconds since the epoch.
+        ("crate", sa.DateTime(timezone=True), "t.v"),
+        ("mssql", sa.Numeric(10, 2), "t.v"),
+        ("mssql", sa.Date(), "t.v"),
     ],
-    ids=["decimal", "double"],
 )
-def test_a_numeric_the_driver_cut_is_refused(driver, cut):
-    """psqlodbc's `NumericAs` option decides which of the two it is cut to."""
-    with pytest.raises(ValidationError, match="'n' is a numeric.*NumericAs=12"):
-        read({"n": sa.Numeric}, [cut], driver)
+def test_a_type_the_postgresql_driver_changes_is_selected_in_another_form(
+    driver, name, sql_type, expected
+):
+    conn = driver(PLENTY.slice(0, 0))
+    list(loader({"v": sql_type}, name).load_rows())
+    assert " ".join(conn.read["query"].split()) == f"SELECT {expected} FROM t"
+
+
+def test_a_number_as_wide_as_it_can_be_fits_its_text():
+    """The length is a cast in the database, which cuts what is longer."""
+    for precision, scale in ((1, 0), (1, 1), (10, 2), (3, 3), (2, 5), (3, -2)):
+        column = sa.Column("v", sa.Numeric(precision, scale))
+        widest = Decimal((1, (9,) * precision, -scale))
+        selected = backend._selected(column, "postgresql")
+        length = selected.element.type.length
+        assert len(format(widest, "f")) <= length
+        assert len("NaN") <= length
+
+
+@pytest.mark.parametrize("level", ["minimal", "full"])
+@pytest.mark.parametrize(
+    ("sql_type", "texts", "arrow_type", "expected"),
+    [
+        (
+            sa.Date(),
+            ["2024-02-29", "infinity", "-infinity", None],
+            pa.date32(),
+            [dt.date(2024, 2, 29), dt.date.max, dt.date.min, None],
+        ),
+        (
+            sa.DateTime(),
+            ["2024-02-29 13:45:10.123456", "infinity", "-infinity", None],
+            pa.timestamp("us"),
+            [
+                dt.datetime(2024, 2, 29, 13, 45, 10, 123456),
+                dt.datetime.max,
+                dt.datetime.min,
+                None,
+            ],
+        ),
+        (
+            sa.DateTime(timezone=True),
+            ["2024-02-29 13:45:10+00", "infinity", "-infinity", None],
+            pa.timestamp("us", "UTC"),
+            [
+                dt.datetime(2024, 2, 29, 13, 45, 10, tzinfo=UTC),
+                dt.datetime.max.replace(tzinfo=UTC),
+                dt.datetime.min.replace(tzinfo=UTC),
+                None,
+            ],
+        ),
+    ],
+    ids=["date", "timestamp", "timestamptz"],
+)
+def test_a_postgresql_date_is_parsed_from_its_text(
+    driver, level, sql_type, texts, arrow_type, expected
+):
+    batch = read({"at": sql_type}, [pa.array(texts)], driver, level=level)
+    assert batch.schema.types == [arrow_type]
+    assert batch.column(0).to_pylist() == expected
 
 
 @pytest.mark.parametrize(
-    ("sql_type", "array"),
+    ("sql_type", "text"),
     [
-        (sa.Numeric(28, 6), pa.array([Decimal("1.123456")], pa.decimal128(28, 6))),
-        (sa.Float(), pa.array([0.1])),
-        (postgresql.DOUBLE_PRECISION(), pa.array([0.1])),
+        (sa.Date(), "0044-03-15 BC"),
+        (sa.Date(), "10000-01-01"),
+        (sa.DateTime(), "0044-03-15 01:02:03 BC"),
+        (sa.DateTime(), "10000-01-01 00:00:00"),
+        (sa.DateTime(timezone=True), "0044-03-15 01:02:03+00 BC"),
+        (sa.DateTime(timezone=True), "10000-01-01 00:00:00+00"),
+        (sa.Numeric(10, 2), "NaN"),
+        (sa.Numeric(), "NaN"),
     ],
-    ids=["numeric", "float", "double"],
 )
-def test_a_number_that_declares_its_type_is_not_refused(driver, sql_type, array):
-    batch = read({"n": sql_type}, [array], driver)
-    assert batch.column(0).to_pylist() == array.to_pylist()
+def test_a_value_without_a_counterpart_names_the_column(driver, sql_type, text):
+    with pytest.raises(ValidationError, match="Column 'v' arrived"):
+        read({"v": sql_type}, [pa.array([text])], driver)
+
+
+@pytest.mark.parametrize("level", ["minimal", "full"])
+def test_a_numeric_takes_its_declared_type(driver, level):
+    batch = read({"n": sa.Numeric(10, 2)}, [pa.array(["12.5"])], driver, level=level)
+    assert batch.schema.types == [pa.decimal128(10, 2)]
+    assert batch.column(0).to_pylist() == [Decimal("12.50")]
 
 
 def test_a_numeric_without_precision_is_exact_or_refused(driver):

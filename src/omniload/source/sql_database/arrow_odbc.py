@@ -14,12 +14,13 @@ about the database behind the driver, so the loader owes it three things:
    :mod:`omniload.source.sql_database.odbc`) or given with ``--sql-odbc-uri``.
 3. **The types dlt reflected.** Each batch takes the reflected column names and is
    cast to dlt's column hints, so the incremental cursor compares like with like.
+   Types psqlodbc does not read faithfully are selected as text and parsed here.
 
 Instants are UTC at every step, which each database family reaches differently:
 
-- PostgreSQL and CrateDB: psqlodbc returns ``timestamptz`` as naive wall time in the
-  session's zone, so the session is put in UTC before the read and the naive values
-  are marked UTC.
+- PostgreSQL and CrateDB: a parameter without an offset is wall time in the session's
+  zone, and so is a ``timestamptz`` psqlodbc returns. The session is put in UTC before
+  the read, and a naive value is marked UTC.
 - Microsoft SQL Server: ``datetimeoffset`` arrives as text with its offset, and a
   parameter without an offset reads as ``+00:00`` whatever the server's zone, so the
   session needs nothing.
@@ -50,6 +51,7 @@ from dlt.sources.sql_database.helpers import (
     BaseTableLoader,
     register_table_loader_backend,
 )
+from sqlalchemy.dialects import postgresql
 
 from omniload.error import ValidationError
 from omniload.source.sql_database.odbc import (
@@ -61,12 +63,17 @@ from omniload.source.sql_database.odbc import (
 
 BACKEND_NAME = "arrow_odbc"
 
-#: Statements that put a session in UTC. A family listed here returns zone-aware
-#: columns as naive values in the session's zone.
+#: Statements that put a session in UTC, for the families read through psqlodbc.
 UTC_SESSION = {
     "postgresql": "SET TIME ZONE 'UTC'",
     "cratedb": "SET TIME ZONE 'UTC'",
 }
+
+#: Digits an Arrow ``decimal128`` holds. dlt's own cast takes a wider one.
+MAX_DECIMAL128_PRECISION = 38
+
+#: Holds any date, timestamp or amount of money PostgreSQL writes.
+SHORT_TEXT = 64
 
 #: Largest value of a text or binary column, in bytes. ODBC reads into buffers sized
 #: before the first row, so a column without a declared length needs a limit.
@@ -122,7 +129,13 @@ class ArrowOdbcTableLoader(BaseTableLoader):
         )
         query = t.cast("sa.Select[t.Any]", self.make_query())
         columns = list(query.selected_columns)
-        sql, parameters = compile_with_parameters(query, self.engine.dialect)
+        sql, parameters = compile_with_parameters(
+            query.with_only_columns(
+                *(_selected(column, family) for column in columns),
+                maintain_column_froms=True,
+            ),
+            self.engine.dialect,
+        )
 
         read: dict[str, t.Any] = {
             "parameters": parameters,
@@ -316,6 +329,56 @@ def _without_loss(schema: pa.Schema) -> pa.Schema:
     return pa.schema([field.with_type(corrected(field.type)) for field in schema])
 
 
+def _declared_type(column: sa.ColumnElement[t.Any]) -> t.Any:
+    """The type of a column, looking through a PostgreSQL domain."""
+    sql_type = column.type
+    while isinstance(sql_type, postgresql.DOMAIN):
+        sql_type = sql_type.data_type
+    return sql_type
+
+
+def _is_exact_number(sql_type: t.Any) -> bool:
+    return isinstance(sql_type, sa.Numeric) and not isinstance(sql_type, sa.Float)
+
+
+def _selected(
+    column: sa.ColumnElement[t.Any], family: str | None
+) -> sa.ColumnElement[t.Any]:
+    """Select a column in a form that reaches Arrow with its value intact.
+
+    psqlodbc receives every value as text and parses it. It reads a date such as
+    ``infinity`` as today's and one before Christ without its era, a numeric ``NaN``
+    as zero, and a numeric without a declared precision with six decimals. arrow-odbc
+    reads an OID as signed, and a bit string makes it abort the process. An array
+    arrives as PostgreSQL writes it, where dlt expects JSON.
+
+    Text passes through both as it is. It has a length wherever there is a longest
+    one: the driver describes text without one at the size limit, and the read buffer
+    is sized by that.
+    """
+    sql_type = _declared_type(column)
+    selected: sa.ColumnElement[t.Any]
+    if _is_exact_number(sql_type) and family in UTC_SESSION:
+        length = None
+        if sql_type.precision is not None:
+            # A sign, a decimal point and a leading zero, or `NaN`.
+            length = sql_type.precision + abs(sql_type.scale or 0) + 3
+        selected = sa.cast(column, sa.String(length))
+    elif family != "postgresql":
+        return column
+    elif isinstance(sql_type, (sa.Date, sa.DateTime, postgresql.MONEY)):
+        selected = sa.cast(column, sa.String(SHORT_TEXT))
+    elif isinstance(sql_type, postgresql.BIT):
+        selected = sa.cast(column, sa.String(sql_type.length))
+    elif isinstance(sql_type, sa.ARRAY):
+        selected = sa.cast(sa.func.to_json(column), sa.String())
+    elif isinstance(sql_type, postgresql.OID):
+        selected = sa.cast(column, sa.BigInteger())
+    else:
+        return column
+    return selected.label(str(column.name))
+
+
 def _is_zone_aware(sql_type: t.Any) -> bool:
     if isinstance(sql_type, sa.Time):
         return False
@@ -330,8 +393,14 @@ def _normalize(
     array: pa.Array, column: sa.ColumnElement[t.Any], family: str | None
 ) -> pa.Array:
     """Undo what an ODBC driver does to a value before dlt's types are applied."""
-    sql_type = column.type
+    sql_type = _declared_type(column)
     is_text = pa.types.is_string(array.type) or pa.types.is_large_string(array.type)
+    if (
+        is_text
+        and family == "postgresql"
+        and isinstance(sql_type, (sa.Date, sa.DateTime))
+    ):
+        return _parse_postgresql_date(array, sql_type)
     if _is_zone_aware(sql_type):
         if is_text:
             # '2022-01-01 12:00:00.1234567 +02:00', as SQL Server's driver has it.
@@ -353,16 +422,28 @@ def _normalize(
     if is_text and isinstance(sql_type, sa.Uuid):
         # Drivers spell UUIDs in upper case, the other backends in lower case.
         return pc.utf8_lower(array)  # ty: ignore[missing-attribute]
-    if (
-        family in UTC_SESSION
-        and (pa.types.is_decimal(array.type) or pa.types.is_floating(array.type))
-        and isinstance(sql_type, sa.Numeric)
-        and not isinstance(sql_type, sa.Float)
-        and sql_type.precision is None
-    ):
-        raise ValidationError(
-            f"Column '{column.name}' is a numeric without a declared precision, which "
-            "psqlodbc has rounded. Add 'NumericAs=12;' to the --sql-odbc-uri "
-            "connection string, so that it is read in full."
-        )
+    if is_text and _is_exact_number(sql_type) and sql_type.precision is not None:
+        if sql_type.precision <= MAX_DECIMAL128_PRECISION:
+            return array.cast(pa.decimal128(sql_type.precision, sql_type.scale or 0))
     return array
+
+
+def _parse_postgresql_date(array: pa.Array, sql_type: t.Any) -> pa.Array:
+    """Parse a date or timestamp as PostgreSQL writes it in a UTC session.
+
+    One before Christ or after the year 9999 does not parse, and no other backend
+    reads it either.
+    """
+    arrow_type: pa.DataType = pa.date32()
+    first, last = dt.date.min.isoformat(), dt.date.max.isoformat()
+    if isinstance(sql_type, sa.DateTime):
+        zone = "+00" if _is_zone_aware(sql_type) else ""
+        arrow_type = pa.timestamp("us", "UTC" if zone else None)
+        first, last = (f"{end}{zone}" for end in (dt.datetime.min, dt.datetime.max))
+    for text, value in (("-infinity", first), ("infinity", last)):
+        array = pc.if_else(  # ty: ignore[missing-attribute]
+            pc.equal(array, text),  # ty: ignore[missing-attribute]
+            value,
+            array,
+        )
+    return array.cast(arrow_type)

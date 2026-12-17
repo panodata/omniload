@@ -34,9 +34,6 @@ DEFAULT_DRIVERS: dict[str, str] = {
 CRATEDB_HTTP_PORT = 4200
 CRATEDB_PG_PORT = 5432
 
-#: ODBC's type code for text, as psqlodbc's ``NumericAs`` option takes it.
-ODBC_SQL_VARCHAR = 12
-
 
 def family_of_dialect(backend: str) -> str | None:
     """Name the database family of a SQLAlchemy dialect, if it is one known here."""
@@ -115,9 +112,8 @@ def odbc_uri_from_url(
     PostgreSQL ``sslmode`` becomes psqlodbc's ``SSLmode``.
 
     ``text_cap`` is for a reader that takes the driver's description of a column at
-    its word. psqlodbc describes text without a declared length as 8 KB or less, and a
-    numeric without a declared precision as one with six decimals, to which it cuts
-    the value. The cap raises the first and has the second delivered as text.
+    its word. psqlodbc describes text without a declared length as 8 KB or less, and
+    the cap raises that.
     """
     url = make_url(url) if isinstance(url, str) else url
     family = _family(url, backend_name)
@@ -173,7 +169,6 @@ def odbc_uri_from_url(
     if text_cap is not None:
         parts.append(_keyword("MaxLongVarcharSize", text_cap))
         parts.append(_keyword("MaxVarcharSize", text_cap))
-        parts.append(_keyword("NumericAs", ODBC_SQL_VARCHAR))
     return "".join(parts)
 
 
