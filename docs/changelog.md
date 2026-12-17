@@ -25,6 +25,14 @@
   precedes a date format; previously the following columns inherited the previous
   column's type. A table loaded before this fix keeps its old column types, so run
   once with `--full-refresh` to recreate it.
+- MongoDB: `--dest-table` now uses the documented `database.collection` form and
+  is required explicitly. Previously the whole name was treated as a collection in
+  the URI database, so `mydb.users` wrote to `omniload_db.mydb_users`. Jobs that
+  already name a database now target that database; omitting `--dest-table` is
+  refused because the defaulted source name could overwrite the source collection
+  on the same server. An incremental job that keeps its `--pipelines-dir` loads
+  only new rows into the newly targeted collection after the upgrade; run once
+  with `--full-refresh` to load the older rows into it too.
 
 ## 2026/12/11 v0.26.0
 

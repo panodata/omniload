@@ -183,21 +183,26 @@ def mongodb_collection(
     )
 
 
-def mongodb_insert(uri: str):
+def mongodb_insert(uri: str, database: str | None = None):
     """Creates a dlt.destination for inserting data into a MongoDB collection.
 
     Args:
         uri (str): MongoDB connection URI including database.
+        database (str | None): Database selected by `--dest-table`, if it named one.
+            Defaults to the URI path, then ``omniload_db``.
 
     Returns:
         dlt.destination: A DLT destination object configured for MongoDB.
     """
     from urllib.parse import urlparse
 
-    parsed_uri = urlparse(uri)
-    database = (
-        parsed_uri.path.lstrip("/") if parsed_uri.path.lstrip("/") else "omniload_db"
-    )
+    if database is None:
+        parsed_uri = urlparse(uri)
+        database = (
+            parsed_uri.path.lstrip("/")
+            if parsed_uri.path.lstrip("/")
+            else "omniload_db"
+        )
     first_batch_per_table: dict[str, bool] = {}
     BATCH_SIZE = 10000
 
