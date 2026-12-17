@@ -76,14 +76,16 @@ def postgresql_database() -> Generator[str]:
         conn.exec_driver_sql(
             f"ALTER DATABASE {name} SET timezone TO 'America/New_York'"
         )
-    yield (
-        sa.make_url(uri)
-        .set(drivername="postgresql+psycopg2", database=name)
-        .render_as_string(hide_password=False)
-    )
-    with admin.connect() as conn:
-        conn.exec_driver_sql(f"DROP DATABASE {name} WITH (FORCE)")
-    admin.dispose()
+    try:
+        yield (
+            sa.make_url(uri)
+            .set(drivername="postgresql+psycopg2", database=name)
+            .render_as_string(hide_password=False)
+        )
+    finally:
+        with admin.connect() as conn:
+            conn.exec_driver_sql(f"DROP DATABASE {name} WITH (FORCE)")
+        admin.dispose()
 
 
 def mssql_uri() -> str:
