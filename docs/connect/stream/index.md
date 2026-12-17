@@ -9,8 +9,6 @@ Message brokers, event streaming services, and messaging protocols.
 Streaming data is emitted continuously in high volume, at low latency,
 to support real-time analytics and visibility into many aspects of a business.
 
-## Integrations
-
 :::::{grid} 2 3 3 4
 :gutter: 2
 :padding: 0

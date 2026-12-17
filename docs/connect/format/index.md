@@ -6,8 +6,6 @@
 File formats for reading and writing data.
 :::
 
-## Formats
-
 :::::{grid} 2 3 3 4
 :gutter: 2
 :padding: 0
