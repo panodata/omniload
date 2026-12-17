@@ -162,7 +162,7 @@ redirects = {
     "supported-sources/zeromq": "/connect/stream/zeromq.html",
     # Pages moved from getting-started
     "getting-started/core-concepts": "/concept/index.html",
-    "getting-started/quickstart": "/start/quick.html",
+    "getting-started/quickstart": "/start/quickstart.html",
     "getting-started/python-api": "/start/python-api.html",
     "getting-started/sql-backends": "/concept/sql-backend.html",
     "getting-started/incremental-loading": "/concept/incremental-loading.html",

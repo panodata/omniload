@@ -9,6 +9,9 @@ These pages describe the main features of omniload.
 - [Notifications](notify/index.md) sends a short report about each run to
   Slack, ntfy, email, GitHub, or any other Apprise target.
 
+How each run reads and updates the destination is covered under
+{ref}`Incremental loading <incremental-loading>` in Concepts.
+
 ```{toctree}
 :maxdepth: 1
 :hidden:

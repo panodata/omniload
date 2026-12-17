@@ -59,7 +59,7 @@ commands/*
 :maxdepth: 1
 :hidden:
 :glob:
-start/quick
+start/quickstart
 start/python-api
 concept/index
 feature/index
