@@ -744,6 +744,17 @@ def test_a_uuid_is_in_lower_case_as_from_the_other_backends(driver, sql_type):
             postgresql.DOMAIN("d", postgresql.DOMAIN("e", sa.Date())),
             "CAST(t.v AS VARCHAR(64)) AS anon_1",
         ),
+        # SQLAlchemy reflects a domain without the length of its type, `BIT(1)` here.
+        (
+            "postgresql",
+            postgresql.DOMAIN("d", postgresql.BIT(1)),
+            "CAST(t.v AS VARCHAR) AS anon_1",
+        ),
+        (
+            "postgresql",
+            postgresql.DOMAIN("d", sa.Numeric(1, 0)),
+            "CAST(t.v AS VARCHAR) AS anon_1",
+        ),
         ("postgresql", postgresql.DOUBLE_PRECISION(), "t.v"),
         ("postgresql", sa.Text(), "t.v"),
         ("crate", sa.Numeric(10, 2), "CAST(t.v AS VARCHAR(15)) AS anon_1"),

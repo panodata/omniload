@@ -372,16 +372,18 @@ def _selected(
 
     Text passes through both as it is. It has a length wherever there is a longest
     one: the driver describes text without one at the size limit, and the read buffer
-    is sized by that.
+    is sized by that. SQLAlchemy reflects a domain without the length or precision of
+    its type, so a cast through one has none.
 
     The alias is an anonymous one. Under the name of the column, an `ORDER BY` on that
     name would sort the text, and a limited read would return the wrong rows.
     """
     sql_type = _declared_type(column.type)
+    sized = sql_type is column.type
     selected: sa.ColumnElement[t.Any]
     if _is_exact_number(sql_type) and family in UTC_SESSION:
         length = None
-        if sql_type.precision is not None:
+        if sized and sql_type.precision is not None:
             # A sign, a decimal point and a leading zero, or `NaN`.
             length = sql_type.precision + abs(sql_type.scale or 0) + 3
         selected = sa.cast(column, sa.String(length))
@@ -398,7 +400,7 @@ def _selected(
     elif isinstance(sql_type, (sa.Date, sa.DateTime, postgresql.MONEY)):
         selected = sa.cast(column, sa.String(SHORT_TEXT))
     elif isinstance(sql_type, postgresql.BIT):
-        selected = sa.cast(column, sa.String(sql_type.length))
+        selected = sa.cast(column, sa.String(sql_type.length if sized else None))
     elif isinstance(sql_type, sa.ARRAY):
         elements: sa.ColumnElement[t.Any] = column
         if _is_exact_number(_declared_type(sql_type.item_type)):

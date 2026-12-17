@@ -199,6 +199,31 @@ def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(postgresql):
 
 
 @needs_psqlodbc
+def test_postgresql_domains_keep_the_type_of_the_driver(postgresql):
+    """dlt reflects no type for a column over a domain, as for any under `minimal`.
+
+    The `pyarrow` backend takes a type from the first values instead.
+    """
+    execute(
+        postgresql,
+        "CREATE DOMAIN price AS NUMERIC(6, 2)",
+        "CREATE DOMAIN counts AS INTEGER[]",
+        "CREATE TABLE domains (id INTEGER PRIMARY KEY, price price, counts counts)",
+        "INSERT INTO domains VALUES (1, 1234.5, '{1,NULL}'), (2, NULL, NULL)",
+    )
+    load(postgresql, "public.domains", "arrow_odbc_pg.domains")
+    assert columns("arrow_odbc_pg.domains") == [
+        ("counts", "VARCHAR"),
+        ("id", "BIGINT"),
+        ("price", "VARCHAR"),
+    ]
+    assert rows("arrow_odbc_pg.domains", "price, counts") == [
+        ("1234.50", "[1,null]"),
+        (None, None),
+    ]
+
+
+@needs_psqlodbc
 def test_postgresql_types_without_a_counterpart_load_as_its_text(postgresql):
     execute(
         postgresql,
