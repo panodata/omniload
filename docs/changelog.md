@@ -43,10 +43,10 @@
   Incremental keys, `append` and `merge` work as with the other backends, and
   `scd2` is rejected. `--sql-odbc-uri` names any other database with an ODBC
   driver. Installed with the `arrow-odbc` extra, part of `full`.
-- SQL: With `--sql-backend adbcbridge`, a password may hold any character. One
-  with a `}`, or with a `{` at its start, broke the ODBC connection string derived
-  from the source URI. For PostgreSQL and CrateDB, one with a `%` or a `+` was
-  URL-decoded a second time, and a user or database name with a `}` was not found.
+- SQL: With `--sql-backend adbcbridge`, a password with a `}`, or with a `{` at its
+  start, no longer breaks the ODBC connection string derived from the source URI.
+  For PostgreSQL and CrateDB, one with a `%` or a `+` is no longer URL-decoded a
+  second time, and a user or database name with a `}` is found.
 
 ## 2026/12/11 v0.26.0
 

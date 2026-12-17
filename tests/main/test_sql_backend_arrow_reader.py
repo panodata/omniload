@@ -564,32 +564,64 @@ def test_a_column_count_that_differs_is_refused(driver):
 
 
 @pytest.mark.parametrize("level", ["minimal", "full"])
-@pytest.mark.parametrize("name", ["postgresql", "crate"])
-def test_a_naive_instant_is_utc_where_the_session_is(driver, name, level):
+@pytest.mark.parametrize("zone", [None, UTC], ids=["naive", "aware"])
+def test_a_cratedb_timestamp_is_read_from_its_epoch(driver, level, zone):
     batch = read(
-        {"at": sa.DateTime(timezone=True)},
-        [pa.array([dt.datetime(2022, 1, 1, 10), None], pa.timestamp("ms"))],
+        {"at": sa.DateTime(timezone=bool(zone))},
+        [pa.array([1640995200123, -62135596800000, 253402300799999, None])],
         driver,
-        name,
+        "crate",
         level,
     )
-    assert batch.column(0).type.tz == "UTC"
+    assert batch.schema.types == [pa.timestamp("us", zone and "UTC")]
     assert batch.column(0).to_pylist() == [
-        dt.datetime(2022, 1, 1, 10, tzinfo=UTC),
+        dt.datetime(2022, 1, 1, 0, 0, 0, 123000, zone),
+        dt.datetime(1, 1, 1, tzinfo=zone),
+        dt.datetime(9999, 12, 31, 23, 59, 59, 999000, zone),
         None,
     ]
+
+
+@pytest.mark.parametrize("value", [253402300800000, -62135596800001])
+def test_a_cratedb_timestamp_out_of_range_is_refused(driver, value):
+    with pytest.raises(ValidationError, match="Column 'at' arrived.*years 1 to 9999"):
+        read({"at": sa.DateTime()}, [pa.array([0, value])], driver, "crate")
+
+
+def test_a_cratedb_array_is_refused(driver):
+    conn = driver()
+    with pytest.raises(ValidationError, match="'list' is an array.*exclude-columns"):
+        list(loader({"list": sa.ARRAY(sa.Integer)}, "crate").load_rows())
+    assert conn.calls == []
+
+
+def test_a_json_null_is_no_value_as_from_the_other_backends(driver):
+    texts = ['{"a": null}', "null", " null ", '"null"', None]
+    batch = read({"doc": postgresql.JSONB()}, [pa.array(texts)], driver)
+    assert batch.column(0).to_pylist() == ['{"a": null}', None, None, '"null"', None]
+
+
+def test_an_engine_without_an_address_is_refused(driver):
+    """As with an Azure access token, where `localhost` would be the wrong server."""
+    conn = driver()
+    reader = loader({"id": sa.Integer}, "mssql")
+    reader.engine.url = sa.make_url("mssql+pyodbc://")
+    with pytest.raises(ValidationError, match="Azure access token"):
+        list(reader.load_rows())
+    assert conn.uri is None
 
 
 @pytest.mark.parametrize(
     ("name", "sql_type"),
     [
         ("mssql", mssql.DATETIMEOFFSET()),
+        ("postgresql", sa.DateTime(timezone=True)),
         ("oracle", sa.DateTime(timezone=True)),
         ("oracle", oracle.TIMESTAMP(local_timezone=True)),
     ],
-    ids=["mssql", "oracle", "oracle-local"],
+    ids=["mssql", "postgresql", "oracle", "oracle-local"],
 )
-def test_a_naive_instant_is_refused_elsewhere(driver, name, sql_type):
+def test_an_instant_without_its_zone_is_refused(driver, name, sql_type):
     with pytest.raises(ValidationError, match="'at' is time-zone-aware.*pyarrow"):
         read(
             {"at": sql_type},
@@ -713,8 +745,8 @@ def test_a_uuid_is_in_lower_case_as_from_the_other_backends(driver, sql_type):
         ("postgresql", postgresql.DOUBLE_PRECISION(), "t.v"),
         ("postgresql", sa.Text(), "t.v"),
         ("crate", sa.Numeric(10, 2), "CAST(t.v AS VARCHAR(15)) AS anon_1"),
-        # CrateDB writes a timestamp as text in milliseconds since the epoch.
-        ("crate", sa.DateTime(timezone=True), "t.v"),
+        ("crate", sa.DateTime(timezone=True), "CAST(t.v AS BIGINT) AS anon_1"),
+        ("crate", sa.Text(), "t.v"),
         ("mssql", sa.Numeric(10, 2), "t.v"),
         ("mssql", sa.Date(), "t.v"),
     ],

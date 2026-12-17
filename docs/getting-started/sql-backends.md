@@ -105,13 +105,15 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
   `datetime2` is cut.
 - Time-zone-aware columns load as UTC instants. On a database other than the tested
   ones, such a column is refused if its driver returns it without a zone.
-- On other databases, an incremental cursor value is compared as ISO 8601 text, such
-  as `2024-02-29T13:45:10.000`, which the database has to accept for the type of the
-  column.
-- A PostgreSQL `interval` loads as PostgreSQL writes it, with calendar units kept
-  (`1 year 2 mons`), and a range loads as text (`[1,5)`).
-- PostgreSQL dates before Christ or after the year 9999, and a `NaN` in a `numeric`
-  column, fail the read.
+- An incremental cursor value is sent as ISO 8601 text, such as
+  `2024-02-29T13:45:10.000`. A database other than the tested ones has to accept that
+  for the type of the column.
+- Some types load in the form the database writes them. In PostgreSQL, an `interval`
+  keeps its calendar units (`1 year 2 mons`), a range is text (`[1,5)`), JSON keeps its
+  spacing, and in an array, `bytea` is hexadecimal text and an infinite date is
+  `"infinity"`. In CrateDB, a `GEO_POINT` is text (`(1.0,2.0)`).
+- Dates before the year 1 or after 9999 fail the read, as does a `NaN` in a
+  `numeric` column. CrateDB arrays are refused.
 - With `--sql-reflection-level minimal`, most columns keep the type the ODBC driver
   gives them. A `numeric` without a declared precision is text there.
 - `--page-size` sets the largest number of rows in an Arrow batch. Batches of a table
@@ -120,8 +122,8 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
   `sqlalchemy`, as with `adbcbridge`.
 
 :::{note}
-A text or binary value may have up to 1 MiB. A larger one fails the read, and is
-never cut. Raise the limits, in bytes, with `OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE` and
+A text or binary value may have up to 1 MiB, with text counted in UTF-8. A larger one
+fails the read, and is never cut. Raise the limits, in bytes, with `OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE` and
 `OMNILOAD_ARROW_ODBC_MAX_BINARY_SIZE`. A connection string given with
 `--sql-odbc-uri` needs `MaxVarcharSize` and `MaxLongVarcharSize` as well for
 PostgreSQL and CrateDB, whose driver describes text as 8 KB or less without them.

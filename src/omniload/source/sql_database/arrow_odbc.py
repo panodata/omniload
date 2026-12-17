@@ -19,13 +19,15 @@ about the database behind the driver, so the loader owes it three things:
 Instants are UTC at every step, which each database family reaches differently:
 
 - PostgreSQL and CrateDB: a parameter without an offset is wall time in the session's
-  zone, and so is a ``timestamptz`` psqlodbc returns. The session is put in UTC before
-  the read, and a naive value is marked UTC.
+  zone, so the session is put in UTC before the read. PostgreSQL returns an instant as
+  text with its offset, CrateDB as milliseconds since the epoch.
 - Microsoft SQL Server: ``datetimeoffset`` arrives as text with its offset, and a
   parameter without an offset reads as ``+00:00`` whatever the server's zone, so the
   session needs nothing.
-- Any other family gets no session statement. A zone-aware column that arrives
-  without its zone is refused there, since nothing says which zone it is in.
+- Any other family gets no session statement.
+
+A zone-aware column that arrives without its zone is refused, since nothing says which
+zone it is in.
 
 .. _arrow-odbc: https://github.com/pacman82/arrow-odbc-py
 """
@@ -124,9 +126,18 @@ class ArrowOdbcTableLoader(BaseTableLoader):
         family = family_of_dialect(self.engine.dialect.name)
         text_size = _size_limit(MAX_TEXT_SIZE_VARIABLE)
         binary_size = _size_limit(MAX_BINARY_SIZE_VARIABLE)
-        odbc_uri = options.pop("odbc_uri", None) or odbc_uri_from_url(
-            self.engine.url, BACKEND_NAME, text_cap=text_size
-        )
+        odbc_uri = options.pop("odbc_uri", None)
+        if not odbc_uri:
+            if family == "mssql" and not self.engine.url.host:
+                # An engine that connects with an access token has no address.
+                raise ValidationError(
+                    "The 'arrow_odbc' SQL backend cannot connect with an Azure access "
+                    "token. Use a SQL login, '--sql-odbc-uri', or '--sql-backend "
+                    "pyarrow'."
+                )
+            odbc_uri = odbc_uri_from_url(
+                self.engine.url, BACKEND_NAME, text_cap=text_size
+            )
         query = t.cast("sa.Select[t.Any]", self.make_query())
         columns = list(query.selected_columns)
         sql, parameters = compile_with_parameters(
@@ -349,7 +360,8 @@ def _selected(
     ``infinity`` as today's and one before Christ without its era, a numeric ``NaN``
     as zero, and a numeric without a declared precision with six decimals. arrow-odbc
     reads an OID as signed, and a bit string makes it abort the process. An array
-    arrives as PostgreSQL writes it, where dlt expects JSON.
+    arrives as PostgreSQL writes it, where dlt expects JSON. CrateDB has no form of an
+    array that is JSON, so it is refused there.
 
     Text passes through both as it is. It has a length wherever there is a longest
     one: the driver describes text without one at the size limit, and the read buffer
@@ -366,6 +378,14 @@ def _selected(
             # A sign, a decimal point and a leading zero, or `NaN`.
             length = sql_type.precision + abs(sql_type.scale or 0) + 3
         selected = sa.cast(column, sa.String(length))
+    elif family == "cratedb" and isinstance(sql_type, sa.DateTime):
+        selected = sa.cast(column, sa.BigInteger())
+    elif family == "cratedb" and isinstance(sql_type, sa.ARRAY):
+        raise ValidationError(
+            f"Column '{column.name}' is an array, which the 'arrow_odbc' SQL backend "
+            "does not read from CrateDB. Exclude it with '--sql-exclude-columns', or "
+            "read the table with '--sql-backend pyarrow'."
+        )
     elif family != "postgresql":
         return column
     elif isinstance(sql_type, (sa.Date, sa.DateTime, postgresql.MONEY)):
@@ -408,6 +428,17 @@ def _normalize(
         and isinstance(sql_type, (sa.Date, sa.DateTime))
     ):
         return _parse_postgresql_date(array, sql_type)
+    if family == "cratedb" and isinstance(sql_type, sa.DateTime):
+        return _from_epoch(array, sql_type)
+    if is_text and family == "postgresql" and isinstance(sql_type, sa.JSON):
+        # The other backends read the JSON literal `null` as no value.
+        is_null = pc.equal(  # ty: ignore[missing-attribute]
+            pc.utf8_trim_whitespace(array),  # ty: ignore[missing-attribute]
+            "null",
+        )
+        return pc.if_else(  # ty: ignore[missing-attribute]
+            is_null, pa.scalar(None, array.type), array
+        )
     if _is_zone_aware(sql_type):
         if is_text:
             # '2022-01-01 12:00:00.1234567 +02:00', as SQL Server's driver has it.
@@ -417,13 +448,11 @@ def _normalize(
                 )
             return array.cast(pa.timestamp("us", "UTC"))
         if pa.types.is_timestamp(array.type) and array.type.tz is None:
-            if family not in UTC_SESSION:
-                raise ValidationError(
-                    f"Column '{column.name}' is time-zone-aware, and its ODBC driver "
-                    "returned it without a zone, so its instants are unknown. Read the "
-                    "table with '--sql-backend pyarrow'."
-                )
-            return array.cast(pa.timestamp(array.type.unit, "UTC"))
+            raise ValidationError(
+                f"Column '{column.name}' is time-zone-aware, and its ODBC driver "
+                "returned it without a zone, so its instants are unknown. Read the "
+                "table with '--sql-backend pyarrow'."
+            )
     if pa.types.is_time64(array.type) and array.type.unit == "ns":
         return array.cast(pa.time64("us"), safe=False)
     if is_text and isinstance(sql_type, sa.Uuid):
@@ -454,3 +483,22 @@ def _parse_postgresql_date(array: pa.Array, sql_type: t.Any) -> pa.Array:
             array,
         )
     return array.cast(arrow_type)
+
+
+def _from_epoch(array: pa.Array, sql_type: t.Any) -> pa.Array:
+    """Read milliseconds since the epoch, within the years 1 to 9999.
+
+    psqlodbc reads a later one as today's date. No other backend reads one at all.
+    """
+    bounds = pc.min_max(array).as_py()  # ty: ignore[missing-attribute]
+    if bounds["min"] is not None:
+        epoch = dt.datetime(1970, 1, 1)
+        for value in bounds.values():
+            try:
+                epoch + dt.timedelta(milliseconds=value)
+            except OverflowError as exc:
+                raise pa.ArrowInvalid(
+                    f"{value} ms is not in the years 1 to 9999"
+                ) from exc
+    zone = "UTC" if _is_zone_aware(sql_type) else None
+    return array.cast(pa.timestamp("ms", zone)).cast(pa.timestamp("us", zone))
