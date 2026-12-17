@@ -38,18 +38,20 @@ def test_backend_is_a_cli_choice():
         ),
         (
             "postgres://user@localhost/shop",
-            "Driver={PostgreSQL Unicode};Server=localhost;Port=5432;Database=shop;Uid=user;",
+            "Driver={PostgreSQL Unicode};Server=localhost;Port=5432;Database=shop;"
+            "Uid=user;SSLmode=prefer;",
         ),
         # CrateDB URIs name the HTTP port; the ODBC route is the PostgreSQL wire
         # protocol on 5432.
         (
             "crate://crate@localhost:4200/",
-            "Driver={PostgreSQL Unicode};Server=localhost;Port=5432;Database=doc;Uid=crate;",
+            "Driver={PostgreSQL Unicode};Server=localhost;Port=5432;Database=doc;"
+            "Uid=crate;SSLmode=prefer;",
         ),
         (
-            "crate://admin:pw@cluster.example.net:15432/",
+            "crate://admin:pw@cluster.example.net:15432/?ssl=true",
             "Driver={PostgreSQL Unicode};Server=cluster.example.net;Port=15432;"
-            "Database=doc;Uid=admin;Pwd=pw;",
+            "Database=doc;Uid=admin;SSLmode=require;Pwd=pw;",
         ),
         (
             "mssql://sa:pw@sql.example.org:1433/master"
@@ -126,6 +128,23 @@ def test_a_user_or_database_name_is_quoted_as_the_driver_reads_it(
     assert f"Uid={expected};" in uri
     uri = odbc_uri_from_url(sqlalchemy.URL.create(scheme, "u", "p", "h", database=name))
     assert f"Database={expected};" in uri
+
+
+@pytest.mark.parametrize(
+    ("uri", "mode"),
+    [
+        # libpq's own default: TLS where the server offers it.
+        ("postgresql://u@h/d", "prefer"),
+        ("postgresql://u@h/d?sslmode=disable", "disable"),
+        ("postgresql://u@h/d?sslmode=verify-full", "verify-full"),
+        ("crate://u@h/", "prefer"),
+        ("crate://u@h/?ssl=false", "prefer"),
+        ("crate://u@h/?ssl=true", "require"),
+        ("crate://u@h/?sslmode=verify-ca", "verify-ca"),
+    ],
+)
+def test_tls_is_asked_for_as_the_source_uri_asks_for_it(uri, mode):
+    assert f";SSLmode={mode};" in odbc_uri_from_url(uri)
 
 
 def test_an_unknown_scheme_asks_for_an_explicit_odbc_uri():

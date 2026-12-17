@@ -84,6 +84,7 @@ def cratedb_with_both_ports() -> Generator[dict[str, str]]:
         host = container.get_container_host_ip()
         yield {
             "http": f"crate://crate@{host}:{container.get_exposed_port(4200)}/?ssl=false",
+            "wire": f"crate://crate@{host}:{container.get_exposed_port(5432)}/",
             "odbc_uri": f"Driver={{{psqlodbc_driver()}}};Server={host};"
             f"Port={container.get_exposed_port(5432)};Database=doc;Uid=crate;",
         }

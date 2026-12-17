@@ -6,6 +6,11 @@ found by its registered name ``PostgreSQL Unicode``, or by the path in
 ``OMNILOAD_ODBC_DRIVER_POSTGRESQL``.
 """
 
+import contextlib
+import socket
+import struct
+import threading
+
 import pytest
 import sqlalchemy
 
@@ -77,13 +82,57 @@ CREDENTIALS = [
 
 
 def _connects(source_uri: str, username: str, password: str) -> None:
+    _select_one(sqlalchemy.make_url(source_uri).set(username=username, password=password))
+
+
+def _select_one(url: sqlalchemy.URL) -> None:
     import adbcbridge
 
-    url = sqlalchemy.make_url(source_uri).set(username=username, password=password)
     with adbcbridge.connect(uri=odbc_uri_from_url(url), autocommit=True) as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT 1")
             assert cur.fetchone() == (1,)
+
+
+def _first_message(uri: str) -> int:
+    """The code of the first message the driver sends a server that never answers."""
+    import adbcbridge
+
+    listener = socket.create_server(("127.0.0.1", 0))
+    received = []
+
+    def accept():
+        connection, _ = listener.accept()
+        with connection:
+            received.append(connection.recv(8))
+
+    thread = threading.Thread(target=accept)
+    thread.start()
+    url = sqlalchemy.make_url(uri.format(port=listener.getsockname()[1]))
+    with contextlib.suppress(Exception):
+        adbcbridge.connect(uri=odbc_uri_from_url(url), autocommit=True)
+    thread.join(10)
+    listener.close()
+    (message,) = received
+    return struct.unpack("!ii", message)[1]
+
+
+#: What a client sends first to ask for TLS, in place of its user name.
+SSL_REQUEST = 80877103
+
+
+@needs_psqlodbc
+@pytest.mark.parametrize(
+    ("uri", "asks"),
+    [
+        ("postgresql://u:p@127.0.0.1:{port}/d", True),
+        ("postgresql://u:p@127.0.0.1:{port}/d?sslmode=disable", False),
+        ("crate://u@127.0.0.1:{port}/", True),
+        ("crate://u@127.0.0.1:{port}/?ssl=true", True),
+    ],
+)
+def test_the_driver_asks_for_tls_before_it_sends_credentials(uri, asks):
+    assert (_first_message(uri) == SSL_REQUEST) is asks
 
 
 @needs_psqlodbc
@@ -304,6 +353,19 @@ def test_postgresql_custom_query_still_uses_sqlalchemy():
 def cratedb():
     with cratedb_with_both_ports() as service:
         yield service
+
+
+@needs_psqlodbc
+def test_cratedb_connects_through_the_derived_string(cratedb):
+    """With TLS where the server offers it, and none here."""
+    import adbcbridge
+
+    uri = odbc_uri_from_url(cratedb["wire"])
+    assert "SSLmode=prefer;" in uri
+    with adbcbridge.connect(uri=uri, autocommit=True) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1")
+            assert cur.fetchone() == (1,)
 
 
 @needs_psqlodbc

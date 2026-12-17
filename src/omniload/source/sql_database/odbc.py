@@ -13,6 +13,7 @@ import os
 import typing as t
 
 from sqlalchemy.engine import URL, make_url
+from sqlalchemy.util import asbool
 
 from omniload.error import ValidationError
 
@@ -108,8 +109,9 @@ def odbc_uri_from_url(
     psqlodbc (PostgreSQL and CrateDB), ``Server=host,port`` for the SQL Server
     driver, ``User``/``Password`` for MySQL Connector/ODBC. Query parameters of
     an ``mssql://`` URI other than ``driver`` and ``authentication`` are passed
-    through (``TrustServerCertificate=yes``, ``Encrypt=no``, ...); a
-    PostgreSQL ``sslmode`` becomes psqlodbc's ``SSLmode``.
+    through (``TrustServerCertificate=yes``, ``Encrypt=no``, ...). psqlodbc is asked
+    for TLS as the URI asks for it (``sslmode``, or CrateDB's ``ssl=true``), else as
+    libpq asks by default (``prefer``), where its own default is ``disable``.
 
     ``text_cap`` is for a reader that takes the driver's description of a column at
     its word. psqlodbc describes text without a declared length as 8 KB or less, and
@@ -159,17 +161,33 @@ def odbc_uri_from_url(
             parts.append(_psqlodbc_name("Database", url.database))
         if url.username:
             parts.append(_psqlodbc_name("Uid", url.username))
-        sslmode = url.query.get("sslmode")
-        if sslmode:
-            parts.append(
-                _keyword("SSLmode", sslmode if isinstance(sslmode, str) else sslmode[0])
-            )
+    parts.append(_keyword("SSLmode", _sslmode(url)))
     if url.password:
         parts.append(_psqlodbc_password(url.password))
     if text_cap is not None:
         parts.append(_keyword("MaxLongVarcharSize", text_cap))
         parts.append(_keyword("MaxVarcharSize", text_cap))
     return "".join(parts)
+
+
+def _query_value(url: URL, key: str) -> str | None:
+    value = url.query.get(key)
+    if value is None or isinstance(value, str):
+        return value
+    return ",".join(value)
+
+
+def _sslmode(url: URL) -> str:
+    """TLS as the source URI asks for it, or as libpq would try it, where it is offered.
+
+    psqlodbc's own default is to never ask. A CrateDB URI may ask with ``ssl=true``.
+    """
+    sslmode = _query_value(url, "sslmode")
+    if sslmode:
+        return sslmode
+    if url.get_backend_name() == "crate" and asbool(_query_value(url, "ssl")):
+        return "require"
+    return "prefer"
 
 
 # unixODBC answers IM002 ("Data source name not found and no default driver
