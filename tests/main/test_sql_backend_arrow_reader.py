@@ -19,7 +19,7 @@ import sqlalchemy as sa
 from dlt.sources.sql_database.helpers import get_table_loader_class
 from dlt.sources.sql_database.schema_types import table_to_columns
 from sqlalchemy.dialects import mssql, mysql, oracle, postgresql, sqlite
-from sqlalchemy.dialects.postgresql import psycopg
+from sqlalchemy.dialects.postgresql import psycopg, psycopg2
 from sqlalchemy_cratedb.type import FloatVector, ObjectArray
 
 from omniload import ValidationError
@@ -94,13 +94,13 @@ def driver(monkeypatch):
 def engine_for(name):
     """An object with the two engine attributes the loader reads, and no DBAPI."""
     dialects = {
-        "postgresql": postgresql.dialect,
+        "postgresql": psycopg2.dialect,
         "mssql": mssql.dialect,
         "mysql": mysql.dialect,
         "oracle": oracle.dialect,
         "sqlite": sqlite.dialect,
     }
-    dialect = dialects[name]() if name in dialects else postgresql.dialect()
+    dialect = dialects[name]() if name in dialects else psycopg2.dialect()
     dialect.name = name
     return types.SimpleNamespace(
         dialect=dialect, url=sa.make_url("postgresql://u:p@db/shop")
@@ -235,7 +235,7 @@ ITEMS = sa.Table(
     ("dialect", "expected", "limit"),
     [
         (
-            postgresql.dialect(),
+            psycopg2.dialect(),
             'SELECT "t%a".id, "t%a"."a%b" FROM "t%a" '
             'WHERE "t%a"."a%b" LIKE \'50%\' AND "t%a".id > ? LIMIT ?',
             ["3"],
@@ -305,7 +305,7 @@ def test_a_connected_dialect_is_copied_with_what_it_knows():
 
 def test_a_dialect_in_use_keeps_its_literals_to_itself():
     """SQLAlchemy caches, per dialect, how a type is rendered and with which escapes."""
-    dialect, text = postgresql.dialect(), sa.String()
+    dialect, text = psycopg2.dialect(), sa.String()
     table = sa.Table("t", sa.MetaData(), sa.Column("v", text))
     literal = sa.bindparam("v", "50%", type_=text, literal_execute=True)
     query = table.select().where(table.c.v == literal)
@@ -318,13 +318,13 @@ def test_a_dialect_in_use_keeps_its_literals_to_itself():
     assert compile_with_parameters(query, dialect)[0].endswith("'50%'")
     assert for_the_engine().endswith("'50%%'")
 
-    fresh = postgresql.dialect()
+    fresh = psycopg2.dialect()
     assert compile_with_parameters(query, fresh)[0].endswith("'50%'")
     dialect = fresh
     assert for_the_engine().endswith("'50%%'")
 
 
-@pytest.mark.parametrize("dialect", [postgresql.dialect(), mssql.dialect()])
+@pytest.mark.parametrize("dialect", [psycopg2.dialect(), mssql.dialect()])
 def test_parameters_follow_the_placeholders(dialect):
     """A value bound twice, an expanded list, and a limit's neighbours in order."""
     twice = sa.bindparam("twice", "b")
@@ -348,7 +348,7 @@ def test_a_column_name_sqlalchemy_escapes_keeps_its_value(expanded):
     query = table.select().where(column >= 5).where(column < 9)
     if expanded:
         query = query.where(column.in_([6, 7]))
-    _, parameters = compile_with_parameters(query, postgresql.dialect())
+    _, parameters = compile_with_parameters(query, psycopg2.dialect())
     assert parameters == ["5", "9", "6", "7"][: 4 if expanded else 2]
 
 
