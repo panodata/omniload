@@ -54,6 +54,31 @@ def postgresql_uri() -> str:
     return registry.postgresql.start()
 
 
+@contextlib.contextmanager
+def postgresql_database() -> Generator[str]:
+    """A database of its own, whose sessions are not in UTC unless told to be.
+
+    psqlodbc returns a `timestamptz` in the session's zone, without saying so. The
+    database is not the shared one, whose zone the tests of other modules read.
+    """
+    import sqlalchemy as sa
+
+    from tests.util.common import get_random_string
+
+    uri = postgresql_uri()
+    name = f"odbc_{get_random_string(5)}"
+    admin = sa.create_engine(uri, isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        conn.exec_driver_sql(f"CREATE DATABASE {name}")
+        conn.exec_driver_sql(
+            f"ALTER DATABASE {name} SET timezone TO 'America/New_York'"
+        )
+    yield sa.make_url(uri).set(database=name).render_as_string(hide_password=False)
+    with admin.connect() as conn:
+        conn.exec_driver_sql(f"DROP DATABASE {name} WITH (FORCE)")
+    admin.dispose()
+
+
 def mssql_uri() -> str:
     assert registry.mssql is not None
     return registry.mssql.start()

@@ -25,11 +25,18 @@ from tests.util.odbc import (
     mssql_uri,
     needs_mssql,
     needs_psqlodbc,
+    postgresql_database,
     postgresql_uri,
 )
 from tests.warehouse.manager import registry
 
 pytestmark = pytest.mark.odbc
+
+
+@pytest.fixture(scope="module")
+def postgresql():
+    with postgresql_database() as uri:
+        yield uri
 
 
 def _sample_table(engine, schema):
@@ -81,8 +88,11 @@ CREDENTIALS = [
 ]
 
 
-def _connects(source_uri: str, username: str, password: str) -> None:
-    _select_one(sqlalchemy.make_url(source_uri).set(username=username, password=password))
+def _connects(
+    source_uri: str, username: str, password: str, database: str | None = None
+) -> None:
+    url = sqlalchemy.make_url(source_uri).set(username=username, password=password)
+    _select_one(url.set(database=database) if database else url)
 
 
 def _select_one(url: sqlalchemy.URL) -> None:
@@ -164,11 +174,7 @@ def test_postgresql_takes_names_as_they_are():
         conn.exec_driver_sql(f"CREATE ROLE \"{user}\" LOGIN PASSWORD 'pw'")
         conn.exec_driver_sql(f'CREATE DATABASE "{database}" OWNER "{user}"')
     try:
-        _select_one(
-            sqlalchemy.make_url(source_uri).set(
-                username=user, password="pw", database=database
-            )
-        )
+        _connects(source_uri, user, "pw", database)
     finally:
         with engine.connect() as conn:
             conn.exec_driver_sql(f'DROP DATABASE "{database}" WITH (FORCE)')
@@ -187,30 +193,22 @@ def test_postgresql_host_and_port_in_the_query_string():
 
 @needs_psqlodbc
 @pytest.mark.parametrize("dest", [registry.duckdb_destination], ids=["duckdb"])
-def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(dest, tmp_path):
-    """Differential: the ODBC route yields what the SQLAlchemy/Arrow route yields."""
-    source_uri = postgresql_uri()
+def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(
+    postgresql, dest, tmp_path
+):
+    """Differential: the ODBC route yields what the SQLAlchemy/Arrow route yields.
+
+    The adbcBridge pin (0.1.3) exists because psqlodbc rendered `timestamptz` in the
+    session's zone and an earlier release took that as UTC. The database's sessions
+    are not in UTC, so that regression is what this test sees; the `+02:00` instant
+    in the sample row is 13:45:10.123 UTC either way.
+    """
     dest_uri = dest.start()
     schema = f"adbcbridge_diff_{get_random_string(5)}"
-    engine = sqlalchemy.create_engine(source_uri)
+    engine = sqlalchemy.create_engine(postgresql)
     _sample_table(engine, schema)
-    # The adbcBridge pin (0.1.3) exists because psqlodbc rendered `timestamptz`
-    # in the session's zone and an earlier release took that as UTC.  Give every
-    # new session a non-UTC default so that regression is what this test sees;
-    # the `+02:00` instant in the sample row is 13:45:10.123 UTC either way.
-    dbname = sqlalchemy.engine.make_url(source_uri).database
-    with engine.begin() as conn:
-        conn.exec_driver_sql(
-            f"ALTER DATABASE \"{dbname}\" SET timezone TO 'America/New_York'"
-        )
     engine.dispose()
-    try:
-        _differential(source_uri, dest_uri, schema, tmp_path)
-    finally:
-        engine = sqlalchemy.create_engine(source_uri)
-        with engine.begin() as conn:
-            conn.exec_driver_sql(f'ALTER DATABASE "{dbname}" RESET timezone')
-        engine.dispose()
+    _differential(postgresql, dest_uri, schema, tmp_path)
 
 
 def _differential(source_uri, dest_uri, schema, tmp_path):
@@ -473,11 +471,7 @@ def test_mssql_takes_names_as_they_are():
             f"USE {database}; CREATE USER {user} FOR LOGIN {user}; USE [{home}]"
         )
     try:
-        _select_one(
-            sqlalchemy.make_url(source_uri).set(
-                username=user[1:-1], password="pw", database=database[1:-1]
-            )
-        )
+        _connects(source_uri, user[1:-1], "pw", database[1:-1])
     finally:
         with engine.connect() as conn:
             conn.exec_driver_sql(

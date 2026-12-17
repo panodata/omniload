@@ -27,7 +27,7 @@ from tests.util.odbc import (
     mssql_uri,
     needs_mssql,
     needs_psqlodbc,
-    postgresql_uri,
+    postgresql_database,
     psqlodbc_driver,
 )
 
@@ -104,23 +104,8 @@ def pages(monkeypatch):
 
 @pytest.fixture(scope="module")
 def postgresql():
-    """A database of its own, whose sessions are not in UTC unless told to be.
-
-    psqlodbc returns a `timestamptz` in the session's zone, without saying so. The
-    database is not the shared one, where another test would reset the zone.
-    """
-    uri = postgresql_uri()
-    name = f"arrow_odbc_{get_random_string(5)}"
-    admin = sa.create_engine(uri, isolation_level="AUTOCOMMIT")
-    with admin.connect() as conn:
-        conn.exec_driver_sql(f"CREATE DATABASE {name}")
-        conn.exec_driver_sql(
-            f"ALTER DATABASE {name} SET timezone TO 'America/New_York'"
-        )
-    yield sa.make_url(uri).set(database=name).render_as_string(hide_password=False)
-    with admin.connect() as conn:
-        conn.exec_driver_sql(f"DROP DATABASE {name} WITH (FORCE)")
-    admin.dispose()
+    with postgresql_database() as uri:
+        yield uri
 
 
 @pytest.fixture(scope="module")
@@ -782,9 +767,9 @@ def test_cratedb_over_the_postgresql_wire(cratedb, monkeypatch):
     loaded = run(BACKEND_NAME)
     assert loaded == run("pyarrow")
     assert [row[0] for row in rows(f"{target}.{BACKEND_NAME}", "id")] == [1, 2, 3]
-    assert rows(
-        f"{target}.{BACKEND_NAME}", "epoch_ms(seen_tz), name, exact, wide"
-    )[0] == (
+    assert rows(f"{target}.{BACKEND_NAME}", "epoch_ms(seen_tz), name, exact, wide")[
+        0
+    ] == (
         1641031200000,
         "héllo 世界",
         Decimal("1.12345678"),
