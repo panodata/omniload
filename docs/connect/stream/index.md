@@ -1,3 +1,5 @@
+(connectors-stream)=
+
 # Stream
 
 Message brokers, event streaming services, and messaging protocols.

@@ -1,3 +1,5 @@
+(managed-runtimes)=
+
 # Managed runtimes
 
 Recipes for running an `omniload` job on a managed compute service. Each recipe

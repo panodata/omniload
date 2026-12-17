@@ -128,7 +128,7 @@
 - Deployment: `examples/aws-lambda` holds an AWS Lambda recipe: a container
   image and a CloudFormation template that run one job per invocation, with a
   smoke test on the `Floci` emulator and a CI workflow that builds the image and
-  runs it. Documented under [Managed runtimes](install/managed/index.md).
+  runs it. Documented under {ref}`Managed runtimes <managed-runtimes>`.
 
 - Delta Lake: `s3+delta://` destination URIs without keys use the AWS default
   credential chain, and the destination handles URI options more strictly.
@@ -208,7 +208,7 @@
   no longer carries over to it; a table loaded with `scd2` and then with a plain
   `merge` is merged with the destination's default and keeps no history for the
   keys that load reads. `upsert` and `cdc` are rejected up front on a destination
-  that has no such strategy for the table. See [Incremental loading].
+  that has no such strategy for the table. See {ref}`Incremental loading <incremental-loading>`.
 
 ## 2026/10/21 v0.20.0
 
@@ -226,7 +226,7 @@
   that cannot be sent afterwards only logs a warning. The report names schemes,
   stages and exception types, never URIs, query text or error messages. Install
   `omniload[notify]`; `run_ingest` takes the same options as `notify`,
-  `notify_config` and `notify_on`. See [Notifications].
+  `notify_config` and `notify_on`. See {ref}`Notifications <notifications>`.
 
 - **Turso, read and written.** `turso:///path/to/app.db` is an in-process file and
   `turso://host?authToken=...` a remote database, Turso Cloud or a self-hosted
@@ -796,6 +796,4 @@
 
 [dlt-filesystem]: https://github.com/dlt-contrib/dlt-filesystem
 [ingestr v0.14.155]: https://github.com/bruin-data/ingestr/tree/v0.14.155
-[Incremental loading]: getting-started/incremental-loading.md
-[Notifications]: getting-started/notifications.md
 [SCD2]: https://en.wikipedia.org/wiki/Slowly_changing_dimension#Type_2:_add_new_row
