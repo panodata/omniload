@@ -223,7 +223,7 @@ def test_a_tls_mode_reaches_psqlodbc_in_lower_case(monkeypatch, uri, pgsslmode, 
     ],
 )
 def test_a_tls_mode_libpq_does_not_know_is_refused(monkeypatch, uri, pgsslmode, named):
-    """psqlodbc would read it as `disable`, and connect without TLS."""
+    """psqlodbc reads most such values as `disable`, and connects without TLS."""
     if pgsslmode:
         monkeypatch.setenv("PGSSLMODE", pgsslmode)
     with pytest.raises(ValidationError, match=named):
