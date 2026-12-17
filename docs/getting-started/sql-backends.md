@@ -118,8 +118,9 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
   for the type of the column.
 - Some types load in the form the database writes them. In PostgreSQL, an `interval`
   keeps its calendar units (`1 year 2 mons`), a range (`[1,5)`) and an `hstore`
-  (`"a"=>"1"`) are text, and a `time` of `24:00:00` stays `24:00:00`, where `pyarrow`
-  loads midnight. JSON keeps its spacing, and a JSON string such as `"123"` stays a
+  (`"a"=>"1"`) are text. A `time` of `24:00:00` stays `24:00:00` with psqlodbc 16,
+  where `pyarrow` and psqlodbc 18 load midnight, and a `timetz` of `24:00:00` fails
+  the read. JSON keeps its spacing, and a JSON string such as `"123"` stays a
   string, where `pyarrow` loads the number `123`. In an array, `bytea` is hexadecimal
   text, an infinite date is `"infinity"`, and a floating-point `NaN` or infinity is
   the string `"NaN"` or `"Infinity"`, where `pyarrow` loads `null`.
@@ -230,7 +231,7 @@ omniload ingest \
     --dest-uri 'duckdb:///warehouse.duckdb' \
     --dest-table 'shop.orders' \
     --sql-backend adbcbridge \
-    --sql-odbc-uri 'Driver={PostgreSQL Unicode};Server=localhost;Port=15432;Database=doc;Uid=crate;SSLmode=prefer;'
+    --sql-odbc-uri 'Driver={PostgreSQL Unicode};Server=localhost;Port=15432;Database=doc;Uid=crate;SSLmode=prefer;LFConversion=0;'
 ```
 
 [adbcBridge]: https://github.com/singhpratech/adbcbridge
