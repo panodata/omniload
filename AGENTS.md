@@ -6,14 +6,18 @@ embeddable Python API. These guidelines apply to the whole repository.
 
 ## General
 
-- Respond and write prose in concise language and active voice; avoid yapping
-  and filler. Dial down temperature and verboseness.
 - "Naming things" is important. Please adopt the jargon of the project from its
   documentation and code, but also suggest wording changes for concepts and
   things if details can be improved.
 - Prefer small, focused changes. Leave touched code better than you found it.
 - Keep this file current when project conventions change.
-- When someone says "submit a patch", they usually mean "please commit, push, and create or update a PR".
+
+## Human Communications
+
+- Write any prose in concise language and active voice; avoid yapping
+  and filler. Dial down temperature and verboseness.
+- When someone says "submit a patch", they usually mean "please commit,
+  push, and create or update a PR".
 - Use [Conventional Commits] for commit messages:
   `type(scope): Imperative summary`. Types include `feat`, `fix`, `chore`,
   `docs`, `test`, `ci`, `build`, `perf`, and `refactor`; the scope names the
@@ -21,27 +25,56 @@ embeddable Python API. These guidelines apply to the whole repository.
   `target/<name>`. Example:
   `fix(api): report source validation errors as ValidationError`. Keep each
   commit focused.
-- If you control a PR description and the patch touches the documentation under `docs/`,
-  include a section like the following. The link points to the Read the Docs
-  preview URL closest to the changed files in `docs/` of that PR:
-
-  ```markdown
-  ## Preview
-  https://omniload--546.org.readthedocs.build/install/managed/aws-lambda.html
-  ```
 - End public-facing communications (replies, reviews, and PR descriptions)
   with an italic disclaimer. Include the finding count and model name when known.
-  Report tests or runtime checks only if performed. Omit unknown details; do not guess.
+  Report tests or runtime checks only if performed.
   For a review, include the reviewed commit, model, and review scope when known.
+  Omit unknown details; do not guess.
   Example format (description and reply): *LLM-assisted {description,reply} using [model].
   [N] findings. Please verify.*
   Example format (review): *LLM-assisted review of [commit] using [model] ([scope]).
   [N] findings. Please verify.*
   Example (scope): `direct, diff + codebase + tests + runtime + cross-validated: GPT-6.1-Sol`
+- If you control a PR description and the patch touches the documentation
+  under `docs/`, include a section like the following. The link points to
+  the Read the Docs preview URL closest to the changed files in `docs/` of
+  that PR:
+  ```markdown
+  ## Preview
+  https://omniload--546.org.readthedocs.build/install/managed/aws-lambda.html
+  ```
+
+## Programming Anything
+
+- Write concise and modular code.
+- Prefer object-oriented code where possible.
+- Use object composition instead of overloading classes with
+  too much functionality.
+- Extract shared logic when a second caller appears (DRY);
+  avoid abstractions for a single caller.
+- Refactor only code you are already changing. Avoid drive-by rewrites.
+- Add brief inline comments across the board to explain code concisely,
+  in all programming and markup languages.
+- Add sensible and concise docstrings on classes, methods, and functions.
+  In situations that satisfy it, be more verbose but easy to understand.
+- Don't be shy: Some of your colleagues are quick to add their code
+  using lots of _private _functions and _methods. That reads weird,
+  let's use object composition which is not too hard.
+
+## Programming Python
+
+- Before writing any Python code, do an expert search on [PyPI] to check
+  if existing code can be reused. Prefer the standard library and dlt
+  before adding a dependency.
+- Use dataclasses and enums for transient entities.
+  Use `attrs` where the surrounding package already does.
+- Document modules, classes, and functions with Python docstrings.
+- Use [uv] for Python environments. Non-interactive shells do not keep
+  the activation, so prefix commands with `uv run`.
 
 ## Setup
 
-Use [uv] for Python. Create the Python environment and install the development,
+Create the Python environment and install the development,
 test, and connector extras:
 
 ```sh
@@ -56,8 +89,6 @@ touch it, for example `uv pip install --editable='.[develop,test,oracle]'`.
 The Sphinx tasks below install `docs/requirements.txt` themselves. `poe docs-lint`
 also needs the [Vale] binary on `PATH`; install it separately, for example with
 `brew install vale` on macOS or from the [Vale releases].
-
-Non-interactive shells do not keep the activation. Prefix commands with `uv run`.
 
 Integration tests start databases and emulators with `testcontainers`; Docker
 must be running. Credential-backed tests read `OMNILOAD_TEST_*` variables; use
@@ -124,7 +155,7 @@ poe test 'tests/main/test_api.py::test_run_ingest_sqlite_to_duckdb' -n0 --no-cov
   to the GitHub Container Registry; `.github/workflows/release-pypi.yml` publishes packages to
   PyPI. `examples` contains deployment recipes such as AWS Lambda.
 
-## By example
+## For Example
 
 When adding a source or destination, read the closest existing connector first.
 
@@ -140,46 +171,30 @@ When adding a source or destination, read the closest existing connector first.
   `GenericSqlDestination`.
 - `src/omniload/target/elasticsearch` — custom destination adapter.
 
-## Programming anything
+## Guidelines
 
-- Write concise and modular code.
-- Add brief inline comments across the board to explain code concisely.
-- Before writing _any_ code, do an expert search on [PyPI] to check if existing
-  code can be reused. Prefer the standard library and dlt before adding a
-  dependency.
 - Keep heavy and optional imports lazy, inside the function that needs them, so
   `import omniload` and the CLI stay fast. Use `LazyRegistry` for connectors.
 - Put optional connector dependencies in an extra in `pyproject.toml`, import
-  them lazily, and keep the base install working without them.
-
-## Programming Python
-
-- Use dataclasses and enums for transient entities; `LoadRequest` in
-  `src/omniload/model.py` is the canonical request model. Use `attrs` only where
-  the surrounding package already does.
+  them lazily, and keep the base installation working without them.
+- `LoadRequest` in `src/omniload/model.py` is the canonical request model.
 - Implement connectors against `SourceProtocol` and `DestinationProtocol` in
   `src/omniload/core/model.py`. Subclass `GenericSqlDestination` for ordinary SQL
   destinations.
-- Prefer object-oriented code for connector and domain logic. Follow Typer
-  idioms — functions and `Annotated` options — for the CLI. Keep `run_ingest` as
-  the single ingest implementation; `main.py` translates CLI input and reports
-  errors.
-- Use object composition instead of overloading classes with too much functionality.
-- Extract shared logic when a second caller appears (DRY); avoid abstractions for a single caller.
-- Refactor only code you are already changing. Avoid drive-by rewrites.
+- Follow Typer idioms — functions and `Annotated` options — for the CLI.
+- Keep `run_ingest` as the single ingest implementation; `main.py` translates
+  CLI input and reports errors.
 - Raise `ValidationError` for invalid requests and `IngestJobError` for failed
   load jobs.
-- Add sensible and concise docstrings on classes, methods, and functions. In
-  situations that satisfy it, be more verbose but easy to understand.
 - Keep code compatible with Python 3.10 and newer; see `requires-python` in
   `pyproject.toml` and the CI matrix in `.github/workflows/tests.yml` for the
   versions currently tested.
 
 ## Tests
 
-- Prefer integration tests over unit tests, and use the real fixtures in
-  `tests/conftest.py` instead of mocks. The shared fixtures boot the selected
-  databases and emulators once per session.
+- Prefer integration tests over unit tests where applicable, and use the real
+  fixtures in `tests/conftest.py` instead of mocks. The shared fixtures boot
+  the selected databases and emulators once per session.
 - `tests/warehouse` is marked `integration` automatically and needs Docker.
   `poe test-fast` skips that lane; `poe test` includes it.
 - Some connector tests need credentials. They read `OMNILOAD_TEST_*` variables
@@ -191,11 +206,11 @@ When adding a source or destination, read the closest existing connector first.
 
 ## Documentation
 
-- Document public modules, classes, and functions with Python docstrings.
+- The documentation is written in MyST Markdown. It uses Sphinx for rendering
+  and Read the Docs for publishing.
 - For a new connector, add a page under
   `docs/connect/{api,database,filesystem,format,stream}/` and link it from that
-  category's index. For features, add a page or section under `docs/feature` in MyST
-  Markdown.
+  category's index. For features, add a page or section under `docs/feature`.
 - Verify documentation with `poe docs-html`. Run `poe docs-lint` for prose and
   `poe docs-linkcheck` when changing links.
 - Add an entry to `docs/changelog.md` under `## in progress` for features and
@@ -204,19 +219,20 @@ When adding a source or destination, read the closest existing connector first.
   `Security: ...`; the list is not exhaustive. Do not add entries for minor
   changes or refactorings, but _do_ add entries for bugfixes.
 - Do not hand-edit generated files under `docs/_build` or `dist`.
-- Do not forget to populate `docs/redirects/__init__.py` about all relocations accordingly, when possible.
+- Do not forget to populate `docs/redirects/__init__.py` about all relocations
+  accordingly, when possible.
 
-## Before finishing
+## Before Finishing
 
 - Run `poe lint` and the relevant tests.
 - Confirm new behavior has test coverage.
 - Update documentation and `docs/changelog.md` when needed.
 
 
-[uv]: https://docs.astral.sh/uv/
+[Conventional Commits]: https://www.conventionalcommits.org/en/v1.0.0/
 [dlt]: https://github.com/dlt-hub/dlt
 [dlt-filesystem]: https://github.com/dlt-contrib/dlt-filesystem
 [PyPI]: https://pypi.org/
+[uv]: https://docs.astral.sh/uv/
 [Vale]: https://vale.sh/docs/install
 [Vale releases]: https://github.com/errata-ai/vale/releases
-[Conventional Commits]: https://www.conventionalcommits.org/en/v1.0.0/
