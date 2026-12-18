@@ -8,7 +8,7 @@ License notices are listed below where available. Where no notice is embedded,
 the marks remain subject to their owners' terms and no license is granted for
 the artwork.
 
-Generated letter badges (52 files)
+Generated letter badges (51 files)
 ----------------------------------
 These simple letter badges were generated locally for the omniload
 documentation and contain no third-party artwork. They are part of the
@@ -17,8 +17,8 @@ omniload repository (MIT License).
 Files:
   adjust.svg, allium.svg, amqp.svg, applovin.svg, applovin_max.svg,
   appsflyer.svg, avro.svg, bruin.svg, bson.svg, cbor.svg, csv.svg,
-  docebo.svg, dune.svg, feather.svg, file.svg, filesystem.svg,
-  fireflies.svg, fluxx.svg, frankfurter.svg, freshdesk.svg, ftp.svg,
+  docebo.svg, dune.svg, feather.svg, file.svg, fireflies.svg, fluxx.svg,
+  frankfurter.svg, freshdesk.svg, ftp.svg,
   fundraiseup.svg, gorgias.svg, hostaway.svg, http.svg, ibm-mq.svg,
   isoc-pulse.svg, jobtread.svg, klaviyo.svg, mqbridge.svg, msgpack.svg,
   ods.svg, orc.svg, parquet.svg, phantombuster.svg, pipedrive.svg,

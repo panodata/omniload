@@ -2,6 +2,9 @@
 
 ## in progress
 
+- Documentation: Merged the filesystem overview into the filesystem category
+  page and removed its separate card from the connector grid.
+
 ## 2026/12/18 v0.27.0
 
 - DynamoDB: A table with a sort key now loads with a composite primary key of
