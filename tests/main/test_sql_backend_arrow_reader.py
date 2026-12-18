@@ -697,7 +697,8 @@ def test_a_read_buffer_that_does_not_fit_in_memory_names_the_settings(driver):
             "with 1048577 bytes in size each."
         )
     )
-    with pytest.raises(ValidationError, match="ARROW_ODBC_MAX_TEXT_SIZE.*page-size"):
+    remedies = "ARROW_ODBC_MAX_TEXT_SIZE.*sql-exclude-columns.*page-size"
+    with pytest.raises(ValidationError, match=remedies):
         list(loader({"id": sa.Integer}).load_rows())
     assert conn.read["falliable_allocations"] is True
 
