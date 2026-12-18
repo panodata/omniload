@@ -93,6 +93,19 @@ Snapchat Ads source supports fetching stats/measurement data for campaigns, ad s
 
 **Note:** When breakdown is not specified, `adsquad_id` and `ad_id` will be `NULL` in the results.
 
+### Incremental loading and pagination
+
+Merge resources honour `--interval-start` and `--interval-end` on their
+`updated_at` timestamps. A date-only interval end covers the whole day. When
+`invoices` fetches all organization ad accounts, the account list is not
+filtered by the invoice interval, so an unchanged account still contributes its
+invoices in the range. The `members` and `roles` replace tables refuse an
+interval instead of ignoring it.
+
+Paginated endpoints that do not document a `limit` query parameter are read
+without one, following the API's `next_link` cursor instead. Campaign-style
+resources that document `limit` continue to request up to 1000 items per page.
+
 #### Stats Table Format
 
 ```text

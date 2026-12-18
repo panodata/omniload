@@ -121,14 +121,16 @@ def snapchat_ads_source(
                 )
 
             accounts_url = f"{BASE_URL}/organizations/{organization_id}/adaccounts"
+            # Accounts are selected by organization, not by the invoice interval:
+            # an unchanged account can still have invoices in the requested range.
             accounts_data = list(
                 fetch_snapchat_data(
                     api,
                     accounts_url,
                     "adaccounts",
                     "adaccount",
-                    start_date,
-                    end_date,
+                    None,
+                    None,
                 )
             )
 

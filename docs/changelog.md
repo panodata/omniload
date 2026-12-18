@@ -2,6 +2,12 @@
 
 ## in progress
 
+- Snapchat Ads: Honour `--interval-start` and `--interval-end` on `campaigns`,
+  `adsquads`, `ads` and `creatives`, and keep accounts outside the invoice
+  interval when fetching invoices for all ad accounts. Paginated endpoints no
+  longer send `limit` unless the API documents it, while still following the
+  next-page cursor; `members` and `roles` refuse an interval instead of ignoring
+  it.
 - Documentation: Restructured the handbook around section landing pages, a new
   "How omniload works" concept page, separate installation and deployment
   sections, and a refreshed tutorial set.
