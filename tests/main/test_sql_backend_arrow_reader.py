@@ -968,6 +968,22 @@ def test_the_end_of_a_day_is_no_position_for_a_cursor(driver, level, unit):
     assert len(load(None, noon, end)) == 1
 
 
+@pytest.mark.parametrize("level", ["minimal", "full"])
+@pytest.mark.parametrize(
+    "sql_type", [TIMETZ, postgresql.DOMAIN("closing", TIMETZ)], ids=["type", "domain"]
+)
+def test_a_time_with_an_offset_is_no_cursor(driver, level, sql_type):
+    """dlt would store it without the offset, and the next run skip rows."""
+    conn = driver(pa.record_batch({"at": ["13:45:10+02"], "id": [1]}))
+    columns = {"at": sql_type, "id": sa.Integer}
+    with pytest.raises(ValidationError, match="'at' is a time with an offset"):
+        cursor = dlt.sources.incremental("at")
+        list(loader(columns, level=level, incremental=cursor).load_rows())
+    assert conn.calls == []
+    cursor = dlt.sources.incremental("id")
+    assert len(list(loader(columns, level=level, incremental=cursor).load_rows())) == 1
+
+
 def test_a_cursor_that_is_no_time_may_have_any_value(driver):
     values = {"number": [200_000_000_000], "name": ["24:00:00"]}
     driver(pa.record_batch(values))

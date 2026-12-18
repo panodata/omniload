@@ -122,11 +122,12 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
   (`"a"=>"1"`) are text. A `time` of `24:00:00` stays `24:00:00`, where `pyarrow`
   loads midnight. In the column of `--incremental-key` it fails the read, since the
   stored position would be midnight. A `timetz` of `24:00:00` fails the read, or stays
-  text under `--sql-reflection-level minimal`. JSON keeps its spacing, and a JSON
-  string such as `"123"` stays a string, where `pyarrow` loads the number `123`. In an
-  array, `bytea` is hexadecimal text, an infinite date is `"infinity"`, and a
-  floating-point `NaN` or infinity is the string `"NaN"` or `"Infinity"`, where
-  `pyarrow` loads `null`.
+  text under `--sql-reflection-level minimal`. A `timetz` loads without its offset, as
+  with `pyarrow`, and is refused as the `--incremental-key`, since later runs would
+  skip rows. JSON keeps its spacing, and a JSON string such as `"123"` stays a string,
+  where `pyarrow` loads the number `123`. In an array, `bytea` is hexadecimal text, an
+  infinite date is `"infinity"`, and a floating-point `NaN` or infinity is the string
+  `"NaN"` or `"Infinity"`, where `pyarrow` loads `null`.
 - A column over a PostgreSQL domain has no type from dlt. An integer keeps the width
   of the domain's type (`smallint`, `integer` or `bigint`). A numeric is text, as the
   backend selects it to keep `NaN` and every digit, and an array is JSON text.

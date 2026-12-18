@@ -133,6 +133,8 @@ class ArrowOdbcTableLoader(BaseTableLoader):
     ) -> Iterator[t.Any]:
         import arrow_odbc
 
+        if self.cursor_column is not None:
+            _refuse_offset_cursor(self.cursor_column)
         options = dict(backend_kwargs or {})
         family = family_of_dialect(self.engine.dialect.name)
         text_size = _size_limit(MAX_TEXT_SIZE_VARIABLE)
@@ -288,6 +290,21 @@ def _time_of_day(array: pa.Array) -> pa.Array:
         "1970-01-01", array, " "
     )
     return array.cast(pa.timestamp("us")).cast(pa.time64("us"))
+
+
+def _refuse_offset_cursor(column: sa.Column[t.Any]) -> None:
+    """Refuse a PostgreSQL ``timetz`` as the cursor column.
+
+    dlt keeps the cursor without its offset. The next run would compare it as a time in
+    UTC, while PostgreSQL orders the column by the instant, and skip rows between them.
+    """
+    sql_type = _declared_type(column.type)
+    if isinstance(sql_type, sa.Time) and sql_type.timezone:
+        raise ValidationError(
+            f"Column '{column.name}' is a time with an offset, which is lost in the "
+            "position of an incremental load, so later runs would skip rows. Use "
+            "another incremental key."
+        )
 
 
 def _refuse_end_of_day(array: pa.Array, name: str) -> None:

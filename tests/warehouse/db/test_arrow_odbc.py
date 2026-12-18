@@ -256,6 +256,19 @@ def test_postgresql_keeps_the_end_of_a_day(postgresql, monkeypatch):
 
 
 @needs_psqlodbc
+def test_postgresql_a_time_with_an_offset_is_no_incremental_key(postgresql):
+    """Stored without it, 13:45+02 would be 13:45 UTC, and skip a later 14:00+02."""
+    execute(
+        postgresql,
+        "CREATE TABLE offsets (id INTEGER PRIMARY KEY, clock TIMETZ)",
+        "INSERT INTO offsets VALUES (1, '13:45:10+02')",
+    )
+    cursor = dlt.sources.incremental("clock")
+    with pytest.raises(Exception, match="'clock' is a time with an offset"):
+        batches(postgresql, "public", "offsets", incremental=cursor)
+
+
+@needs_psqlodbc
 def test_postgresql_types_without_a_counterpart_load_as_its_text(postgresql):
     execute(
         postgresql,
