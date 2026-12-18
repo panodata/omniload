@@ -211,9 +211,20 @@ def _sslmode(url: URL, sslmode: str | None = None) -> str:
         return _known_sslmode(sslmode, "The source URI's 'sslmode'")
     environment = os.environ.get("PGSSLMODE")
     environment = _known_sslmode(environment, "PGSSLMODE") if environment else None
-    if url.get_backend_name() == "crate" and asbool(_query_value(url, "ssl")):
+    if url.get_backend_name() == "crate" and _cratedb_ssl(url):
         return environment if environment in ("verify-ca", "verify-full") else "require"
     return environment or "prefer"
+
+
+def _cratedb_ssl(url: URL) -> bool:
+    """Whether a CrateDB URI asks for TLS with ``ssl``, read as its dialect does."""
+    ssl = _query_value(url, "ssl")
+    try:
+        return asbool(ssl)
+    except ValueError as exc:
+        raise ValidationError(
+            f"The source URI's 'ssl' is {ssl!r}, which is neither true nor false."
+        ) from exc
 
 
 def _known_sslmode(sslmode: str, origin: str) -> str:

@@ -230,6 +230,12 @@ def test_a_tls_mode_libpq_does_not_know_is_refused(monkeypatch, uri, pgsslmode, 
         odbc_uri_from_url(uri)
 
 
+@pytest.mark.parametrize("ssl", ["foo", "true&ssl=false"])
+def test_a_cratedb_ssl_that_is_not_a_boolean_is_refused(ssl):
+    with pytest.raises(ValidationError, match="source URI's 'ssl'"):
+        odbc_uri_from_url(f"crate://u@h/?ssl={ssl}")
+
+
 @pytest.mark.parametrize(
     ("sslmode", "ssl"),
     [
