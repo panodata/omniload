@@ -212,6 +212,8 @@ For PostgreSQL and CrateDB:
   text (`1048576` by default), so that the driver describes long text at its length.
 - A user or database name the driver may read as another, which is one with a `;` or
   with a `{` at its start, is refused.
+- The URI's `sslrootcert`, `sslcert`, `sslkey` and `sslcrl` do not reach the driver.
+  Name the files in `PGSSLROOTCERT`, `PGSSLCERT`, `PGSSLKEY` and `PGSSLCRL`.
 
 Two overrides cover everything else:
 
