@@ -47,6 +47,8 @@
   start, no longer breaks the ODBC connection string derived from the source URI,
   and a user or database name with a `}` is found. For PostgreSQL and CrateDB, a
   password with a `%` or a `+` is no longer URL-decoded a second time.
+- SQL: A `query:` source with `--sql-backend adbcbridge` no longer needs the
+  adbcBridge package, as it is read through SQLAlchemy.
 - SQL: With `--sql-backend adbcbridge` and `arrow_odbc`, the ODBC connection string
   derived from a PostgreSQL or CrateDB URI asks for TLS as libpq does. It follows
   the URI's `sslmode`, that of a `cratedb://` URI included, takes CrateDB's

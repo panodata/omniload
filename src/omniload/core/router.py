@@ -399,6 +399,18 @@ class SqlSourceRouter:
 
         defer_table_reflect = False
         sql_backend = kwargs.get("sql_backend", "sqlalchemy")
+        if table.startswith("query:"):
+            # Read through the engine whatever backend is named, so the named one's
+            # package and driver manager are not asked for.
+            sql_backend = "sqlalchemy"
+        if is_exasol and sql_backend not in EXASOL_ENGINE_BACKENDS:
+            raise ValidationError(
+                f"Exasol cannot be read with --sql-backend {sql_backend}: it supports "
+                "only the pyarrow and sqlalchemy backends. adbcbridge, arrow_odbc and "
+                "connectorx read over a connection of their own, outside the session "
+                "omniload sets to UTC, which would load TIMESTAMP WITH LOCAL TIME ZONE "
+                "values shifted."
+            )
         backend_kwargs: Dict[str, Any] | None = None
         if sql_backend in ("adbcbridge", "arrow_odbc"):
             # SQLAlchemy reflects and compiles, the ODBC driver reads, Arrow batches
@@ -420,7 +432,6 @@ class SqlSourceRouter:
                     "sql_limit is not supported for custom queries, please apply the limit in the query instead"
                 )
 
-            sql_backend = "sqlalchemy"
             defer_table_reflect = True
             query_value = table.split(":", 1)[1]
 
@@ -518,15 +529,6 @@ class SqlSourceRouter:
 
             # override the query adapters, the only one we want is the one here in the case of custom queries
             query_adapters = [custom_query_variable_subsitution(query_value, kwargs)]
-
-        if is_exasol and sql_backend not in EXASOL_ENGINE_BACKENDS:
-            raise ValidationError(
-                f"Exasol cannot be read with --sql-backend {sql_backend}: it supports "
-                "only the pyarrow and sqlalchemy backends. adbcbridge, arrow_odbc and "
-                "connectorx read over a connection of their own, outside the session "
-                "omniload sets to UTC, which would load TIMESTAMP WITH LOCAL TIME ZONE "
-                "values shifted."
-            )
 
         credentials = ConnectionStringCredentials(uri)
         if uri.startswith("mssql://"):

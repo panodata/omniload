@@ -189,6 +189,37 @@ def test_a_cratedb_sslmode_reaches_the_connection_string(driver, monkeypatch, ss
     assert "sslmode" not in conn.read
 
 
+#: Both backends that read through ODBC, under ids the cross-OS jobs do not deselect.
+READERS = pytest.mark.parametrize(
+    "name", ["adbcbridge", BACKEND_NAME], ids=["bridge", "reader"]
+)
+
+
+@READERS
+def test_a_query_source_does_not_ask_for_the_package(monkeypatch, name):
+    """It is read through SQLAlchemy, whatever backend is named."""
+    monkeypatch.setitem(sys.modules, name, None)
+    seen = {}
+
+    def sql_table(**kwargs):
+        seen.update(kwargs)
+        return types.SimpleNamespace()
+
+    SqlSourceRouter(table_builder=sql_table).dlt_source(
+        uri="postgresql://u:p@localhost/db", table="query:SELECT 1", sql_backend=name
+    )
+    assert seen["backend"] == "sqlalchemy"
+
+
+@READERS
+def test_exasol_is_refused_before_the_package_is_asked_for(monkeypatch, name):
+    monkeypatch.setitem(sys.modules, name, None)
+    with pytest.raises(ValidationError, match=f"Exasol.*--sql-backend {name}"):
+        SqlSourceRouter().dlt_source(
+            uri="exa+websocket://u:p@localhost:8563", table="s.t", sql_backend=name
+        )
+
+
 def test_register_is_idempotent_and_reaches_dlt(driver):
     driver()
     register()
