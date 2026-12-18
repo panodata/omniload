@@ -2,6 +2,11 @@
 
 ## in progress
 
+- Mailchimp: Honour `--interval-start` and `--interval-end` on merge resources
+  using the resource's incremental cursor, and refuse an interval for replace
+  resources that cannot apply it. Merge resources now keep their merge
+  disposition by default and no longer drop rows older than an earlier row in
+  the same load.
 - Documentation: Restructured the handbook around section landing pages, a new
   "How omniload works" concept page, separate installation and deployment
   sections, and a refreshed tutorial set.
