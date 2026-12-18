@@ -112,7 +112,7 @@ redirects = {
     "supported-sources/deltalake": "/connect/filesystem/deltalake.html",
     "supported-sources/dropbox": "/connect/filesystem/dropbox.html",
     "supported-sources/file": "/connect/filesystem/file.html",
-    "supported-sources/filesystem": "/connect/filesystem/filesystem.html",
+    "supported-sources/filesystem": "/connect/filesystem/index.html",
     "supported-sources/ftp": "/connect/filesystem/ftp.html",
     "supported-sources/google-cloud-storage": (
         "/connect/filesystem/google-cloud-storage.html"
@@ -164,15 +164,11 @@ redirects = {
     "getting-started/core-concepts": "/concept/index.html",
     "getting-started/quickstart": "/start/quickstart.html",
     "getting-started/python-api": "/start/python-api.html",
-    "getting-started/sql-backends": "/concept/sql-backend.html",
+    "getting-started/sql-backends": "/concept/sql-backends.html",
     "getting-started/incremental-loading": "/concept/incremental-loading.html",
     "getting-started/data-masking": "/feature/mask/index.html",
     "getting-started/reshape-transforms": "/feature/transform/index.html",
     "getting-started/notifications": "/feature/notify/index.html",
-    # Earlier feature paths
-    "feature/incremental-loading/index": "/concept/incremental-loading.html",
-    "feature/data-masking/index": "/feature/mask/index.html",
-    "feature/reshape-transforms/index": "/feature/transform/index.html",
-    "feature/notifications/index": "/feature/notify/index.html",
-    "feature/batteries-included/index": "/index.html",
+    # Merged into category pages
+    "connect/filesystem/filesystem": "/connect/filesystem/index.html",
 }

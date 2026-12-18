@@ -2,7 +2,7 @@
 
 These pages explain the main concepts used by omniload.
 
-- [Source & destination URIs](uri.md){#source-destination-uris} identify a source
+- [Source & destination URIs](uris.md){#source-destination-uris} identify a source
   or destination and include the connection details.
 - [Source & destination tables](tables.md){#source-destination-tables} specify
   the source and destination tables. Names can include a schema, catalog, or
@@ -11,7 +11,7 @@ These pages explain the main concepts used by omniload.
   read and how each run writes to the destination. `incremental_key` selects
   only new rows; write strategies include `replace`, `append`, `merge`,
   `delete+insert`, `scd2`, `upsert`, and `cdc`.
-- [SQL backends](sql-backend.md) select how SQL source data is read: SQLAlchemy,
+- [SQL backends](sql-backends.md) select how SQL source data is read: SQLAlchemy,
   PyArrow, ConnectorX, or adbcbridge over ODBC.
 
 ## Incremental loading
@@ -32,8 +32,8 @@ Read more in the {ref}`Incremental Loading <incremental-loading>` section.
 ```{toctree}
 :maxdepth: 1
 :hidden:
-uri
+uris
 tables
 incremental-loading
-sql-backend
+sql-backends
 ```

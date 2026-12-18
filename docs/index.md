@@ -12,6 +12,12 @@ or the Python API from your own applications.
 omniload provides the same efficient incremental data loading modes
 inherited by [dlt]: `append`, `merge`, and `delete+insert`.
 
+```{image} media/connector-patchwork.webp
+:alt: Patchwork of omniload connector grids for API, database, filesystem, stream, and format connectors
+:class: landing-hero
+:target: connect/index.html
+```
+
 ## Installation
 
 We recommend using [uv](https://github.com/astral-sh/uv) to run `omniload`.
@@ -46,7 +52,7 @@ authors and contributors to [SQLAlchemy], [dlt], and [ingestr], turtles all
 the way down. Kudos.
 
 ```{toctree}
-:caption: Commands and adapters
+:caption: Commands
 :maxdepth: 1
 :hidden:
 :glob:
