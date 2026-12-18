@@ -1,3 +1,5 @@
+(fluxx)=
+
 # Fluxx
 
 [Fluxx](https://www.fluxx.io/) is a cloud-based grants management platform designed to streamline and automate the entire grantmaking process for foundations, corporations, governments, and other funding organizations.

@@ -1,3 +1,5 @@
+(redshift)=
+
 # Redshift
 Redshift is a fully managed, petabyte-scale data warehouse service in the cloud.
 

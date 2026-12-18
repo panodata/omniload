@@ -1,3 +1,5 @@
+(hostaway)=
+
 # Hostaway
 
 [Hostaway](https://www.hostaway.com/) is a property management system (PMS) designed for vacation rental managers and hosts. It provides tools for managing listings, reservations, channels, and guest communications across multiple booking platforms.

@@ -1,3 +1,5 @@
+(fireflies)=
+
 # Fireflies
 
 [Fireflies.ai](https://fireflies.ai/) is an AI-powered meeting assistant that automatically records, transcribes, and analyzes voice conversations from meetings across various video conferencing platforms.

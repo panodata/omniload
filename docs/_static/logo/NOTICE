@@ -1,0 +1,203 @@
+Logo and icon attribution list
+
+The files in this directory are connector and category icons used in the
+omniload documentation. Product names, logos, and brand marks remain the
+property of their respective owners. Their use here identifies the relevant
+connectors and does not imply affiliation with or endorsement by the owners.
+License notices are listed below where available. Where no notice is embedded,
+the marks remain subject to their owners' terms and no license is granted for
+the artwork.
+
+Generated letter badges (52 files)
+----------------------------------
+These simple letter badges were generated locally for the omniload
+documentation and contain no third-party artwork. They are part of the
+omniload repository (MIT License).
+
+Files:
+  adjust.svg, allium.svg, amqp.svg, applovin.svg, applovin_max.svg,
+  appsflyer.svg, avro.svg, bruin.svg, bson.svg, cbor.svg, csv.svg,
+  docebo.svg, dune.svg, feather.svg, file.svg, filesystem.svg,
+  fireflies.svg, fluxx.svg, frankfurter.svg, freshdesk.svg, ftp.svg,
+  fundraiseup.svg, gorgias.svg, hostaway.svg, http.svg, ibm-mq.svg,
+  isoc-pulse.svg, jobtread.svg, klaviyo.svg, mqbridge.svg, msgpack.svg,
+  ods.svg, orc.svg, parquet.svg, phantombuster.svg, pipedrive.svg,
+  plusvibeai.svg, primer.svg, rsync.svg, sftp.svg, smartsheet.svg, smb.svg,
+  socrata.svg, solidgate.svg, sql.svg, vortex.svg, webdav.svg, webhdfs.svg,
+  xlsx.svg, xml.svg, yaml.svg, zeromq.svg
+
+Simple Icons (30 files)
+-----------------------
+Source: https://github.com/simple-icons/simple-icons
+        https://cdn.simpleicons.org/
+License: CC0 1.0 Universal
+         https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md
+
+Files (local filename, followed by the Simple Icons slug when different):
+  appleads.svg (apple)
+  appstore.svg
+  chess.svg (chessdotcom)
+  clickup.svg
+  cratedb.svg
+  cursor.svg
+  dropbox.svg
+  g2.svg
+  hdfs.svg (apachehadoop)
+  indeed.svg
+  intercom.svg
+  linear.svg
+  mixpanel.svg
+  mqtt.svg
+  nextcloud.svg
+  notion.svg
+  personio.svg
+  pinterest.svg
+  pulsar.svg (apachepulsar)
+  quickbooks.svg
+  r2.svg (cloudflare)
+  rabbitmq.svg
+  reddit_ads.svg (reddit)
+  redis-streams.svg (redis)
+  revenuecat.svg
+  surveymonkey.svg
+  tiktok-ads.svg (tiktok)
+  trino.svg
+  trustpilot.svg
+  turso.svg
+
+gilbarbara/logos (5 files)
+--------------------------
+Source: https://github.com/gilbarbara/logos
+License: CC0 1.0 Universal
+         https://github.com/gilbarbara/logos/blob/main/LICENSE.txt
+
+Files (local filename, followed by the upstream path under logos/):
+  customerio.svg (customerio-icon.svg)
+  monday.svg (monday-icon.svg)
+  nats.svg (nats-icon.svg)
+  sqs.svg (aws-sqs.svg)
+  websocket.svg (websocket.svg)
+
+dashboard-icons (6 files)
+-------------------------
+Source: https://github.com/homarr-labs/dashboard-icons
+License: Apache License 2.0
+         https://github.com/homarr-labs/dashboard-icons/blob/main/LICENSE
+
+Files (local filename, followed by the upstream path under svg/):
+  mailchimp.svg (mailchimp.svg)
+  onedrive.svg (microsoft-onedrive.svg)
+  oracle-oci.svg (oracle-cloud.svg)
+  posthog.svg (posthog.svg)
+  sharepoint.svg (microsoft-sharepoint.svg)
+  snapchat-ads.svg (snapchat.svg)
+
+Google Cloud official icons (8 files)
+-------------------------------------
+Source: Google Cloud icon library, https://cloud.google.com/icons
+  Core product icons:
+    https://services.google.com/fh/files/misc/core-products-icons.zip
+  Product category icons:
+    https://services.google.com/fh/files/misc/category-icons.zip
+Attribution: Google Cloud product and category icons, Copyright Google LLC.
+The icon library is provided for diagrams and technical documentation and is
+subject to Google's applicable terms and brand guidelines. Google Cloud is a
+trademark of Google LLC.
+
+Files (local filename, followed by the path inside the downloaded zip):
+  bigquery.svg (Unique Icons/BigQuery/SVG/BigQuery-512-color.svg)
+  category-api.svg
+    (Category Icons/Integration Services/SVG/IntegrationServices-512-color.svg)
+  category-database.svg
+    (Category Icons/Databases/SVG/Databases-512-color.svg)
+  category-filesystem.svg
+    (Category Icons/Storage/SVG/Storage-512-color.svg)
+  category-format.svg
+    (Category Icons/Data Analytics/SVG/DataAnalytics-512-color.svg)
+  category-stream.svg
+    (Category Icons/Networking/SVG/Networking-512-color-rgb.svg)
+  google-cloud-storage.svg
+    (Unique Icons/Cloud Storage/SVG/Cloud_Storage-512-color.svg)
+  spanner.svg (Unique Icons/Cloud Spanner/SVG/CloudSpanner-512-color.svg)
+
+Alibaba Cloud Object Storage Service logo (1 file)
+---------------------------------------------------
+File: oss.png
+Source (hosted by IBM Instana):
+  https://www.ibm.com/content/dam/adobe-cms/instana/media_logo/Alibaba-Cloud-Object-Storage-(OSS)-logo.png/_jcr_content/renditions/cq5dam.web.1280.1280.png
+Attribution: Alibaba Cloud and Object Storage Service (OSS) are trademarks of
+Alibaba Group. The logo identifies the connector and does not imply
+affiliation with or endorsement by Alibaba Group. No license is stated at the
+source. The image was cropped to its visible logo bounds.
+
+Wikimedia Commons (1 file)
+--------------------------
+File: google-drive.png
+Source: https://commons.wikimedia.org/wiki/File:Google_Drive_Logo_05.2026.png
+Author/credit: Google
+  https://ssl.gstatic.com/images/branding/productlogos/drive_2026/v2/ico/drive_2026_256dp.ico
+License according to Wikimedia Commons: Public domain (PD-textlogo).
+Trademark restrictions apply. Google Drive is a trademark of Google LLC.
+
+SVG Repo (2 files)
+------------------
+File: azure-storage.svg
+Source: SVG Repo, "Azure Blob Storage", Colored Brand Icons 2
+  https://www.svgrepo.com/svg/448272/azure-blob-storage
+  https://www.svgrepo.com/download/448272/azure-blob-storage.svg
+Author/source listed by SVG Repo: HashiCorp
+  https://github.com/hashicorp/design-system
+License: SVG Repo Logo License
+  https://www.svgrepo.com/page/licensing/#Logo
+The SVG Repo Logo License allows distribution subject to the copyright
+holder's restrictions and does not grant trademark rights. Microsoft Azure
+and Azure Blob Storage are trademarks of Microsoft Corporation.
+
+File: shopify.svg
+Source: SVG Repo
+Embedded notice: Uploaded to: SVG Repo, www.svgrepo.com, Generator:
+  SVG Repo Mixer Tools
+No license text is embedded in the file. See SVG Repo's licensing page:
+  https://www.svgrepo.com/page/licensing/
+
+AWS Architecture Icons (embedded in four files)
+-----------------------------------------------
+Files:
+  s3.svg (via IcePanel)
+    Source: https://icon.icepanel.io/AWS/svg/Storage/Simple-Storage-Service.svg
+    Embedded title: Icon-Architecture/64/Arch_Amazon-Simple-Storage-Service_64
+  athena.svg, dynamodb.svg, kinesis.svg
+
+Attribution: AWS Architecture Icons, Copyright Amazon.com, Inc. or its
+affiliates. AWS, Amazon S3, Amazon Athena, Amazon DynamoDB, and Amazon
+Kinesis are trademarks of Amazon.com, Inc. or its affiliates.
+
+AWS permits customers and partners to use its architecture icons to create
+architecture diagrams and in materials such as whitepapers, presentations,
+data sheets, and posters, subject to the AWS Architecture Icons page
+(https://aws.amazon.com/architecture/icons/) and AWS Trademark Guidelines
+(https://aws.amazon.com/trademark-guidelines/). AWS Architecture Icons are
+not distributed under an open-source license.
+
+Streamline (embedded notice, 3 files)
+-------------------------------------
+Files:
+  anthropic.svg, db2.svg, elasticsearch.svg
+Embedded notice: Streamline icons, https://streamlinehq.com
+No license text is embedded beyond this source notice. See Streamline's
+applicable license and brand terms.
+
+Connector brand logos without embedded license notices (35 files)
+------------------------------------------------------------------
+These files identify the corresponding connectors. Their owners retain all
+rights. No license text is embedded in the files; use is solely for
+identification and does not imply affiliation or endorsement.
+
+Files:
+  airtable.svg, asana.svg, attio.svg, clickhouse.png, couchbase.svg,
+  databricks.svg, deltalake.svg, duckdb.svg, exasol.svg, facebook-ads.svg,
+  github.svg, google-ads.svg, google-analytics.svg, google-sheets.svg,
+  hubspot.svg, influxdb.svg, jira.svg, kafka.png, linkedin_ads.svg,
+  mongodb.svg, motherduck.svg, mssql.svg, mysql.svg, oracle.svg,
+  postgresql.svg, redshift.svg, salesforce.svg, sap-hana.svg, slack.svg,
+  snowflake.svg, sqlite.svg, stripe.svg, wise.svg, zendesk.svg, zoom.svg

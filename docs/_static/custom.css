@@ -1,0 +1,28 @@
+/*
+ * Keep dark monochrome connector logos legible on Furo's dark background.
+ *
+ * Furo exposes the explicit theme through `data-theme` on `<body>` and falls
+ * back to `prefers-color-scheme` while the theme is set to `auto`. Handle both
+ * so the logos adapt to manual theme toggles and system preferences alike.
+ * Keep the original artwork when printing on light paper.
+ */
+@media screen {
+  body[data-theme="dark"] img.invert-on-dark {
+    filter: brightness(0) invert(1);
+  }
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  body:not([data-theme="light"]) img.invert-on-dark {
+    filter: brightness(0) invert(1);
+  }
+}
+
+/* Keep connector logos at a consistent size inside card grids. */
+.sd-card .sd-card-img-top.connector-logo {
+  display: block;
+  height: 80px;
+  width: auto;
+  max-width: 100%;
+  margin: 1rem auto 0;
+}

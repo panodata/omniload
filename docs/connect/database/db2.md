@@ -1,3 +1,5 @@
+(db2)=
+
 # IBM Db2
 [IBM Db2](https://www.ibm.com/db2) is a high-performance, enterprise-grade relational database system designed for reliability, scalability, and transactional integrity.
 

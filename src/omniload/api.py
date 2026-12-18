@@ -196,7 +196,7 @@ def _require_primary_key(
     """Raise unless ``resource`` declares a primary key ``strategy`` can match rows on.
 
     A resource whose table hints depend on the data cannot be inspected before it is
-    read, so it is left to dlt's own check at the load step.
+    read; use the hints that are already known, and let dlt's own check catch the rest.
     """
     from dlt.extract.exceptions import DataItemRequiredForDynamicTableHints
 
@@ -216,6 +216,25 @@ def _require_primary_key(
             f"records on, and {table} declares none. Name its key columns with "
             "'--primary-key'."
         )
+
+
+def _has_table_key(resource) -> bool:
+    """Return whether ``resource``'s table schema declares a primary or merge key.
+
+    A resource whose table hints depend on the data cannot be inspected before it is
+    read; use the hints that are already known, and let dlt's own check catch the rest.
+    """
+    from dlt.extract.exceptions import DataItemRequiredForDynamicTableHints
+
+    try:
+        columns = resource.compute_table_schema().get("columns", {})
+    except DataItemRequiredForDynamicTableHints:
+        hints = resource._hints
+        return bool(hints.get("primary_key") or hints.get("merge_key"))
+    return any(
+        column.get("primary_key") or column.get("merge_key")
+        for column in columns.values()
+    )
 
 
 def run_ingest(**kwargs) -> LoadInfo | None:
@@ -1246,10 +1265,32 @@ def _assemble_and_run(
             apply_clickhouse_adapter,
         )
 
-    if original_incremental_strategy == IncrementalStrategy.delete_insert:
+    if (
+        original_incremental_strategy == IncrementalStrategy.delete_insert
+        and incremental_strategy != IncrementalStrategy.none
+    ):
+        # Without a key to match on, dlt downgrades the merge to an append and the run
+        # silently accumulates a second copy of every row. A CLI key reaches the
+        # resources through `column_hints`; otherwise a resource must carry a key of
+        # its own, as a SQL table with a declared key does by reflection.
+        if not (jr.incremental_key or jr.primary_key):
+            keyed = []
+            resource.for_each(
+                dlt_source,
+                lambda x: keyed.append(_has_table_key(x)),
+            )
+            if not keyed or not all(keyed):
+                raise ValidationError(
+                    "Incremental strategy 'delete+insert' needs a primary or merge key "
+                    "to match records on, and the selected resources declare none. Name "
+                    "the key columns with '--incremental-key' or '--primary-key', or use "
+                    "'--incremental-strategy append' or 'replace'."
+                )
 
         def set_primary_key(x):
-            x.incremental.primary_key = ()
+            incremental = getattr(x, "incremental", None)
+            if incremental is not None:
+                incremental.primary_key = ()
 
         resource.for_each(dlt_source, set_primary_key)
 

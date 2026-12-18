@@ -1,3 +1,5 @@
+(pinterest)=
+
 # Pinterest
 
 [Pinterest](https://www.pinterest.com/) is a social media platform for discovering and sharing ideas using visual bookmarks.

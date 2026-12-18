@@ -1,3 +1,5 @@
+(applovin_max)=
+
 # Applovin Max
 [AppLovin Max](https://developers.applovin.com/en/max/getting-started/) is a tool from AppLovin that helps app developers optimize ad revenue by selecting the highest-paying ads from various ad networks.
 

@@ -1,3 +1,5 @@
+(exasol)=
+
 # Exasol
 
 [Exasol] is an in-memory, massively parallel analytics database.

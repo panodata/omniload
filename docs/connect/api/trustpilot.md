@@ -1,3 +1,5 @@
+(trustpilot)=
+
 # Trustpilot
 
 [Trustpilot](https://www.trustpilot.com/) provides a platform for collecting and

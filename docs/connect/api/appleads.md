@@ -1,3 +1,5 @@
+(appleads)=
+
 # Apple Ads
 
 Apple Ads (Apple Search Ads) is Apple's advertising

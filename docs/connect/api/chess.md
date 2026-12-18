@@ -1,3 +1,5 @@
+(chess)=
+
 # Chess\.com
 
 [Chess.com](https://www.chess.com/) is an online platform offering chess games, tournaments, lessons, and more.

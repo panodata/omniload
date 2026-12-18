@@ -1,3 +1,5 @@
+(docebo)=
+
 # Docebo
 
 [Docebo](https://www.docebo.com/) is a cloud-based Learning Management System (LMS) platform that provides enterprise learning solutions for employee training, customer education, and partner enablement.

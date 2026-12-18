@@ -1,3 +1,5 @@
+(cursor)=
+
 # Cursor
 
 [Cursor](https://cursor.com/) is an AI-powered code editor built for productivity. The Cursor API provides access to team usage data, spending information, and detailed usage events.
