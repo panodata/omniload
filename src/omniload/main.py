@@ -379,7 +379,7 @@ def ingest(
 def example_uris():
     """Display example URI formats for supported sources and destinations."""
     # Keep long URIs on one line, even when stdout is not a terminal.
-    console = Console(soft_wrap=True)
+    console = Console(soft_wrap=True, highlight=False)
 
     console.print()
     console.print(
@@ -431,22 +431,20 @@ def example_uris():
         ),
         (
             "DuckDB",
-            "duckdb://path/to/database",
+            "duckdb:///path/to/database",
             "https://github.com/Mause/duckdb_engine",
         ),
         (
             "SQLite",
-            "sqlite://path/to/database",
+            "sqlite:///path/to/database",
             "https://docs.sqlalchemy.org/en/20/core/engines.html#sqlite",
         ),
     ]
 
     for name, uri, reference in examples:
         console.print()
-        console.print(
-            f"[bold green]{escape(name)}:[/bold green] [white]{escape(uri)}[/white]"
-        )
-        console.print(f"[white dim]└── {escape(reference)}[/white dim]")
+        console.print(f"[bold green]{escape(name)}:[/bold green] {escape(uri)}")
+        console.print(f"[dim]└── {escape(reference)}[/dim]")
 
     console.print()
     console.print(
@@ -458,13 +456,11 @@ def example_uris():
         "[bold green]Streaming sources[/bold green] use their own URI schemes:"
     )
     console.print(
-        "[white]mq-bridge: kafka+mqb://localhost:9092?group_id=g "
-        "(also nats/amqp/mqtt/zeromq/aws/ibmmq/memory)[/white]"
+        "mq-bridge: kafka+mqb://localhost:9092?group_id=g "
+        "(also nats/amqp/mqtt/zeromq/aws/ibmmq/memory/pulsar/redis-streams/websocket)"
     )
     console.print(
-        "[white dim]└── "
-        "https://omniload.readthedocs.io/connect/stream/mqbridge.html"
-        "[/white dim]"
+        "[dim]└── https://omniload.readthedocs.io/connect/stream/mqbridge.html[/dim]"
     )
 
 

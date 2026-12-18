@@ -21,9 +21,15 @@ def test_example_uris_cmd_renders_examples():
     assert "postgres://user:password@host:port/dbname?sslmode=require" in output
     assert "databricks://token:<access_token>@<server_hostname>" in output
     assert "kafka+mqb://localhost:9092?group_id=g" in output
-    assert "nats/amqp/mqtt/zeromq/aws/ibmmq/memory" in output
+    assert "duckdb:///path/to/database" in output
+    assert "sqlite:///path/to/database" in output
+    assert (
+        "nats/amqp/mqtt/zeromq/aws/ibmmq/memory/pulsar/redis-streams/websocket"
+        in output
+    )
     assert "[bold green]" not in output
     assert "[white dim]" not in output
+    assert "[white]" not in output
 
 
 def test_ingest_help_lists_filesystem_incremental_option():
