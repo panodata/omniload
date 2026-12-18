@@ -75,6 +75,8 @@ UTC_SESSION = {
 #: Digits an Arrow ``decimal128`` holds. dlt's own cast takes a wider one.
 MAX_DECIMAL128_PRECISION = 38
 
+MICROSECONDS_PER_DAY = 24 * 60 * 60 * 1_000_000
+
 #: Holds any date, timestamp or amount of money PostgreSQL writes.
 SHORT_TEXT = 64
 
@@ -251,6 +253,8 @@ class ArrowOdbcTableLoader(BaseTableLoader):
                         "UTC",
                     )
                     array, field = cast.column(0), cast.schema.field(0)
+                if self.cursor_column is not None and name == self.cursor_column.name:
+                    _refuse_end_of_day(array, name)
             except (PyToArrowConversionException, pa.ArrowException, ValueError) as exc:
                 if isinstance(exc, ValidationError):
                     raise
@@ -262,6 +266,23 @@ class ArrowOdbcTableLoader(BaseTableLoader):
             arrays.append(array)
             fields.append(field)
         return pa.RecordBatch.from_arrays(arrays, schema=pa.schema(fields))
+
+
+def _refuse_end_of_day(array: pa.Array, name: str) -> None:
+    """Refuse a time of 24:00 in the cursor column, as PostgreSQL may hold one.
+
+    dlt keeps the cursor as a Python time, which has no 24:00 and becomes midnight.
+    The next run would then start from midnight and load every row again.
+    """
+    if not pa.types.is_time(array.type):
+        return
+    microseconds = array.cast(pa.time64("us")).cast(pa.int64())
+    bounds = pc.min_max(microseconds).as_py()  # ty: ignore[missing-attribute]
+    if bounds["max"] is not None and bounds["max"] >= MICROSECONDS_PER_DAY:
+        raise ValidationError(
+            f"Column '{name}' holds a time of 24:00:00, which cannot be kept as the "
+            "position of an incremental load. Use another incremental key."
+        )
 
 
 def compile_with_parameters(

@@ -926,6 +926,28 @@ def test_a_time_is_cut_to_microseconds(driver, level):
     assert batch.column(0).to_pylist() == [dt.time(1, 2, 3, 123456)]
 
 
+@pytest.mark.parametrize("level", ["minimal", "full"])
+@pytest.mark.parametrize("unit", [pa.time32("s"), pa.time64("us")], ids=str)
+def test_the_end_of_a_day_is_no_position_for_a_cursor(driver, level, unit):
+    """dlt would store midnight, and the next run load every row again."""
+    noon, end = 43_200, 86_400
+    number, scale = (pa.int64(), 1_000_000)
+    if unit == pa.time32("s"):
+        number, scale = (pa.int32(), 1)
+
+    def load(cursor, *seconds):
+        clock = pa.array([None, *(s * scale for s in seconds)], number).cast(unit)
+        driver(pa.record_batch({"clock": clock, "other": clock}))
+        columns = {"clock": sa.Time, "other": sa.Time}
+        incremental = dlt.sources.incremental(cursor) if cursor else None
+        return list(loader(columns, level=level, incremental=incremental).load_rows())
+
+    with pytest.raises(ValidationError, match="'other' holds a time of 24:00:00"):
+        load("other", noon, end)
+    assert len(load("other", noon)) == 1
+    assert len(load(None, noon, end)) == 1
+
+
 @pytest.mark.parametrize("sql_type", [mssql.UNIQUEIDENTIFIER(), postgresql.UUID()])
 def test_a_uuid_is_in_lower_case_as_from_the_other_backends(driver, sql_type):
     value = uuid.UUID("6f1f1a5e-0000-4000-8000-00000000000a")

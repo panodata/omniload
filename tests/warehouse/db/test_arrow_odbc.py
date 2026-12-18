@@ -242,7 +242,12 @@ def test_postgresql_keeps_the_end_of_a_day(postgresql, monkeypatch):
     load(postgresql, "public.day_end", "arrow_odbc_pg.day_end_ref", backend="pyarrow")
     assert rows("arrow_odbc_pg.day_end_ref", "clock::VARCHAR") == [("00:00:00",)]
 
-    with pytest.raises(Exception, match="Column 'clock' arrived.*as string"):
+    # As the incremental key it would be stored as midnight, and load twice.
+    cursor = dlt.sources.incremental("clock")
+    with pytest.raises(Exception, match="'clock' holds a time of 24:00:00"):
+        batches(postgresql, "public", "day_end", incremental=cursor)
+
+    with pytest.raises(Exception, match="Column 'clock' arrived.*hour must be in"):
         batches(postgresql, "public", "day_end_tz", reflection_level="full")
     monkeypatch.setenv("OMNILOAD_SQL_REFLECTION_LEVEL", "minimal")
     load(postgresql, "public.day_end_tz", "arrow_odbc_pg.day_end_tz")
