@@ -80,8 +80,9 @@ MICROSECONDS_PER_DAY = 24 * 60 * 60 * 1_000_000
 #: Holds any date, timestamp or amount of money PostgreSQL writes.
 SHORT_TEXT = 64
 
-#: Largest value of a text or binary column, in bytes. ODBC reads into buffers sized
-#: before the first row, so a column without a declared length needs a limit.
+#: Largest value of a text column, in units of the driver's text encoding, or of a
+#: binary one, in bytes. ODBC reads into buffers sized before the first row, so a column
+#: without a declared length needs a limit.
 MAX_TEXT_SIZE_VARIABLE = "OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE"
 MAX_BINARY_SIZE_VARIABLE = "OMNILOAD_ARROW_ODBC_MAX_BINARY_SIZE"
 DEFAULT_MAX_VALUE_SIZE = 1024 * 1024
@@ -204,7 +205,7 @@ class ArrowOdbcTableLoader(BaseTableLoader):
                     f"There is not enough memory for the read buffer of table "
                     f"'{self.table.name}'. A column without a declared length takes "
                     f"its size limit there, {text_size} for text and {binary_size} for "
-                    f"binary: lower {MAX_TEXT_SIZE_VARIABLE} or "
+                    f"binary: lower '--page-size', {MAX_TEXT_SIZE_VARIABLE} or "
                     f"{MAX_BINARY_SIZE_VARIABLE}, or leave columns out with "
                     f"'--sql-exclude-columns'. ({exc})"
                 ) from exc
@@ -399,7 +400,7 @@ def _size_limit(variable: str) -> int:
     if not text:
         return DEFAULT_MAX_VALUE_SIZE
     if not (text.isascii() and text.isdigit() and int(text)):
-        raise ValidationError(f"{variable} must be a positive number of bytes: {text}")
+        raise ValidationError(f"{variable} must be a positive whole number: {text}")
     return int(text)
 
 
