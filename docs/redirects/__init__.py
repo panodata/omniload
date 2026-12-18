@@ -112,7 +112,7 @@ redirects = {
     "supported-sources/deltalake": "/connect/filesystem/deltalake.html",
     "supported-sources/dropbox": "/connect/filesystem/dropbox.html",
     "supported-sources/file": "/connect/filesystem/file.html",
-    "supported-sources/filesystem": "/connect/filesystem/filesystem.html",
+    "supported-sources/filesystem": "/connect/filesystem/index.html",
     "supported-sources/ftp": "/connect/filesystem/ftp.html",
     "supported-sources/google-cloud-storage": (
         "/connect/filesystem/google-cloud-storage.html"
@@ -160,4 +160,6 @@ redirects = {
     "supported-sources/sqs": "/connect/stream/sqs.html",
     "supported-sources/websocket": "/connect/stream/websocket.html",
     "supported-sources/zeromq": "/connect/stream/zeromq.html",
+    # Merged into category pages
+    "connect/filesystem/filesystem": "/connect/filesystem/index.html",
 }
