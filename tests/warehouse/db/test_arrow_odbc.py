@@ -654,6 +654,21 @@ def test_postgresql_bytes_over_the_limit_fail_instead_of_being_cut(
     )
 
 
+@needs_psqlodbc
+def test_a_read_buffer_that_does_not_fit_in_memory_is_an_error(postgresql, monkeypatch):
+    """It aborted the process. 256 TiB is past what a process can address."""
+    execute(postgresql, "CREATE TABLE endless (val TEXT)")
+    monkeypatch.setenv("OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE", str(1 << 30))
+    with pytest.raises(Exception, match="not enough memory for the read buffer"):
+        batches(
+            postgresql,
+            "public",
+            "endless",
+            chunk_size=1 << 18,
+            backend_kwargs={"max_bytes_per_batch": 1 << 60},
+        )
+
+
 def check_the_limit(
     uri,
     table,

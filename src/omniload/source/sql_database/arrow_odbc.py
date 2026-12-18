@@ -169,6 +169,8 @@ class ArrowOdbcTableLoader(BaseTableLoader):
                 ),
             ),
             "map_schema": _without_loss,
+            # Without this, a buffer that does not fit in memory aborts the process.
+            "falliable_allocations": True,
         }
         if self.chunk_size:
             read["batch_size"] = int(self.chunk_size)
@@ -195,6 +197,15 @@ class ArrowOdbcTableLoader(BaseTableLoader):
                 if batch.num_rows:
                     yield self._as_reflected(batch, columns, family)
         except arrow_odbc.Error as exc:
+            if "too large to be allocated" in str(exc):
+                raise ValidationError(
+                    f"There is not enough memory for the read buffer of table "
+                    f"'{self.table.name}'. A column without a declared length takes "
+                    f"its size limit there, {text_size} for text and {binary_size} for "
+                    f"binary: lower {MAX_TEXT_SIZE_VARIABLE} or "
+                    f"{MAX_BINARY_SIZE_VARIABLE}, or leave columns out with "
+                    f"'--sql-exclude-columns'. ({exc})"
+                ) from exc
             if "too large to be written into the allocated buffer" not in str(exc):
                 raise
             raise ValidationError(

@@ -689,6 +689,19 @@ def test_a_value_over_the_limit_names_the_settings(driver):
         list(loader({"id": sa.Integer}).load_rows())
 
 
+def test_a_read_buffer_that_does_not_fit_in_memory_names_the_settings(driver):
+    """arrow-odbc aborts the process unless asked to raise."""
+    conn = driver(
+        read_error=DriverError(
+            "Column buffer is too large to be allocated. Tried to alloacte 1 elements "
+            "with 1048577 bytes in size each."
+        )
+    )
+    with pytest.raises(ValidationError, match="OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE"):
+        list(loader({"id": sa.Integer}).load_rows())
+    assert conn.read["falliable_allocations"] is True
+
+
 def test_another_driver_error_passes_through(driver):
     driver(read_error=DriverError("deadlock"))
     with pytest.raises(DriverError, match="deadlock"):
