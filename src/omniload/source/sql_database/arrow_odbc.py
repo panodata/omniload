@@ -244,8 +244,10 @@ class ArrowOdbcTableLoader(BaseTableLoader):
             name = str(column.name)
             try:
                 array = _normalize(array, column, family)
-                field = pa.field(name, array.type, nullable=field.nullable)
                 hint = self.columns.get(name)
+                if hint and hint.get("data_type") == "time":
+                    array = _time_of_day(array)
+                field = pa.field(name, array.type, nullable=field.nullable)
                 if hint and hint.get("data_type"):
                     cast = cast_arrow_as_columns_schema(
                         pa.RecordBatch.from_arrays([array], schema=pa.schema([field])),
@@ -267,6 +269,24 @@ class ArrowOdbcTableLoader(BaseTableLoader):
             arrays.append(array)
             fields.append(field)
         return pa.RecordBatch.from_arrays(arrays, schema=pa.schema(fields))
+
+
+def _time_of_day(array: pa.Array) -> pa.Array:
+    """Parse a PostgreSQL ``timetz`` such as ``13:45:10.5+02``, without its offset.
+
+    dlt drops the offset as well, but parses with ``time.fromisoformat``. Python 3.10
+    refuses an offset of whole hours there, and 3.14 reads 24:00 as midnight. Arrow
+    refuses 24:00 on each of them, and parses a time only as part of a timestamp.
+    """
+    if not (pa.types.is_string(array.type) or pa.types.is_large_string(array.type)):
+        return array
+    array = pc.replace_substring_regex(  # ty: ignore[missing-attribute]
+        array.cast(pa.string()), r"[+-]\d\d(:\d\d){0,2}$", ""
+    )
+    array = pc.binary_join_element_wise(  # ty: ignore[missing-attribute]
+        "1970-01-01", array, " "
+    )
+    return array.cast(pa.timestamp("us")).cast(pa.time64("us"))
 
 
 def _refuse_end_of_day(array: pa.Array, name: str) -> None:

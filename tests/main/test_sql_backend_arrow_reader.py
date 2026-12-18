@@ -872,6 +872,26 @@ def test_a_time_of_day_with_an_offset_is_not_an_instant(sql_type):
     assert backend._normalize(texts, column, "postgresql").equals(texts)
 
 
+TIMETZ = postgresql.TIME(timezone=True)
+
+
+def test_a_time_with_an_offset_loads_alike_on_every_python(driver):
+    """`time.fromisoformat`, which dlt parses it with, differs between versions."""
+    texts = ["13:45:10+02", "13:45:10.5-05:30", "23:59:59.999999+13:00:15", None]
+    batch = read({"at": TIMETZ}, [pa.array(texts)], driver)
+    assert batch.schema.types == [pa.time64("us")]
+    assert batch.column(0).to_pylist() == [
+        dt.time(13, 45, 10),
+        dt.time(13, 45, 10, 500000),
+        dt.time(23, 59, 59, 999999),
+        None,
+    ]
+    batch = read({"at": TIMETZ}, [pa.array(texts)], driver, level="minimal")
+    assert batch.column(0).to_pylist() == texts
+    with pytest.raises(ValidationError, match="Column 'at' arrived.*24:00:00"):
+        read({"at": TIMETZ}, [pa.array(["24:00:00+00"])], driver)
+
+
 def test_an_instant_as_text_without_an_offset_is_refused(driver):
     with pytest.raises(ValidationError, match="Column 'at' arrived.*pyarrow"):
         read(

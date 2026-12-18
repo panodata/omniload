@@ -150,7 +150,8 @@ def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(postgresql):
             seen_tz TIMESTAMP(3) WITH TIME ZONE, lasted INTERVAL, token UUID,
             payload BYTEA, bits BIT(5), list INTEGER[],
             amounts NUMERIC(6, 2)[], doc JSONB, price MONEY, object OID,
-            closing closing_day, code code_bits, txn XID, command CID
+            closing closing_day, code code_bits, txn XID, command CID,
+            clock_tz TIMETZ
         )""",
         f"""
         INSERT INTO types VALUES
@@ -160,18 +161,18 @@ def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(postgresql):
            '2024-02-29 15:45:10.123+02:00', '1 day 02:03:04.5',
            '6f1f1a5e-0c4b-4c1e-9a53-3f0b6e1c2d4a', '\\x00ff10', '10101',
            '{{1,NULL}}', '{{1.20,NULL}}', '{{"a": [1]}}', '-1234567.89', 4000000000, 'infinity',
-           '101', '4294967295', '7'),
+           '101', '4294967295', '7', '13:45:10.5+02'),
           (2, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
            NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-           NULL, NULL, NULL, NULL),
+           NULL, NULL, NULL, NULL, NULL),
           (3, 7, -1, 1e30, 1e300, -99999999.99, -5, false, '', '', '', '9999-12-31',
            '00:00:00', '0001-01-01 00:00:00', '9999-12-31 23:59:59.999999',
            '1999-12-31 23:59:59.999-05:30', '-03:00:00',
            '00000000-0000-0000-0000-00000000000A', '', '00000', '{{}}', '{{}}', 'null', '0', 0,
-           '-infinity', '010', '3', '0'),
+           '-infinity', '010', '3', '0', '00:00:00-05:30'),
           (4, 0, 0, 0, 0, 0, 0, true, 'endless', '', '', 'infinity', '23:59:59',
            'infinity', '-infinity', 'infinity', '0', NULL, NULL, NULL, NULL, NULL, NULL,
-           NULL, NULL, NULL, NULL, NULL, NULL)""",
+           NULL, NULL, NULL, NULL, NULL, NULL, NULL)""",
     )
     load(postgresql, "public.types", "arrow_odbc_pg.reference", backend="pyarrow")
     load(postgresql, "public.types", "arrow_odbc_pg.types")
@@ -247,7 +248,7 @@ def test_postgresql_keeps_the_end_of_a_day(postgresql, monkeypatch):
     with pytest.raises(Exception, match="'clock' holds a time of 24:00:00"):
         batches(postgresql, "public", "day_end", incremental=cursor)
 
-    with pytest.raises(Exception, match="Column 'clock' arrived.*hour must be in"):
+    with pytest.raises(Exception, match="Column 'clock' arrived.*24:00:00"):
         batches(postgresql, "public", "day_end_tz", reflection_level="full")
     monkeypatch.setenv("OMNILOAD_SQL_REFLECTION_LEVEL", "minimal")
     load(postgresql, "public.day_end_tz", "arrow_odbc_pg.day_end_tz")
