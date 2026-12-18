@@ -230,7 +230,7 @@ class CollectionLoader:
             fields = self._incremental_projection_fields()
 
             # this is an inclusion projection; expressions and `1` include,
-            # while `0`/`False` and `$slice` exclude.
+            # while `0`/`False`, `$slice`, and `$meta` exclude.
             if any(_includes_field(v) for v in projection_dict.values()):
                 # ensure the cursor and primary key are included
                 for field, _label in fields:
@@ -975,13 +975,13 @@ def _is_exclusion_value(value: Any) -> bool:
 def _includes_field(value: Any) -> bool:
     """Whether a projection value includes its field rather than excluding it.
 
-    `$slice` on its own keeps all other fields, so it is an exclusion-shaped
-    projection. A nested mapping without operators is a nested projection: any
-    included value makes it an inclusion, while all-excluded values keep it an
-    exclusion.
+    `$slice` and `$meta` on their own keep all other fields, so they are
+    exclusion-shaped projections. A nested mapping without operators is a nested
+    projection: any included value makes it an inclusion, while all-excluded
+    values keep it an exclusion.
     """
     if isinstance(value, Mapping):
-        if "$slice" in value:
+        if "$slice" in value or "$meta" in value:
             return False
         if not any(key.startswith("$") for key in value):
             return any(_includes_field(item) for item in value.values())

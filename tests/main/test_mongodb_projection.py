@@ -107,6 +107,23 @@ def test_slice_projection_is_not_treated_as_inclusion():
     }
 
 
+def test_meta_projection_is_not_treated_as_inclusion():
+    loader = make_loader("_id")
+
+    assert loader._projection_op({"score": {"$meta": "textScore"}}) == {
+        "score": {"$meta": "textScore"}
+    }
+
+
+def test_meta_projection_with_exclusion_is_not_treated_as_inclusion():
+    loader = make_loader("_id")
+
+    assert loader._projection_op({"score": {"$meta": "textScore"}, "other": 0}) == {
+        "score": {"$meta": "textScore"},
+        "other": 0,
+    }
+
+
 def test_nested_exclusion_projection_is_not_treated_as_inclusion():
     loader = make_loader("_id")
 
