@@ -118,13 +118,12 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
   for the type of the column.
 - Some types load in the form the database writes them. In PostgreSQL, an `interval`
   keeps its calendar units (`1 year 2 mons`), a range (`[1,5)`) and an `hstore`
-  (`"a"=>"1"`) are text. A `time` of `24:00:00` stays `24:00:00` with psqlodbc 16,
-  where `pyarrow` and psqlodbc 18 load midnight. A `timetz` of `24:00:00` fails the
-  read, or stays text under `--sql-reflection-level minimal`. JSON keeps its spacing,
-  and a JSON string such as `"123"` stays a string, where `pyarrow` loads the number
-  `123`. In an array, `bytea` is hexadecimal text, an infinite date is `"infinity"`,
-  and a floating-point `NaN` or infinity is the string `"NaN"` or `"Infinity"`, where
-  `pyarrow` loads `null`.
+  (`"a"=>"1"`) are text. A `time` of `24:00:00` stays `24:00:00`, where `pyarrow`
+  loads midnight. A `timetz` of `24:00:00` fails the read, or stays text under
+  `--sql-reflection-level minimal`. JSON keeps its spacing, and a JSON string such as
+  `"123"` stays a string, where `pyarrow` loads the number `123`. In an array, `bytea`
+  is hexadecimal text, an infinite date is `"infinity"`, and a floating-point `NaN` or
+  infinity is the string `"NaN"` or `"Infinity"`, where `pyarrow` loads `null`.
 - A column over a PostgreSQL domain has no type from dlt. An integer keeps the width
   of the domain's type (`smallint`, `integer` or `bigint`). A numeric is text, as the
   backend selects it to keep `NaN` and every digit, and an array is JSON text.

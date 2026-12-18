@@ -228,6 +228,28 @@ def test_postgresql_domains_keep_the_type_of_the_driver(postgresql):
 
 
 @needs_psqlodbc
+def test_postgresql_keeps_the_end_of_a_day(postgresql, monkeypatch):
+    """Python has no time of 24:00 and shows it as midnight, so DuckDB renders it."""
+    execute(
+        postgresql,
+        "CREATE TABLE day_end (id INTEGER PRIMARY KEY, clock TIME)",
+        "INSERT INTO day_end VALUES (1, '24:00:00')",
+        "CREATE TABLE day_end_tz (id INTEGER PRIMARY KEY, clock TIMETZ)",
+        "INSERT INTO day_end_tz VALUES (1, '24:00:00+00')",
+    )
+    load(postgresql, "public.day_end", "arrow_odbc_pg.day_end")
+    assert rows("arrow_odbc_pg.day_end", "clock::VARCHAR") == [("24:00:00",)]
+    load(postgresql, "public.day_end", "arrow_odbc_pg.day_end_ref", backend="pyarrow")
+    assert rows("arrow_odbc_pg.day_end_ref", "clock::VARCHAR") == [("00:00:00",)]
+
+    with pytest.raises(Exception, match="Column 'clock' arrived.*as string"):
+        batches(postgresql, "public", "day_end_tz", reflection_level="full")
+    monkeypatch.setenv("OMNILOAD_SQL_REFLECTION_LEVEL", "minimal")
+    load(postgresql, "public.day_end_tz", "arrow_odbc_pg.day_end_tz")
+    assert rows("arrow_odbc_pg.day_end_tz", "clock") == [("24:00:00+00",)]
+
+
+@needs_psqlodbc
 def test_postgresql_types_without_a_counterpart_load_as_its_text(postgresql):
     execute(
         postgresql,
