@@ -36,8 +36,8 @@ DEFAULT_DRIVERS: dict[str, str] = {
 CRATEDB_HTTP_PORT = 4200
 CRATEDB_PG_PORT = 5432
 
-#: The TLS modes libpq knows. psqlodbc reads one of these in another case, and most
-#: values it does not know, as ``disable``, and connects without TLS.
+#: The TLS modes libpq knows. psqlodbc before 18.00.0007 reads one of these in another
+#: case, and most values it does not know, as ``disable``, and connects without TLS.
 SSL_MODES = ("disable", "allow", "prefer", "require", "verify-ca", "verify-full")
 
 
@@ -233,8 +233,8 @@ def _known_sslmode(sslmode: str, origin: str) -> str:
     if mode not in SSL_MODES:
         raise ValidationError(
             f"{origin} is {sslmode!r}, which is not one of {', '.join(SSL_MODES)}. "
-            "The ODBC driver reads most other values as 'disable', and connects "
-            "without TLS."
+            "Older releases of the ODBC driver read most other values as 'disable', "
+            "and connect without TLS."
         )
     return mode
 

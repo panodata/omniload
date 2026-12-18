@@ -207,7 +207,7 @@ def test_cratedb_ssl_true_asks_for_at_least_require(monkeypatch, pgsslmode, mode
     ],
 )
 def test_a_tls_mode_reaches_psqlodbc_in_lower_case(monkeypatch, uri, pgsslmode, mode):
-    """psqlodbc reads a mode in any other case as `disable`."""
+    """psqlodbc before 18.00.0007 reads a mode in any other case as `disable`."""
     if pgsslmode:
         monkeypatch.setenv("PGSSLMODE", pgsslmode)
     assert f";SSLmode={mode};" in odbc_uri_from_url(uri)
@@ -223,7 +223,7 @@ def test_a_tls_mode_reaches_psqlodbc_in_lower_case(monkeypatch, uri, pgsslmode, 
     ],
 )
 def test_a_tls_mode_libpq_does_not_know_is_refused(monkeypatch, uri, pgsslmode, named):
-    """psqlodbc reads most such values as `disable`, and connects without TLS."""
+    """psqlodbc before 18.00.0007 reads most such values as `disable`."""
     if pgsslmode:
         monkeypatch.setenv("PGSSLMODE", pgsslmode)
     with pytest.raises(ValidationError, match=named):

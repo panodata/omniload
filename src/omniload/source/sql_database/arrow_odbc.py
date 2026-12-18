@@ -467,8 +467,8 @@ def _selected(
 ) -> sa.ColumnElement[t.Any]:
     """Select a column in a form that reaches Arrow with its value intact.
 
-    psqlodbc receives every value as text and parses it. It reads a date such as
-    ``infinity`` as today's and one before Christ without its era, a numeric ``NaN``
+    psqlodbc receives every value as text and parses it. Version 16 reads a date such
+    as ``infinity`` as today's and one before Christ without its era, a numeric ``NaN``
     as zero, and a numeric without a declared precision with six decimals. arrow-odbc
     reads an OID or an ``xid`` as signed, and a bit string makes it abort the process. An array
     arrives as PostgreSQL writes it, where dlt expects JSON. CrateDB has no form of an

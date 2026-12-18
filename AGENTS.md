@@ -184,7 +184,7 @@ When adding a source or destination, read the closest existing connector first.
 - `src/omniload/source/asana` — SaaS REST API with resource selection and a
   credential in the URI.
 - `src/omniload/source/sql_database` — SQL sources across the SQLAlchemy,
-  PyArrow, ConnectorX, and adbcbridge backends.
+  PyArrow, ConnectorX, adbcbridge, and arrow_odbc backends.
 - `src/omniload/source/csv` — a narrow format-restricted subclass of the shared
   filesystem source.
 - `src/omniload/source/mongodb` — Arrow-batch source used by masking and reshape.

@@ -59,9 +59,10 @@ omniload ingest \
   precision the column declares: a PostgreSQL `TIMESTAMP(0)` arrives as a
   second-precision timestamp, `TIMESTAMPTZ(3)` as milliseconds with a UTC zone.
 - `--page-size` sets the Arrow batch size the driver hands back.
-- An ODBC driver the driver manager cannot find fails before the first row,
-  with a message naming `OMNILOAD_ODBC_DRIVER_<FAMILY>` and `--sql-odbc-uri`;
-  register the driver in `odbcinst.ini` or point either of those at its library.
+- An ODBC driver the driver manager cannot find fails before the first row.
+  Register it in `odbcinst.ini`, or point `OMNILOAD_ODBC_DRIVER_<FAMILY>` or the
+  `Driver` of a `--sql-odbc-uri` at its library. The variable has no effect on a
+  connection string given with `--sql-odbc-uri`.
 - `scd2` is rejected with this backend, as with `pyarrow` and `connectorx`:
   dlt computes the row hash SCD2 needs only for Python rows. A `query:` source
   is read with `sqlalchemy` whatever backend is named.
@@ -202,8 +203,8 @@ For PostgreSQL and CrateDB:
   `SSLmode=require`, so a `PGSSLMODE` of `verify-ca` or `verify-full` stands.
   Without either, the string takes `PGSSLMODE` from the environment, or else has
   `SSLmode=prefer`: TLS where the server offers it. A mode goes to the driver in
-  lower case, and one libpq does not know is refused, since the driver reads a mode
-  in another case, and most it does not know, as `disable`.
+  lower case, and one libpq does not know is refused, since psqlodbc before
+  18.00.0007 reads a mode in another case, and most it does not know, as `disable`.
 - A host and port in a PostgreSQL URI's query string (`?host=db&port=6432`,
   `?host=db:6432`, or a socket directory) are where the driver connects. Several
   hosts need `--sql-odbc-uri`.

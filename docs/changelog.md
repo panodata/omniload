@@ -16,19 +16,19 @@
   password with a `%` or a `+` is no longer URL-decoded a second time.
 - SQL: A `query:` source with `--sql-backend adbcbridge` no longer needs the
   adbcBridge package, as it is read through SQLAlchemy.
-- SQL: With `--sql-backend adbcbridge` and `arrow_odbc`, the ODBC connection string
-  derived from a PostgreSQL or CrateDB URI asks for TLS as libpq does. It follows
-  the URI's `sslmode`, that of a `cratedb://` URI included, takes CrateDB's
-  `ssl=true` as at least `require`, keeping a `PGSSLMODE` of `verify-ca` or
-  `verify-full`, and is otherwise `PGSSLMODE` or `prefer`, where the driver's own
-  default never asked for TLS, so the session went unencrypted, and so did the
-  password under cleartext authentication. A mode in another case,
-  such as `Require`, is sent in lower case. A mode outside libpq's list, from the
-  URI or `PGSSLMODE`, now stops a CrateDB run, where the driver read most such values
-  as `disable` and connected without TLS; a PostgreSQL source already failed on it
-  in reflection. The string also honours a host and port in
-  a PostgreSQL URI's query string, refuses several hosts, which need
-  `--sql-odbc-uri`, keeps the driver on Windows from changing
+- SQL: With `--sql-backend adbcbridge` and `arrow_odbc`, the ODBC connection
+  string derived from a PostgreSQL or CrateDB URI asks for TLS as libpq does. It
+  follows the URI's `sslmode`, that of a `cratedb://` URI included, takes
+  CrateDB's `ssl=true` as at least `require`, keeping a `PGSSLMODE` of
+  `verify-ca` or `verify-full`, and is otherwise `PGSSLMODE` or `prefer`, where
+  the driver's own default never asked for TLS, so the session went unencrypted,
+  and so did the password under cleartext authentication. A mode in another
+  case, such as `Require`, is sent in lower case. A mode outside libpq's list,
+  from the URI or `PGSSLMODE`, now stops a CrateDB run, where psqlodbc before
+  18.00.0007 read most such values as `disable` and connected without TLS; a
+  PostgreSQL source already failed on it in reflection. The string also honours
+  a host and port in a PostgreSQL URI's query string, refuses several hosts,
+  which need `--sql-odbc-uri`, keeps the driver on Windows from changing
   newlines in text, and refuses a user or database name the driver would read as
   another.
 

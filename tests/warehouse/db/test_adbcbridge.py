@@ -164,7 +164,7 @@ def _messages(uri: str) -> list[bool]:
         ("crate://u@127.0.0.1:{port}/", None, [True, False]),
         ("crate://u@127.0.0.1:{port}/?ssl=true", None, [True]),
         ("crate://u@127.0.0.1:{port}/?sslmode=verify-full", None, [True]),
-        # psqlodbc reads a mode in any other case than lower as `disable`.
+        # psqlodbc before 18.00.0007 reads a mode in another case as `disable`.
         ("postgresql://u:p@127.0.0.1:{port}/d?sslmode=Require", None, [True]),
         ("postgresql://u:p@127.0.0.1:{port}/d", "Verify-Full", [True]),
     ],
