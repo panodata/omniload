@@ -98,6 +98,10 @@ WIDER_SIGNED = {
     pa.uint32(): pa.int64(),
 }
 
+#: Types whose values sort as their text does: a UUID in lower case, a boolean as `0`
+#: and `1`, and a bit string by its digits.
+SORTED_AS_TEXT = (sa.String, sa.Uuid, sa.Boolean, postgresql.BIT)
+
 #: Zone-aware types whose class does not say so in `timezone`.
 ZONE_AWARE_TYPES = ("DATETIMEOFFSET", "TIMESTAMP_LTZ", "TIMESTAMP_TZ")
 
@@ -330,12 +334,11 @@ def _refuse_text_cursor(array: pa.Array, column: sa.ColumnElement[t.Any]) -> Non
 
     dlt finds the latest value among the texts, where ``9`` comes after ``100``, and
     drops what the database returns past it. A numeric over a domain is such a column,
-    as is one without a declared precision under ``--sql-reflection-level minimal``. A
-    UUID sorts as its text does.
+    as is one without a declared precision under ``--sql-reflection-level minimal``.
     """
     if not (pa.types.is_string(array.type) or pa.types.is_large_string(array.type)):
         return
-    if not isinstance(_declared_type(column.type), (sa.String, sa.Uuid)):
+    if not isinstance(_declared_type(column.type), SORTED_AS_TEXT):
         raise ValidationError(
             f"Column '{column.name}' loads as text, which does not sort as its type "
             f"{column.type!r} does, so an incremental load would skip rows. Use another "

@@ -374,6 +374,7 @@ def test_mssql_an_unsigned_number_loads_without_a_type_from_dlt(mssql, monkeypat
 # Per cursor type: the column type, then a first value, the stored cursor, a later
 # value, and one before the cursor that a run resuming from it must not read.
 POSTGRESQL_CURSORS = {
+    "bits": ("VARBIT(4)", "001", "01", "1", "0011"),
     "date": ("DATE", "2022-01-01", "2022-01-02", "2022-01-03", "2021-12-31"),
     "double": ("DOUBLE PRECISION", "0.1", "0.3", "0.7", "0.2"),
     "integer": ("INTEGER", "1", "20", "100", "3"),

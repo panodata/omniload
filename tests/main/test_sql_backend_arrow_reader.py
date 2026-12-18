@@ -997,9 +997,14 @@ def test_a_time_with_an_offset_is_no_cursor(driver, level, sql_type):
         (sa.Text(), "9", "minimal", False),
         (postgresql.DOMAIN("name", sa.Text()), "9", "full", False),
         (postgresql.UUID(), "6f1f1a5e-0000-4000-8000-00000000000a", "minimal", False),
+        (sa.Boolean(), "1", "minimal", False),
+        (postgresql.BIT(3), "010", "full", False),
+        (postgresql.DOMAIN("code", postgresql.BIT(3)), "010", "full", False),
     ],
 )
-def test_text_is_a_cursor_only_for_text(driver, sql_type, text, level, refused):
+def test_text_is_a_cursor_only_where_it_sorts_alike(
+    driver, sql_type, text, level, refused
+):
     """Among texts `9` is later than `100`, which the next run would drop."""
     driver(pa.record_batch({"val": [text], "id": [1]}))
     columns = {"val": sql_type, "id": sa.Integer}

@@ -149,9 +149,9 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
   38 digits, and a time with an offset are text. An unsigned integer of up to 32 bits,
   such as SQL Server's `tinyint`, takes the next wider signed type; a 64-bit one keeps
   its type.
-- A column that loads as text though it holds something else is refused as the
-  `--incremental-key`, since text sorts in another order: `9` after `100`. Among them
-  are a PostgreSQL `interval`, `money` and a `numeric` over a domain, and under
+- A column that loads as text and whose values sort in another order than their text,
+  such as `9` after `100`, is refused as the `--incremental-key`. Among them are a
+  PostgreSQL `interval`, `money` and a `numeric` over a domain, and under
   `--sql-reflection-level minimal` a `numeric` without a declared precision.
 - `--mask` hashes the text of a value, so a value that loads in another form than with
   `pyarrow` masks to another hash.
