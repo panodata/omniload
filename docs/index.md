@@ -15,6 +15,7 @@ inherited by [dlt]: `append`, `merge`, and `delete+insert`.
 ```{image} media/connector-patchwork.webp
 :alt: Patchwork of omniload connector grids for API, database, filesystem, stream, and format connectors
 :class: landing-hero
+:target: connect/index.html
 ```
 
 ## Installation
