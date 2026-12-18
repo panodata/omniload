@@ -1,3 +1,5 @@
+(airtable)=
+
 # Airtable
 
 [Airtable](https://airtable.com/) is a cloud-based platform that combines spreadsheet and database functionalities, designed for data management and collaboration.

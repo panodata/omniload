@@ -168,7 +168,7 @@ For the cases where there's a primary key match, the `merge` strategy will **upd
 :::
 
 ## Delete+Insert
-Delete+Insert will delete the existing rows in the destination table that match the `incremental_key` and then insert the new rows from the source table. By default, it will delete and insert all the rows. If you'd like to use it as an incremental strategy, you should provide an `incremental_key`.
+Delete+Insert will delete the existing rows in the destination table that match the merge key and then insert the new rows from the source table. The key comes from `--incremental-key`, from `--primary-key`, or from a primary or merge key the source table declares itself, such as a SQL table's primary key. Without one, omniload refuses the run: dlt would quietly downgrade the merge to an append and duplicate every row.
 
 The following example below will delete the existing rows in the `my_schema.some_data` table in BigQuery that match the `updated_at` and then insert the new rows from the `my_schema.some_data` table in Postgres.
 ```bash
@@ -481,5 +481,5 @@ Incremental loading is a powerful feature that allows you to ingest only the new
 - If you want to know what a row looked like at a past point in time, and not just its latest version, use the `scd2` strategy, as it retires the old record and opens a new one instead of overwriting it.
 
 :::{tip}
-Even though the document tries to explain, there's no better learning than trying it yourself. You can use the [Quickstart](/getting-started/quickstart.md) to try the incremental loading strategies yourself.
+Even though the document tries to explain, there's no better learning than trying it yourself. You can use the {ref}`Quickstart <quickstart>` to try the incremental loading strategies yourself.
 :::

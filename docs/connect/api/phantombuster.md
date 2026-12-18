@@ -1,3 +1,5 @@
+(phantombuster)=
+
 # PhantomBuster
 [PhantomBuster](https://phantombuster.com/) is a cloud-based data automation and web scraping platform that allows users to extract data from websites, automate actions.
 

@@ -1,3 +1,5 @@
+(csv)=
+
 # CSV
 
 `csv://` reads local CSV files and writes one. It is a CSV-only spelling of the

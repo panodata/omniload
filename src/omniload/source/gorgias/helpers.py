@@ -1,6 +1,5 @@
 """Gorgias source helpers"""
 
-import time
 from typing import Any, Iterable, Optional, Tuple
 
 from dlt.common.pendulum import pendulum
@@ -12,7 +11,7 @@ from requests.auth import HTTPBasicAuth
 from omniload.error import MissingValueError
 from omniload.util.time import ensure_datetime_utc
 
-RETRY_COUNT = 10
+REQUEST_TIMEOUT = 30
 
 
 def get_max_datetime_from_datetime_fields(
@@ -117,40 +116,54 @@ class GorgiasApi:
         while True:
             limiter.try_acquire(f"gorgias-{self.domain}")
 
-            # this is to retry a back-off if we get a 429
-            for _ in range(RETRY_COUNT):
-                try:
-                    response = requests.get(
-                        url, params=params, auth=HTTPBasicAuth(self.email, self.api_key)
-                    )
-                except Exception as e:
-                    retry_after = int(response.headers.get("Retry-After", 10))
-                    print(
-                        f"Got an error from Gorgias API, retrying after {retry_after} seconds",
-                        e,
-                    )
-                    time.sleep(retry_after)
-                    continue
+            # dlt's requests wrapper already retries connection errors, 429 and 5xx
+            # responses, honoring Retry-After, so only a single request is made here.
+            response = requests.get(
+                url,
+                params=params,
+                auth=HTTPBasicAuth(self.email, self.api_key),
+                timeout=REQUEST_TIMEOUT,
+            )
+            response.raise_for_status()
 
+            try:
+                payload = response.json()
+            except ValueError:
+                raise ValueError(
+                    "Gorgias API returned a response that is not valid JSON"
+                ) from None
+
+            if not isinstance(payload, dict) or not isinstance(
+                payload.get("data"), list
+            ):
+                raise ValueError(
+                    "Gorgias API returned an unexpected response: "
+                    "expected a JSON object with a 'data' list"
+                )
+
+            data = payload["data"]
+            if len(data) == 0:
                 break
 
-            if len(response.json()["data"]) == 0:
-                break
-
-            json = response.json()
-
-            items = self.__filter_items_in_range(json["data"], start_date, end_date)
+            items = self.__filter_items_in_range(data, start_date, end_date)
             if len(items) > 0:
                 yield items
 
+            meta = payload.get("meta", {})
+            if not isinstance(meta, dict):
+                raise ValueError(
+                    "Gorgias API returned an unexpected response: "
+                    "expected 'meta' to be a JSON object"
+                )
+
             # if there is no cursor, yield the items first and then break the loop
-            cursor = json.get("meta", {}).get("next_cursor")
+            cursor = meta.get("next_cursor")
             params["cursor"] = cursor
             if not cursor:
                 break
 
             if start_date_obj:
-                max_datetime = find_latest_timestamp_from_page(json["data"])
+                max_datetime = find_latest_timestamp_from_page(data)
                 if max_datetime is None:
                     raise MissingValueError("max_datetime", "Gorgias")
                 if start_date_obj > ensure_datetime_utc(max_datetime):

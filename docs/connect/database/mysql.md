@@ -1,3 +1,5 @@
+(mysql)=
+
 # MySQL
 MySQL is an open source relational database management system, known for its speed and reliability.
 

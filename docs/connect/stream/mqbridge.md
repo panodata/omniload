@@ -1,15 +1,17 @@
+(mq-bridge)=
+
 # mq-bridge
 
 [mq-bridge](https://github.com/marcomq/mq-bridge) is a generic, transport-agnostic
 message broker binding. omniload uses it to consume messages from
-[AMQP](amqp.md), [AWS SQS](sqs.md), [IBM MQ](ibm-mq.md), [MQTT](mqtt.md),
-[NATS](nats.md), [Apache Pulsar](pulsar.md), [Redis Streams](redis-streams.md),
-[WebSocket](websocket.md), [ZeroMQ](zeromq.md), or an in-memory transport, and load
+{ref}`AMQP <amqp>`, {ref}`AWS SQS <sqs>`, {ref}`IBM MQ <ibm-mq>`, {ref}`MQTT <mqtt>`,
+{ref}`NATS <nats>`, {ref}`Apache Pulsar <pulsar>`, {ref}`Redis Streams <redis-streams>`,
+{ref}`WebSocket <websocket>`, {ref}`ZeroMQ <zeromq>`, or an in-memory transport, and load
 them into any omniload destination.
 
 omniload supports mq-bridge as a source.
 
-> Kafka is also available as a **native** source (`kafka://`, see [Apache Kafka](kafka.md)) with
+> Kafka is also available as a **native** source (`kafka://`, see {ref}`Apache Kafka <kafka>`) with
 > richer event decoding. Use this mq-bridge variant (`kafka+mqb://`) for durable
 > commit-after-load delivery and a single engine shared across all brokers.
 
@@ -24,10 +26,10 @@ pip install omniload
 Two transports need more than the base install:
 
 > **IBM MQ** additionally requires the IBM MQ redistributable client to be present at runtime.
-> See [IBM MQ → Installation](ibm-mq.md#installation).
+> See {ref}`IBM MQ → Installation <ibm-mq-installation>`.
 
 > **Apache Pulsar** is not built into mq-bridge; it ships as a separate native plugin. Install
-> it with `pip install 'omniload[pulsar]'`. See [Apache Pulsar → Installation](pulsar.md#installation).
+> it with `pip install 'omniload[pulsar]'`. See {ref}`Apache Pulsar → Installation <pulsar-installation>`.
 
 On **musl/Alpine and Windows arm64**, `mq-bridge-py` transparently installs a reduced wheel that
 omits Kafka and SQLx; `kafka+mqb://` fails there with a clear runtime error. (omniload does not

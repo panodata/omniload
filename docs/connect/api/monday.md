@@ -1,3 +1,5 @@
+(monday)=
+
 # Monday.com
 [Monday.com](https://monday.com/) is a Work OS that powers teams to run projects and workflows with confidence. It's a simple, yet powerful platform that enables people to manage work, meet deadlines, and build a culture of transparency.
 

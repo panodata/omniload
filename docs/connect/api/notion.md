@@ -1,3 +1,5 @@
+(notion)=
+
 # Notion
 [Notion](https://www.notion.so/) is an all-in-one workspace for note-taking, project management, and database management.
 

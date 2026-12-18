@@ -1,3 +1,5 @@
+(spanner)=
+
 # Spanner
 
 [GCP Spanner](https://cloud.google.com/spanner) is a fully managed, scalable, and strongly consistent database service.

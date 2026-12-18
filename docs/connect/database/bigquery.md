@@ -1,3 +1,5 @@
+(bigquery)=
+
 # BigQuery
 
 Google BigQuery is a fully managed, serverless data warehouse that enables scalable analysis over petabytes of data.

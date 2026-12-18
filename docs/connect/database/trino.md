@@ -1,3 +1,5 @@
+(trino)=
+
 # Trino
 Trino (formerly PrestoSQL) is a distributed SQL query engine designed for fast analytics on large datasets across multiple data sources.
 

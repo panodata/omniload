@@ -1,3 +1,5 @@
+(revenuecat)=
+
 # RevenueCat
 
 [RevenueCat](https://www.revenuecat.com/) is a complete solution for implementing in-app subscriptions and purchases across all platforms, with real-time analytics and infrastructure for scaling subscription businesses.
