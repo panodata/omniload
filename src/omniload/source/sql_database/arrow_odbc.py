@@ -205,9 +205,10 @@ class ArrowOdbcTableLoader(BaseTableLoader):
                     f"There is not enough memory for the read buffer of table "
                     f"'{self.table.name}'. A column without a declared length takes "
                     f"its size limit there, {text_size} for text and {binary_size} for "
-                    f"binary: lower '--page-size', {MAX_TEXT_SIZE_VARIABLE} or "
-                    f"{MAX_BINARY_SIZE_VARIABLE}, or leave columns out with "
-                    f"'--sql-exclude-columns'. ({exc})"
+                    f"binary: lower {MAX_TEXT_SIZE_VARIABLE} or "
+                    f"{MAX_BINARY_SIZE_VARIABLE}, leave columns out with "
+                    f"'--sql-exclude-columns', or read a few rows at a time with "
+                    f"'--page-size'. ({exc})"
                 ) from exc
             if "too large to be written into the allocated buffer" not in str(exc):
                 raise

@@ -120,12 +120,13 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
 - Some types load in the form the database writes them. In PostgreSQL, an `interval`
   keeps its calendar units (`1 year 2 mons`), a range (`[1,5)`) and an `hstore`
   (`"a"=>"1"`) are text. A `time` of `24:00:00` stays `24:00:00`, where `pyarrow`
-  loads midnight, and fails the read in the column of `--incremental-key`. A `timetz`
-  of `24:00:00` fails the read, or stays text under `--sql-reflection-level minimal`.
-  JSON keeps its spacing, and a JSON string such as `"123"` stays a string, where
-  `pyarrow` loads the number `123`. In an array, `bytea` is hexadecimal text, an
-  infinite date is `"infinity"`, and a floating-point `NaN` or infinity is the string
-  `"NaN"` or `"Infinity"`, where `pyarrow` loads `null`.
+  loads midnight. In the column of `--incremental-key` it fails the read, since the
+  stored position would be midnight. A `timetz` of `24:00:00` fails the read, or stays
+  text under `--sql-reflection-level minimal`. JSON keeps its spacing, and a JSON
+  string such as `"123"` stays a string, where `pyarrow` loads the number `123`. In an
+  array, `bytea` is hexadecimal text, an infinite date is `"infinity"`, and a
+  floating-point `NaN` or infinity is the string `"NaN"` or `"Infinity"`, where
+  `pyarrow` loads `null`.
 - A column over a PostgreSQL domain has no type from dlt. An integer keeps the width
   of the domain's type (`smallint`, `integer` or `bigint`). A numeric is text, as the
   backend selects it to keep `NaN` and every digit, and an array is JSON text.
@@ -140,7 +141,7 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
   are refused.
 - Dates before the year 1 or after 9999 fail the read. So does a `NaN` in a `numeric`
   column, except under `--sql-reflection-level minimal` in one without a declared
-  precision, where it loads as the text `NaN`.
+  precision or with more than 38 digits, where it loads as the text `NaN`.
 - With `--sql-reflection-level minimal`, most columns keep the type the ODBC driver
   gives them: an integer may have 32 bits, a PostgreSQL `boolean` is the text `1` or
   `0`, and JSON, an array, a `numeric` without a declared precision and a time with
@@ -159,11 +160,12 @@ cut. For text that is 1 MiB of UTF-8 on PostgreSQL and CrateDB outside Windows, 
 1,048,576 UTF-16 units, about as many characters, on Windows and on any other
 database.
 Two read buffers hold at least a row each, with every column at its limit, and a load
-whose buffers do not fit in memory fails. Change the limits with
-`OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE` and `OMNILOAD_ARROW_ODBC_MAX_BINARY_SIZE`. A
-connection string given with `--sql-odbc-uri` needs `MaxVarcharSize` and
-`MaxLongVarcharSize` as well for PostgreSQL and CrateDB. Without them, their driver
-describes long text as shorter than it is, and the read fails.
+whose buffers do not fit in memory fails. `--sql-exclude-columns` leaves wide columns
+out, and the limits are set with `OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE` and
+`OMNILOAD_ARROW_ODBC_MAX_BINARY_SIZE`. A connection string given with `--sql-odbc-uri`
+needs `MaxVarcharSize` and `MaxLongVarcharSize` as well for PostgreSQL and CrateDB.
+Without them, their driver describes long text as shorter than it is, and the read
+fails.
 :::
 
 :::{tip}
