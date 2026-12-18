@@ -2,6 +2,8 @@
 
 ## in progress
 
+## 2026/12/18 v0.27.0
+
 - DynamoDB: A table with a sort key now loads with a composite primary key of
   its hash and range key instead of the hash key alone, so rows sharing a hash
   key are no longer merged. dlt's row identity hash changes with the key, so
