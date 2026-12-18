@@ -332,6 +332,30 @@ class SqlSourceTest(unittest.TestCase):
         self.assertEqual(captured_uri, "crate://crate@localhost:4200/?ssl=true")
 
 
+@pytest.mark.parametrize("table", ["public.widgets", "query:SELECT 1 AS id"])
+def test_postgres_uri_is_rewritten_to_postgresql(table):
+    """SQLAlchemy has no `postgres` dialect, so the router spells the scheme out."""
+    captured = []
+
+    def sql_table(credentials: ConnectionStringCredentials, **kwargs):
+        captured.append(credentials.to_url())
+        return dlt.resource()
+
+    # The query value repeats the scheme, so a rewrite of more than the prefix shows.
+    rest = (
+        "://user:p%40ss%3A%2F%2F@db.example.org:5433/shop"
+        "?sslmode=require&application_name=postgres://worker"
+    )
+    source = SqlSourceRouter(table_builder=sql_table)
+    for scheme in ("postgres", "postgresql"):
+        source.dlt_source(f"{scheme}{rest}", table)
+
+    rewritten, canonical = captured
+    assert rewritten == canonical
+    assert rewritten.drivername == "postgresql"
+    assert rewritten.query["application_name"] == "postgres://worker"
+
+
 class MongoDbSourceTest(unittest.TestCase):
     def test_sql_source_requires_two_fields_in_table(self):
         source = MongoDbSource()

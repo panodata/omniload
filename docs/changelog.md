@@ -2,6 +2,9 @@
 
 ## in progress
 
+- SQL: Fixed reading from a `postgres://` source URI, which failed with
+  `NoSuchModuleError` because SQLAlchemy only knows the `postgresql` name.
+
 ## 2026/12/18 v0.27.0
 
 - DynamoDB: A table with a sort key now loads with a composite primary key of
