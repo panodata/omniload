@@ -1,3 +1,5 @@
+(couchbase)=
+
 # Couchbase
 
 [Couchbase](https://www.couchbase.com/) is a distributed NoSQL cloud database that delivers unmatched performance, scalability, and flexibility for building modern applications.

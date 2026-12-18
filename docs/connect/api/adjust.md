@@ -1,3 +1,5 @@
+(adjust)=
+
 # Adjust
 
 [Adjust](https://www.adjust.com/) is a mobile marketing analytics platform that provides solutions for measuring and optimizing campaigns, as well as protecting user data.

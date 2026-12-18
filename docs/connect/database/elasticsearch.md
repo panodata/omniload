@@ -1,3 +1,5 @@
+(elasticsearch)=
+
 # Elasticsearch
 [Elasticsearch](https://www.elastic.co/elasticsearch) is a distributed, RESTful search and analytics engine designed for fast and scalable data retrieval.
 

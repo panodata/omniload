@@ -1,3 +1,5 @@
+(solidgate)=
+
 # Solidgate
 
 [Solidgate](https://solidgate.com//) is a one-stop payment processing platform that ensures seamless online purchases and streamlined payment infrastructure.

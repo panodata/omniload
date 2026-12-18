@@ -1,3 +1,5 @@
+(isoc-pulse)=
+
 # Internet Society Pulse
 
 [Internet Society Pulse](https://pulse.internetsociety.org/) is a platform that monitors the health, availability, and evolution of the Internet, providing metrics on key technologies that contribute to its security, resilience, and trustworthiness.

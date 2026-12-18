@@ -27,6 +27,8 @@
   precedes a date format; previously the following columns inherited the previous
   column's type. A table loaded before this fix keeps its old column types, so run
   once with `--full-refresh` to recreate it.
+- Documentation: Reworked the connector index pages with icon grids, categorized
+  sections, and direct links to each integration.
 - MongoDB: `--dest-table` now uses the documented `database.collection` form and
   is required explicitly. Previously the whole name was treated as a collection in
   the URI database, so `mydb.users` wrote to `omniload_db.mydb_users`. Jobs that

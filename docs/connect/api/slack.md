@@ -1,3 +1,5 @@
+(slack)=
+
 # Slack
 
 [Slack](https://www.slack.com/) is a messaging platform for teams and organizations where they can collaborate, share ideas and information.

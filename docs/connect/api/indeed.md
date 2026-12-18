@@ -1,3 +1,5 @@
+(indeed)=
+
 # Indeed
 
 Indeed is a job search and advertising platform that enables employers to post jobs and manage sponsored job campaigns.

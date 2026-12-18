@@ -1,3 +1,5 @@
+(snapchat-ads)=
+
 # Snapchat Ads
 
 Snapchat Ads is an advertising platform that enables businesses to create, manage, and analyze ad campaigns targeting Snapchat's user base.

@@ -1,3 +1,5 @@
+(clickup)=
+
 # ClickUp
 [ClickUp](https://clickup.com/) is a cloud-based productivity platform designed to help teams and individuals manage tasks, projects, and workflows in one place.
 

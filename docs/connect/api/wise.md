@@ -1,3 +1,5 @@
+(wise)=
+
 # Wise
 
 [Wise](https://wise.com/) is a global financial technology company that provides international money transfers, multi-currency accounts, and business payment solutions.

@@ -6,11 +6,77 @@
 
 # Connectors
 
-Browse connectors by category: {ref}`Filesystem <connectors-filesystem>`,
-{ref}`Format <connectors-format>`, {ref}`Database <connectors-database>`, {ref}`API <connectors-api>`,
-or {ref}`Stream <connectors-stream>`.
+:::{div} sd-text-muted
+Copy data between any source and any destination.
+:::
 
+Browse connectors by category or inspect the connector matrix below.
 Feel free to [create an issue][Issues] if you'd like to see support for another source or destination.
+
+## Categories
+
+:::::{grid} 2 3 3 5
+:gutter: 2
+:padding: 0
+
+::::{grid-item-card}
+:link: connectors-api
+:link-type: ref
+:img-top: /_static/logo/category-api.svg
+:class-img-top: connector-logo
+:class-item: sd-fs-1 sd-text-center
+:class-footer: sd-fs-5 sd-font-weight-bold
++++
+API
+::::
+
+::::{grid-item-card}
+:link: connectors-database
+:link-type: ref
+:img-top: /_static/logo/category-database.svg
+:class-img-top: connector-logo
+:class-item: sd-fs-1 sd-text-center
+:class-footer: sd-fs-5 sd-font-weight-bold
++++
+Database
+::::
+
+::::{grid-item-card}
+:link: connectors-filesystem
+:link-type: ref
+:img-top: /_static/logo/category-filesystem.svg
+:class-img-top: connector-logo
+:class-item: sd-fs-1 sd-text-center
+:class-footer: sd-fs-5 sd-font-weight-bold
++++
+Filesystem
+::::
+
+::::{grid-item-card}
+:link: connectors-stream
+:link-type: ref
+:img-top: /_static/logo/category-stream.svg
+:class-img-top: connector-logo
+:class-item: sd-fs-1 sd-text-center
+:class-footer: sd-fs-5 sd-font-weight-bold
++++
+Stream
+::::
+
+::::{grid-item-card}
+:link: connectors-format
+:link-type: ref
+:img-top: /_static/logo/category-format.svg
+:class-img-top: connector-logo
+:class-item: sd-fs-1 sd-text-center
+:class-footer: sd-fs-5 sd-font-weight-bold
++++
+Format
+::::
+:::::
+
+(connector-matrix)=
+## Connector matrix
 
 <table>
     <tr style="text-align: left;">
@@ -39,7 +105,7 @@ Feel free to [create an issue][Issues] if you'd like to see support for another 
         <td>✅</td>
     </tr>
     <tr>
-        <td>Databricks</td>
+        <td>Databricks warehouse</td>
         <td>✅</td>
         <td>✅</td>
     </tr>
@@ -119,7 +185,7 @@ Feel free to [create an issue][Issues] if you'd like to see support for another 
         <td>✅</td>
     </tr>
      <tr>
-        <td>Redshift</td>
+        <td>Amazon Redshift</td>
         <td>✅</td>
         <td>✅</td>
     </tr>
