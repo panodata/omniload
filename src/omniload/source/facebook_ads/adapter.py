@@ -44,6 +44,16 @@ from .settings import (
 )
 
 
+def _date_bound(value, end: bool = False) -> str | None:
+    """Format an interval boundary for Facebook's timestamp cursor strings."""
+    if value in (None, ""):
+        return None
+    moment = ensure_datetime_utc(value)
+    if end and moment.time().isoformat() == "00:00:00":
+        moment = moment.end_of("day")
+    return moment.in_timezone("UTC").strftime("%Y-%m-%dT%H:%M:%S+0000")
+
+
 def _create_facebook_insights_resource(
     accounts: list,
     start_date,
@@ -181,16 +191,20 @@ def facebook_ads_source(
         fields: Sequence[str] = DEFAULT_CAMPAIGN_FIELDS,
         states: Sequence[str] | None = None,
         updated_at: dlt.sources.incremental[str] = dlt.sources.incremental(
-            "updated_time", initial_value=interval_start
+            "updated_time",
+            initial_value=_date_bound(interval_start),
+            end_value=_date_bound(interval_end, end=True),
+            range_start="closed",
+            range_end="closed",
         ),
     ) -> Iterator[TDataItems]:
+        # The campaigns endpoint does not document `updated_since` (unlike ad sets),
+        # so let the dlt incremental apply the interval on the returned rows.
         for account in accounts:
             for chunk in get_data_chunked(
                 account.get_campaigns, fields, states, chunk_size
             ):
-                filtered = filter_by_end_date(chunk, "updated_time")
-                if filtered:
-                    yield filtered
+                yield chunk
 
     @dlt.resource(primary_key="id", write_disposition="merge")
     def ads(
@@ -240,15 +254,17 @@ def facebook_ads_source(
         fields: Sequence[str] = DEFAULT_LEAD_FIELDS,
         states: Sequence[str] | None = None,
         updated_at: dlt.sources.incremental[str] = dlt.sources.incremental(
-            "created_time", initial_value=None
+            "created_time",
+            initial_value=_date_bound(interval_start),
+            end_value=_date_bound(interval_end, end=True),
+            range_start="closed",
+            range_end="closed",
         ),
     ) -> Iterator[TDataItems]:
         for item in items:
             ad = Ad(item["id"])
             for chunk in get_data_chunked(ad.get_leads, fields, states, chunk_size):
-                filtered = filter_by_end_date(chunk, "created_time")
-                if filtered:
-                    yield filtered
+                yield chunk
 
     @dlt.resource(primary_key="id", write_disposition="replace")
     def ad_creatives(

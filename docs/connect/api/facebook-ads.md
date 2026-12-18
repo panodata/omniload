@@ -53,6 +53,12 @@ Facebook Ads source allows ingesting the following sources into separate tables:
 
 Use these as `--source-table` parameter in the `omniload ingest` command.
 
+`campaigns` and `leads` honour `--interval-start` and `--interval-end` through
+their `updated_time` and `created_time` incremental cursors. A date-only end
+bound covers the whole day. The campaigns endpoint does not document Meta's
+`updated_since` parameter, so the source applies the interval through dlt
+rather than sending that query parameter.
+
 ### Account ID in Table Name
 
 For `campaigns`, `ad_sets`, `ads`, `ad_creatives`, and `leads`, you can specify account ID(s) directly in the table name instead of the URI:

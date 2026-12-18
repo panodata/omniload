@@ -2,6 +2,11 @@
 
 ## in progress
 
+- Facebook Ads: Honour `--interval-start` and `--interval-end` on `campaigns`
+  and `leads` through their dlt incremental, keeping older rows in newest-first
+  responses and bounding the end date. Campaigns no longer rely on the
+  undocumented `updated_since` parameter; the resource filters through dlt
+  instead.
 - Documentation: Restructured the handbook around section landing pages, a new
   "How omniload works" concept page, separate installation and deployment
   sections, and a refreshed tutorial set.
