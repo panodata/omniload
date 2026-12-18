@@ -285,3 +285,116 @@ def test_normalize_id_field_always_included():
 def test_get_base_url(instance, expected):
     """Test _get_base_url with various domain formats."""
     assert _get_base_url(instance) == expected
+
+
+def test_item_in_date_range_uses_updated_at_and_includes_end_day():
+    import pendulum
+
+    from omniload.source.fluxx.helpers import item_in_date_range
+
+    start = pendulum.datetime(2024, 2, 1, tz="UTC")
+    end = pendulum.datetime(2024, 2, 29, tz="UTC")
+
+    assert item_in_date_range({"updated_at": "2024-02-01T00:00:00Z"}, start, end)
+    assert item_in_date_range({"updated_at": "2024-02-29T18:00:00Z"}, start, end)
+    assert not item_in_date_range({"updated_at": "2024-01-31T23:59:59Z"}, start, end)
+    assert not item_in_date_range({"updated_at": "2024-03-01T00:00:00Z"}, start, end)
+
+
+def test_item_in_date_range_falls_back_to_created_at_and_keeps_unknown_items():
+    import pendulum
+
+    from omniload.source.fluxx.helpers import item_in_date_range
+
+    start = pendulum.datetime(2024, 2, 1, tz="UTC")
+    end = pendulum.datetime(2024, 2, 29, tz="UTC")
+
+    assert item_in_date_range({"created_at": "2024-02-15T00:00:00Z"}, start, end)
+    assert not item_in_date_range({"created_at": "2024-01-15T00:00:00Z"}, start, end)
+    assert item_in_date_range({"id": 1}, start, end)
+    assert item_in_date_range({"updated_at": "not-a-date"}, start, end)
+
+
+def test_interval_load_merges_instead_of_replacing(tmp_path, monkeypatch):
+    import dlt
+    import pendulum
+
+    import omniload.source.fluxx.helpers as fluxx_helpers
+    from omniload.source.fluxx.helpers import create_dynamic_resource
+
+    rows = [
+        {"id": 1, "name": "january", "updated_at": "2024-01-15T00:00:00Z"},
+        {"id": 2, "name": "february", "updated_at": "2024-02-15T00:00:00Z"},
+        {"id": 3, "name": "march", "updated_at": "2024-03-15T00:00:00Z"},
+    ]
+
+    def fake_paginate(instance, access_token, endpoint, params=None, page_size=100):
+        yield rows
+
+    monkeypatch.setattr(fluxx_helpers, "paginate_fluxx_resource", fake_paginate)
+    pipeline = dlt.pipeline(
+        pipeline_name="fluxx_interval",
+        destination=dlt.destinations.duckdb(str(tmp_path / "fluxx.duckdb")),
+        pipelines_dir=str(tmp_path),
+        dataset_name="data",
+    )
+
+    full = create_dynamic_resource(
+        resource_name="claim",
+        endpoint="claim",
+        instance="instance",
+        access_token="token",
+    )
+    info = pipeline.run(full)
+    assert not info.has_failed_jobs
+    with pipeline.sql_client() as client:  # ty: ignore[invalid-context-manager]
+        loaded = client.execute_sql("select id, name from claim order by id")
+    assert loaded is not None
+    assert [(row[0], row[1]) for row in loaded] == [
+        (1, "january"),
+        (2, "february"),
+        (3, "march"),
+    ]
+
+    rows[1] = {
+        "id": 2,
+        "name": "february-updated",
+        "updated_at": "2024-02-15T00:00:00Z",
+    }
+    windowed = create_dynamic_resource(
+        resource_name="claim",
+        endpoint="claim",
+        instance="instance",
+        access_token="token",
+        start_date=pendulum.datetime(2024, 2, 1, tz="UTC"),
+        end_date=pendulum.datetime(2024, 2, 29, tz="UTC"),
+    )
+    info = pipeline.run(windowed)
+    assert not info.has_failed_jobs
+    with pipeline.sql_client() as client:  # ty: ignore[invalid-context-manager]
+        loaded = client.execute_sql("select id, name from claim order by id")
+    assert loaded is not None
+    assert [(row[0], row[1]) for row in loaded] == [
+        (1, "january"),
+        (2, "february-updated"),
+        (3, "march"),
+    ]
+
+    empty = create_dynamic_resource(
+        resource_name="claim",
+        endpoint="claim",
+        instance="instance",
+        access_token="token",
+        start_date=pendulum.datetime(2024, 4, 1, tz="UTC"),
+        end_date=pendulum.datetime(2024, 4, 30, tz="UTC"),
+    )
+    info = pipeline.run(empty)
+    assert not info.has_failed_jobs
+    with pipeline.sql_client() as client:  # ty: ignore[invalid-context-manager]
+        loaded = client.execute_sql("select id, name from claim order by id")
+    assert loaded is not None
+    assert [(row[0], row[1]) for row in loaded] == [
+        (1, "january"),
+        (2, "february-updated"),
+        (3, "march"),
+    ]
