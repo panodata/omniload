@@ -80,8 +80,7 @@ def _rows(uri, query):
 
 
 #: The end of a user name and a password, with what a connection string has to quote
-#: or must not. psqlodbc URL-decodes a password outside braces (`p%41+q`), and takes
-#: braces around a user name as part of it.
+#: or must not. psqlodbc URL-decodes a password outside braces (`p%41+q`).
 CREDENTIALS = [
     ("", "p}q"),
     ("", "{pq}"),
@@ -199,10 +198,10 @@ def test_postgresql_takes_credentials_as_they_are(suffix, password):
 
 @needs_psqlodbc
 def test_postgresql_takes_names_as_they_are():
-    """A user name in braces, which psqlodbc keeps, and a database name with one."""
+    """A user name that ends in braces, and a database name with one."""
     source_uri = postgresql_uri()
     name = f"adbcbridge_{get_random_string(5)}"
-    user, database = f"{{{name}}}", f"{name}}}b"
+    user, database = f"{name}{{a}}", f"{name}}}b"
     engine = sqlalchemy.create_engine(source_uri, isolation_level="AUTOCOMMIT")
     with engine.connect() as conn:
         conn.exec_driver_sql(f"CREATE ROLE \"{user}\" LOGIN PASSWORD 'pw'")

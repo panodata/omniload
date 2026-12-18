@@ -93,19 +93,13 @@ def _keyword(key: str, value: t.Any, special: str = ";{}") -> str:
 def _psqlodbc_name(key: str, value: t.Any) -> str:
     """Render a user or database name, which psqlodbc takes as it stands.
 
-    It keeps braces around a value as part of it, and reads one that starts with
-    ``{`` up to the first ``}``. So a name is given bare, and one it would read
-    another way is refused: one with a ``;`` outside such braces would connect as
-    another user or to another database, and one with more after the ``}`` does not
-    parse.
+    A name is given bare, and one that would connect as another user or to another
+    database is refused. A ``;`` ends the value. Braces around it are part of the name
+    up to psqlodbc 18.00.0009 and are removed by its development version, so no
+    spelling of a name that starts with ``{`` means the same to both.
     """
     text = str(value)
-    expressible = (
-        text.index("}") == len(text) - 1
-        if text.startswith("{") and "}" in text
-        else not text.startswith("{") and ";" not in text
-    )
-    if not expressible:
+    if text.startswith("{") or ";" in text:
         name = "user" if key == "Uid" else "database"
         raise ValidationError(
             f"psqlodbc cannot be given the {name} name {text!r} in a connection "

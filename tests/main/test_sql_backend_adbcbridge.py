@@ -120,9 +120,9 @@ def test_a_password_psqlodbc_would_decode_is_braced(scheme, expected):
     [
         ("mssql", "a}b", "{a}}b}"),
         ("mssql", "{ab}", "{{ab}}}"),
-        # psqlodbc does not take these out of braces, and keeps braces it is given.
+        # psqlodbc takes a name as it stands, unless it is in braces.
         ("postgresql", "a}b", "a}b"),
-        ("postgresql", "{ab}", "{ab}"),
+        ("postgresql", "a{b}", "a{b}"),
         ("crate", "a{b", "a{b"),
     ],
 )
@@ -135,7 +135,7 @@ def test_a_user_or_database_name_is_quoted_as_the_driver_reads_it(
     assert f"Database={expected};" in uri
 
 
-@pytest.mark.parametrize("name", ["a;b", "{a}b", "{ab", "{a;b"])
+@pytest.mark.parametrize("name", ["a;b", "{ab}", "{a}b", "{ab", "{a;b"])
 @pytest.mark.parametrize("scheme", ["postgresql", "crate"])
 def test_a_name_psqlodbc_cannot_be_given_is_refused(scheme, name):
     """It would connect as another user, or fail on a garbled string."""

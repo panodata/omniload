@@ -210,8 +210,8 @@ For PostgreSQL and CrateDB:
   value into two characters.
 - `arrow_odbc` adds `MaxLongVarcharSize` and `MaxVarcharSize`, at the size limit of
   text (`1048576` by default), so that the driver describes long text at its length.
-- A user or database name the driver would read as another, such as one with a `;`
-  outside braces around the whole name, is refused.
+- A user or database name the driver may read as another, which is one with a `;` or
+  with a `{` at its start, is refused.
 
 Two overrides cover everything else:
 
