@@ -21,6 +21,8 @@ URI parameters:
 - `database-name`: the name of the database to connect to
 - `sslmode`: optional, the SSL mode to use when connecting to the database
 
+The shorter `postgres://` scheme is accepted as well.
+
 The same URI structure can be used both for sources and destinations. You can read more about SQLAlchemy's PostgreSQL dialect [here](https://docs.sqlalchemy.org/en/14/dialects/postgresql.html).
 
 As a source, PostgreSQL can also be read through its ODBC driver with
