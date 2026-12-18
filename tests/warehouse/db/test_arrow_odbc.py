@@ -269,6 +269,33 @@ def test_postgresql_a_time_with_an_offset_is_no_incremental_key(postgresql):
 
 
 @needs_psqlodbc
+@pytest.mark.parametrize(
+    ("kind", "level"), [("amount_key", "full"), ("NUMERIC", "minimal")]
+)
+def test_postgresql_a_number_that_loads_as_text_is_no_incremental_key(
+    postgresql, kind, level
+):
+    """dlt would take `9` for later than `100`, and drop the latter."""
+    execute(
+        postgresql,
+        "DROP TABLE IF EXISTS text_keys",
+        "DROP DOMAIN IF EXISTS amount_key",
+        "CREATE DOMAIN amount_key AS NUMERIC(10, 2)",
+        f"CREATE TABLE text_keys (id INTEGER PRIMARY KEY, val {kind})",
+        "INSERT INTO text_keys VALUES (1, 9), (2, 10)",
+    )
+    cursor = dlt.sources.incremental("val")
+    with pytest.raises(Exception, match="'val' loads as text"):
+        batches(
+            postgresql,
+            "public",
+            "text_keys",
+            incremental=cursor,
+            reflection_level=level,
+        )
+
+
+@needs_psqlodbc
 def test_postgresql_types_without_a_counterpart_load_as_its_text(postgresql):
     execute(
         postgresql,

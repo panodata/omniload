@@ -261,6 +261,7 @@ class ArrowOdbcTableLoader(BaseTableLoader):
                     array, field = cast.column(0), cast.schema.field(0)
                 if self.cursor_column is not None and name == self.cursor_column.name:
                     _refuse_end_of_day(array, name)
+                    _refuse_text_cursor(array, column)
             except (PyToArrowConversionException, pa.ArrowException, ValueError) as exc:
                 if isinstance(exc, ValidationError):
                     raise
@@ -321,6 +322,24 @@ def _refuse_end_of_day(array: pa.Array, name: str) -> None:
         raise ValidationError(
             f"Column '{name}' holds a time of 24:00:00, which cannot be kept as the "
             "position of an incremental load. Use another incremental key."
+        )
+
+
+def _refuse_text_cursor(array: pa.Array, column: sa.ColumnElement[t.Any]) -> None:
+    """Refuse a cursor column that loads as text though it holds something else.
+
+    dlt finds the latest value among the texts, where ``9`` comes after ``100``, and
+    drops what the database returns past it. A numeric over a domain is such a column,
+    as is one without a declared precision under ``--sql-reflection-level minimal``. A
+    UUID sorts as its text does.
+    """
+    if not (pa.types.is_string(array.type) or pa.types.is_large_string(array.type)):
+        return
+    if not isinstance(_declared_type(column.type), (sa.String, sa.Uuid)):
+        raise ValidationError(
+            f"Column '{column.name}' loads as text, which does not sort as its type "
+            f"{column.type!r} does, so an incremental load would skip rows. Use another "
+            "incremental key."
         )
 
 

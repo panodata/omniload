@@ -985,6 +985,39 @@ def test_a_time_with_an_offset_is_no_cursor(driver, level, sql_type):
     assert len(list(loader(columns, level=level, incremental=cursor).load_rows())) == 1
 
 
+@pytest.mark.parametrize(
+    ("sql_type", "text", "level", "refused"),
+    [
+        (sa.Numeric(), "9", "minimal", True),
+        (postgresql.DOMAIN("price", sa.Numeric(10, 2)), "9", "full", False),
+        (postgresql.DOMAIN("price", sa.Numeric()), "9", "full", True),
+        (postgresql.MONEY(), "$9.00", "full", True),
+        (postgresql.INTERVAL(), "9 days", "full", True),
+        (sa.Numeric(), "9", "full", False),
+        (sa.Text(), "9", "minimal", False),
+        (postgresql.DOMAIN("name", sa.Text()), "9", "full", False),
+        (postgresql.UUID(), "6f1f1a5e-0000-4000-8000-00000000000a", "minimal", False),
+    ],
+)
+def test_text_is_a_cursor_only_for_text(driver, sql_type, text, level, refused):
+    """Among texts `9` is later than `100`, which the next run would drop."""
+    driver(pa.record_batch({"val": [text], "id": [1]}))
+    columns = {"val": sql_type, "id": sa.Integer}
+
+    def load(cursor):
+        incremental = dlt.sources.incremental(cursor)
+        return len(
+            list(loader(columns, level=level, incremental=incremental).load_rows())
+        )
+
+    if refused:
+        with pytest.raises(ValidationError, match="'val' loads as text"):
+            load("val")
+    else:
+        assert load("val") == 1
+    assert load("id") == 1
+
+
 def test_a_cursor_that_is_no_time_may_have_any_value(driver):
     values = {"number": [200_000_000_000], "name": ["24:00:00"]}
     driver(pa.record_batch(values))
