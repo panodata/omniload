@@ -2,6 +2,36 @@
 
 ## in progress
 
+- SQL: `--sql-backend arrow_odbc` reads a SQL source through the database's ODBC
+  driver via [arrow-odbc](https://github.com/pacman82/arrow-odbc-py) and yields
+  Arrow record batches, with no Python row in between. It is tested with
+  CrateDB, Microsoft SQL Server and PostgreSQL, where it loads the values and
+  types the `pyarrow` backend does, with the exceptions the handbook lists.
+  Incremental keys, `append` and `merge` work as with the other backends, and
+  `scd2` is rejected. `--sql-odbc-uri` names any other database with an ODBC
+  driver. Installed with the `arrow-odbc` extra, part of `full`.
+- SQL: With `--sql-backend adbcbridge`, a password with a `}`, or with a `{` at its
+  start, no longer breaks the ODBC connection string derived from the source URI,
+  and a user or database name with a `}` is found. For PostgreSQL and CrateDB, a
+  password with a `%` or a `+` is no longer URL-decoded a second time.
+- SQL: A `query:` source with `--sql-backend adbcbridge` no longer needs the
+  adbcBridge package, as it is read through SQLAlchemy.
+- SQL: With `--sql-backend adbcbridge` and `arrow_odbc`, the ODBC connection string
+  derived from a PostgreSQL or CrateDB URI asks for TLS as libpq does. It follows
+  the URI's `sslmode`, that of a `cratedb://` URI included, takes CrateDB's
+  `ssl=true` as at least `require`, keeping a `PGSSLMODE` of `verify-ca` or
+  `verify-full`, and is otherwise `PGSSLMODE` or `prefer`, where the driver's own
+  default never asked for TLS, so the session went unencrypted, and so did the
+  password under cleartext authentication. A mode in another case,
+  such as `Require`, is sent in lower case. A mode outside libpq's list, from the
+  URI or `PGSSLMODE`, now stops a CrateDB run, where the driver read most such values
+  as `disable` and connected without TLS; a PostgreSQL source already failed on it
+  in reflection. The string also honours a host and port in
+  a PostgreSQL URI's query string, refuses several hosts, which need
+  `--sql-odbc-uri`, keeps the driver on Windows from changing
+  newlines in text, and refuses a user or database name the driver would read as
+  another.
+
 ## 2026/12/18 v0.27.0
 
 - DynamoDB: A table with a sort key now loads with a composite primary key of
@@ -39,35 +69,6 @@
   on the same server. An incremental job that keeps its `--pipelines-dir` loads
   only new rows into the newly targeted collection after the upgrade; run once
   with `--full-refresh` to load the older rows into it too.
-- SQL: `--sql-backend arrow_odbc` reads a SQL source through the database's ODBC
-  driver via [arrow-odbc](https://github.com/pacman82/arrow-odbc-py) and yields
-  Arrow record batches, with no Python row in between. It is tested with
-  CrateDB, Microsoft SQL Server and PostgreSQL, where it loads the values and
-  types the `pyarrow` backend does, with the exceptions the handbook lists.
-  Incremental keys, `append` and `merge` work as with the other backends, and
-  `scd2` is rejected. `--sql-odbc-uri` names any other database with an ODBC
-  driver. Installed with the `arrow-odbc` extra, part of `full`.
-- SQL: With `--sql-backend adbcbridge`, a password with a `}`, or with a `{` at its
-  start, no longer breaks the ODBC connection string derived from the source URI,
-  and a user or database name with a `}` is found. For PostgreSQL and CrateDB, a
-  password with a `%` or a `+` is no longer URL-decoded a second time.
-- SQL: A `query:` source with `--sql-backend adbcbridge` no longer needs the
-  adbcBridge package, as it is read through SQLAlchemy.
-- SQL: With `--sql-backend adbcbridge` and `arrow_odbc`, the ODBC connection string
-  derived from a PostgreSQL or CrateDB URI asks for TLS as libpq does. It follows
-  the URI's `sslmode`, that of a `cratedb://` URI included, takes CrateDB's
-  `ssl=true` as at least `require`, keeping a `PGSSLMODE` of `verify-ca` or
-  `verify-full`, and is otherwise `PGSSLMODE` or `prefer`, where the driver's own
-  default never asked for TLS, so the session went unencrypted, and so did the
-  password under cleartext authentication. A mode in another case,
-  such as `Require`, is sent in lower case. A mode outside libpq's list, from the
-  URI or `PGSSLMODE`, now stops a CrateDB run, where the driver read most such values
-  as `disable` and connected without TLS; a PostgreSQL source already failed on it
-  in reflection. The string also honours a host and port in
-  a PostgreSQL URI's query string, refuses several hosts, which need
-  `--sql-odbc-uri`, keeps the driver on Windows from changing
-  newlines in text, and refuses a user or database name the driver would read as
-  another.
 
 ## 2026/12/11 v0.26.0
 
