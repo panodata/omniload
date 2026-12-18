@@ -48,7 +48,7 @@ authors and contributors to [SQLAlchemy], [dlt], and [ingestr], turtles all
 the way down. Kudos.
 
 ```{toctree}
-:caption: Commands and adapters
+:caption: Commands
 :maxdepth: 1
 :hidden:
 :glob:
@@ -61,14 +61,10 @@ commands/*
 :maxdepth: 1
 :hidden:
 :glob:
-getting-started/core-concepts
-getting-started/quickstart
-getting-started/python-api
-getting-started/incremental-loading
-getting-started/sql-backends
-getting-started/data-masking
-getting-started/reshape-transforms
-getting-started/notifications
+start/quickstart
+start/python-api
+concept/index
+feature/index
 connect/index
 ```
 

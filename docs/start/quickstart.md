@@ -70,9 +70,9 @@ Or alternatively explore the table in the DuckDB UI:
 duckdb -ui ./chess.duckdb
 ```
 
-## Supported sources & destinations
+## Connectors
 
-See the {ref}`Supported Sources & Destinations <connectors>` page for a list of all supported sources and destinations.
+See the {ref}`Connectors <connectors>` page for a list of all supported sources and destinations.
 
 
 [uv]: https://docs.astral.sh/uv/

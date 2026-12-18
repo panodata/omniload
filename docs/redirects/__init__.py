@@ -160,6 +160,15 @@ redirects = {
     "supported-sources/sqs": "/connect/stream/sqs.html",
     "supported-sources/websocket": "/connect/stream/websocket.html",
     "supported-sources/zeromq": "/connect/stream/zeromq.html",
+    # Pages moved from getting-started
+    "getting-started/core-concepts": "/concept/index.html",
+    "getting-started/quickstart": "/start/quickstart.html",
+    "getting-started/python-api": "/start/python-api.html",
+    "getting-started/sql-backends": "/concept/sql-backends.html",
+    "getting-started/incremental-loading": "/concept/incremental-loading.html",
+    "getting-started/data-masking": "/feature/mask/index.html",
+    "getting-started/reshape-transforms": "/feature/transform/index.html",
+    "getting-started/notifications": "/feature/notify/index.html",
     # Merged into category pages
     "connect/filesystem/filesystem": "/connect/filesystem/index.html",
 }
