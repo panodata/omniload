@@ -964,8 +964,17 @@ def test_the_end_of_a_day_is_no_position_for_a_cursor(driver, level, unit):
 
     with pytest.raises(ValidationError, match="'other' holds a time of 24:00:00"):
         load("other", noon, end)
-    assert len(load("other", noon)) == 1
+    assert len(load("other", noon)) == len(load("other")) == 1
     assert len(load(None, noon, end)) == 1
+
+
+def test_a_cursor_that_is_no_time_may_have_any_value(driver):
+    values = {"number": [200_000_000_000], "name": ["24:00:00"]}
+    driver(pa.record_batch(values))
+    columns = {"number": sa.BigInteger, "name": sa.String}
+    for cursor in columns:
+        incremental = dlt.sources.incremental(cursor)
+        assert len(list(loader(columns, incremental=incremental).load_rows())) == 1
 
 
 @pytest.mark.parametrize("sql_type", [mssql.UNIQUEIDENTIFIER(), postgresql.UUID()])
