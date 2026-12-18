@@ -1,6 +1,7 @@
 from typing import Any, Dict, Iterator, Optional
 
 from omniload.util.http import create_client
+from omniload.util.time import ensure_datetime_utc
 
 from .settings import (
     ACCOUNT_QUERY,
@@ -17,6 +18,19 @@ from .settings import (
     WEBHOOKS_QUERY,
     WORKSPACES_QUERY,
 )
+
+
+def date_bound(value: Any = None, end: bool = False) -> Optional[str]:
+    """Normalize an interval boundary to the ISO timestamp shape Monday returns.
+
+    A date-only end bound covers the whole day instead of stopping at midnight.
+    """
+    if value in (None, ""):
+        return None
+    moment = ensure_datetime_utc(value)
+    if end and moment.time().isoformat() == "00:00:00":
+        moment = moment.end_of("day")
+    return moment.in_timezone("UTC").format("YYYY-MM-DDTHH:mm:ss[Z]")
 
 
 def _paginate(
@@ -321,28 +335,47 @@ class MondayClient:
         end_date: Optional[str] = None,
     ) -> Iterator[Dict[str, Any]]:
         """
-        Fetch updates from Monday.com API.
+        Fetch updates from Monday.com API with pagination.
+
+        The API date filters apply to creation date and must be used together.
+        Callers that need update-time filtering should omit both and filter the
+        returned rows themselves.
 
         Args:
-            limit: Number of results (max 100)
-            start_date: Start date in YYYY-MM-DD format
-            end_date: End date in YYYY-MM-DD format
+            limit: Number of results per page (max 100)
+            start_date: Optional creation-date lower bound in YYYY-MM-DD format
+            end_date: Optional creation-date upper bound in YYYY-MM-DD format
 
         Yields:
             Dict containing update data
         """
-        variables: Dict[str, Any] = {"limit": min(limit, MAX_PAGE_SIZE)}
+        if bool(start_date) != bool(end_date):
+            raise ValueError(
+                "Monday updates require both start_date and end_date, or neither"
+            )
 
-        if start_date:
-            variables["from_date"] = start_date
-        if end_date:
-            variables["to_date"] = end_date
+        page = 1
+        page_limit = min(limit, MAX_PAGE_SIZE)
+        while True:
+            variables: Dict[str, Any] = {"limit": page_limit, "page": page}
+            if start_date:
+                variables["from_date"] = start_date
+            if end_date:
+                variables["to_date"] = end_date
 
-        data = self._execute_query(UPDATES_QUERY, variables)
-        updates = data.get("updates", [])
+            data = self._execute_query(UPDATES_QUERY, variables)
+            updates = data.get("updates", [])
 
-        for update in updates:
-            yield normalize_dict(update)
+            if not updates:
+                break
+
+            for update in updates:
+                yield normalize_dict(update)
+
+            if len(updates) < page_limit:
+                break
+
+            page += 1
 
     def get_teams(self) -> Iterator[Dict[str, Any]]:
         """

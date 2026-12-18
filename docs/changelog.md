@@ -2,6 +2,11 @@
 
 ## in progress
 
+- Monday.com: Honour `--interval-start` and `--interval-end` on `boards` and
+  `updates` through their `updated_at` incremental cursor, including the end
+  bound. `updates` now reads every page without Monday's creation-date filter,
+  so older updates edited since the previous run are not missed. Replace tables
+  refuse an interval instead of ignoring it.
 - Documentation: Restructured the handbook around section landing pages, a new
   "How omniload works" concept page, separate installation and deployment
   sections, and a refreshed tutorial set.
