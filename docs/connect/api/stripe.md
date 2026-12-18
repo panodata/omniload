@@ -1,3 +1,5 @@
+(stripe)=
+
 # Stripe
 
 [Stripe](https://www.stripe.com/) is a technology company that builds economic infrastructure for the internet, providing payment processing software and APIs for e-commerce websites and mobile applications.

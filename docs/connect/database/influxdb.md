@@ -1,3 +1,5 @@
+(influxdb)=
+
 # InfluxDB
 [InfluxDB](https://www.influxdata.com/) is a time series database optimized for storing high throughput metrics.
 

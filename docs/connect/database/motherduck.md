@@ -1,3 +1,5 @@
+(motherduck)=
+
 # MotherDuck
 MotherDuck is a managed cloud service built on DuckDB, designed for fast analytics and data processing in the cloud.
 

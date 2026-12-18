@@ -1,3 +1,5 @@
+(snowflake)=
+
 # Snowflake
 Snowflake is a cloud-based data warehousing platform that supports structured and semi-structured data.
 

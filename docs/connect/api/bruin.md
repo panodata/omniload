@@ -1,3 +1,5 @@
+(bruin)=
+
 # Bruin
 
 [Bruin](https://getbruin.com/) is a data platform that allows you to build, test, and deploy data pipelines. Bruin Cloud provides an API to access your pipeline metadata and execution information.

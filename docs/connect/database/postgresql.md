@@ -1,3 +1,5 @@
+(postgresql)=
+
 # PostgreSQL
 
 PostgreSQL is an open source, object-relational database system that provides reliability, data integrity, and correctness.

@@ -1,3 +1,5 @@
+(linear)=
+
 # Linear
 
 [Linear](https://linear.app/) is a purpose-built tool for planning and building products that provides issue tracking and project management for teams.

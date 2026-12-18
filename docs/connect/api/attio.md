@@ -1,3 +1,5 @@
+(attio)=
+
 # Attio
 [Attio](https://attio.com/) is an AI-native CRM platform that helps companies build, scale, and grow their business.
 

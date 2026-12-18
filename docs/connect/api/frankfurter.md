@@ -1,3 +1,5 @@
+(frankfurter)=
+
 # Frankfurter
 
 [Frankfurter API](https://www.frankfurter.dev/) is an online platform which fetches current and historical exchnge rate data.

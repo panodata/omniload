@@ -1,3 +1,5 @@
+(mailchimp)=
+
 # Mailchimp
 
 [Mailchimp](https://mailchimp.com/) is an all-in-one marketing platform that helps businesses manage and talk to their clients, customers, and other interested parties through email marketing campaigns, automated messages, and targeted ads.

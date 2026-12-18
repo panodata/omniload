@@ -1,3 +1,5 @@
+(smartsheet)=
+
 # Smartsheet
 
 [Smartsheet](https://www.smartsheet.com/) is a software as a service (SaaS) offering for collaboration and work management.

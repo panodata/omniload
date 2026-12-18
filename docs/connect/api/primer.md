@@ -1,3 +1,5 @@
+(primer)=
+
 # Primer
 
 [Primer](https://primer.io/) is a unified payment infrastructure that enables businesses to connect, manage, and optimize their entire payment stack through a single integration.
