@@ -203,53 +203,52 @@ Add `-n0 --no-cov` while iterating when you do not need coverage:
 poe test 'tests/main/test_api.py::test_run_ingest_sqlite_to_duckdb' -n0 --no-cov
 ```
 
-### Architecture
+### Repository layout
 
-- `src/omniload/core` contains connector protocols, the lazy connector registry
-  and factory, the SQL source router, table-name parsing, and run reporting.
-- `src/omniload/source` contains one package per source. Most have an `api.py`
-  entry class implementing `SourceProtocol.dlt_source()`, plus optional
-  `adapter.py`, `helpers.py`, `model.py`, or `settings.py` modules. Register new
-  sources in `sources` in `src/omniload/core/registry.py`. SQL source schemes go
-  in `SQL_SOURCE_SCHEMES` and `SOURCE_CAPABILITIES` in the same module, so the
-  factory routes them through `SqlSourceRouter`.
-- `src/omniload/target` contains one package per destination. SQL destinations
-  subclass `GenericSqlDestination` from `src/omniload/target/model.py`; other
-  destinations implement `DestinationProtocol`. Register new destinations in
-  `destinations` in `src/omniload/core/registry.py`.
-- `src/omniload/codec` contains masking, filtering, and reshape transforms.
-- `src/omniload/util` contains shared authentication, HTTP, logging,
-  notification, spinner, time, and Turso helpers.
-- `src/omniload/api.py` contains `run_ingest`, the single programmatic ingest
-  implementation. `src/omniload/main.py` is the Typer CLI, `src/omniload/model.py`
-  holds `LoadRequest`, enums, and shared constants, and `src/omniload/error.py`
-  holds the public exceptions.
-- The filesystem family (`file://`, `s3://`, `gs://`, ...) comes from
-  [dlt-filesystem] and is registered in the same registry. Use its shared
-  readers instead of adding a parallel file-format implementation.
-- `tests/main` contains core and unit tests, `tests/warehouse` the database and
-  filesystem integration matrix, and `tests/saas`, `tests/stream`, and
-  `tests/rsync` connector-specific suites.
-- `docs` contains the Sphinx/MyST documentation.
-- `release/oci` contains the OCI image build, published by `.github/workflows/release-oci.yml`
-  to the GitHub Container Registry; `.github/workflows/release-pypi.yml` publishes packages to
-  PyPI. `examples` contains deployment recipes such as AWS Lambda.
+```
+.github/workflows/         CI and release workflows; release-pypi.yml publishes packages to PyPI
+docs/                      Sphinx/MyST documentation
+examples/                  Deployment recipes such as AWS Lambda
+release/oci/               OCI image build, published by .github/workflows/release-oci.yml to GHCR
+src/omniload/core/         Connector protocols, lazy connector registry and factory, SQL source router, table-name parsing, and run reporting
+src/omniload/source/       One package per source
+src/omniload/target/       One package per destination
+src/omniload/codec/        Masking, filtering, and reshape transforms
+src/omniload/util/         Shared authentication, HTTP, logging, notification, spinner, time, and Turso helpers
+src/omniload/api.py        run_ingest, the single programmatic ingest implementation
+src/omniload/main.py       Typer CLI
+src/omniload/model.py      LoadRequest, enums, and shared constants
+src/omniload/error.py      Public exceptions
+tests/main/                Core and unit tests
+tests/warehouse/           Database and filesystem integration matrix
+tests/saas/                SaaS connector tests
+tests/stream/              Stream connector tests
+tests/rsync/               Rsync connector tests
+```
 
-### For Example
+Most source packages have an `api.py` entry class implementing
+`SourceProtocol.dlt_source()`, plus optional `adapter.py`, `helpers.py`,
+`model.py`, or `settings.py` modules. Register new sources in `sources` in
+`src/omniload/core/registry.py`; SQL source schemes go in `SQL_SOURCE_SCHEMES`
+and `SOURCE_CAPABILITIES` in the same module, so the factory routes them through
+`SqlSourceRouter`. SQL destinations subclass `GenericSqlDestination` from
+`src/omniload/target/model.py`, and other destinations implement
+`DestinationProtocol`. Register new destinations in `destinations` in
+`src/omniload/core/registry.py`. The filesystem family (`file://`, `s3://`,
+`gs://`, ...) comes from [dlt-filesystem] and is registered in the same
+registry; use its shared readers instead of adding a parallel file-format
+implementation.
 
-When adding a source or destination, read the closest existing connector first.
-
-- `src/omniload/source/asana` — SaaS REST API with resource selection and a
-  credential in the URI.
-- `src/omniload/source/sql_database` — SQL sources across the SQLAlchemy,
-  PyArrow, ConnectorX, and adbcbridge backends.
-- `src/omniload/source/csv` — a narrow format-restricted subclass of the shared
-  filesystem source.
-- `src/omniload/source/mongodb` — Arrow-batch source used by masking and reshape.
-- `src/omniload/source/kafka` — stream source with message decoding.
-- `src/omniload/target/postgresql` — SQL destination built on
-  `GenericSqlDestination`.
-- `src/omniload/target/elasticsearch` — custom destination adapter.
+When adding a source or destination, read the closest existing connector first:
+`src/omniload/source/asana` for a SaaS REST API with resource selection and a
+credential in the URI; `src/omniload/source/sql_database` for SQL sources across
+the SQLAlchemy, PyArrow, ConnectorX, and adbcbridge backends;
+`src/omniload/source/csv` for a narrow format-restricted subclass of the shared
+filesystem source; `src/omniload/source/mongodb` for an Arrow-batch source used
+by masking and reshape; `src/omniload/source/kafka` for a stream source with
+message decoding; `src/omniload/target/postgresql` for a SQL destination built
+on `GenericSqlDestination`; and `src/omniload/target/elasticsearch` for a custom
+destination adapter.
 
 ### Guidelines
 
