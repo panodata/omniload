@@ -9,7 +9,7 @@ PostgreSQL-compatible, and based on Lucene.
 omniload supports CrateDB as a source and destination database, using different
 adapters and protocols (HTTP vs. PostgreSQL, see below). As a source, the table can
 also be read over the PostgreSQL wire protocol through psqlodbc with
-`--sql-backend adbcbridge`; see {ref}`sql-backends`.
+`--sql-backend adbcbridge` or `arrow_odbc`; see {ref}`sql-backends`.
 
 ## Source
 

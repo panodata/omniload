@@ -961,6 +961,7 @@ def _assemble_and_run(
                 SqlBackend.pyarrow,
                 SqlBackend.connectorx,
                 SqlBackend.adbcbridge,
+                SqlBackend.arrow_odbc,
             ):
                 raise ValidationError(
                     f"Incremental strategy 'scd2' cannot use the '{sql_backend.value}' SQL "

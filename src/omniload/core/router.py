@@ -33,7 +33,7 @@ from omniload.error import ValidationError
 EXASOL_SESSION_SETUP = "ALTER SESSION SET TIME_ZONE = 'UTC'"
 # The backends Exasol is read with, the two the integration tests run. They read
 # through the SQLAlchemy engine, and so through the listener that puts each session in
-# UTC; adbcbridge and connectorx open a connection of their own, outside it.
+# UTC; adbcbridge, arrow_odbc and connectorx open a connection of their own, outside it.
 EXASOL_ENGINE_BACKENDS = ("sqlalchemy", "pyarrow")
 
 
@@ -346,6 +346,9 @@ class SqlSourceRouter:
 
             engine_adapter_callback = eng_callback
 
+        # The `sslmode` of a `cratedb://` URI, which the ODBC backends ask the
+        # driver for, where the rewrite below leaves the dialect only on or off.
+        cratedb_sslmode: str | None = None
         if uri.startswith("cratedb://"):
             # CrateDB's SQLAlchemy dialect uses the `crate://` protocol scheme,
             # but we would like to harmonize on `cratedb://` across the board.
@@ -356,6 +359,7 @@ class SqlSourceRouter:
             query_params = parse_qs(parsed_uri.query)
             if "sslmode" in query_params:
                 sslmode: str = query_params.get("sslmode", [""])[0]
+                cratedb_sslmode = sslmode
                 del query_params["sslmode"]
                 ssl = "false"
                 if sslmode.lower() in [
@@ -400,23 +404,39 @@ class SqlSourceRouter:
 
         defer_table_reflect = False
         sql_backend = kwargs.get("sql_backend", "sqlalchemy")
+        if table.startswith("query:"):
+            # Read through the engine whatever backend is named, so the named one's
+            # package and driver manager are not asked for.
+            sql_backend = "sqlalchemy"
+        if is_exasol and sql_backend not in EXASOL_ENGINE_BACKENDS:
+            raise ValidationError(
+                f"Exasol cannot be read with --sql-backend {sql_backend}: it supports "
+                "only the pyarrow and sqlalchemy backends. adbcbridge, arrow_odbc and "
+                "connectorx read over a connection of their own, outside the session "
+                "omniload sets to UTC, which would load TIMESTAMP WITH LOCAL TIME ZONE "
+                "values shifted."
+            )
         backend_kwargs: Dict[str, Any] | None = None
-        if sql_backend == "adbcbridge":
-            # ADBC over ODBC through adbcBridge: SQLAlchemy reflects and compiles,
-            # the ODBC driver reads, Arrow batches come out. Registered with dlt on
-            # first use so the optional dependency is only needed when selected.
-            from omniload.source.sql_database.adbcbridge import register
+        if sql_backend in ("adbcbridge", "arrow_odbc"):
+            # SQLAlchemy reflects and compiles, the ODBC driver reads, Arrow batches
+            # come out. Registered with dlt on first use so the optional dependency
+            # is only needed when selected.
+            if sql_backend == "adbcbridge":
+                from omniload.source.sql_database.adbcbridge import register
+            else:
+                from omniload.source.sql_database.arrow_odbc import register
 
             register()
             if kwargs.get("sql_odbc_uri"):
                 backend_kwargs = {"odbc_uri": kwargs["sql_odbc_uri"]}
+            elif cratedb_sslmode:
+                backend_kwargs = {"sslmode": cratedb_sslmode}
         if table.startswith("query:"):
             if kwargs.get("sql_limit"):
                 raise ValueError(
                     "sql_limit is not supported for custom queries, please apply the limit in the query instead"
                 )
 
-            sql_backend = "sqlalchemy"
             defer_table_reflect = True
             query_value = table.split(":", 1)[1]
 
@@ -514,15 +534,6 @@ class SqlSourceRouter:
 
             # override the query adapters, the only one we want is the one here in the case of custom queries
             query_adapters = [custom_query_variable_subsitution(query_value, kwargs)]
-
-        if is_exasol and sql_backend not in EXASOL_ENGINE_BACKENDS:
-            raise ValidationError(
-                f"Exasol cannot be read with --sql-backend {sql_backend}: it supports "
-                "only the pyarrow and sqlalchemy backends. adbcbridge and connectorx "
-                "read over a connection of their own, outside the session omniload "
-                "sets to UTC, which would load TIMESTAMP WITH LOCAL TIME ZONE values "
-                "shifted."
-            )
 
         credentials = ConnectionStringCredentials(uri)
         if uri.startswith("mssql://"):

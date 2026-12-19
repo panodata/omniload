@@ -16,7 +16,7 @@ affect it.
   strategies: `replace`, `append`, `merge`, `delete+insert`, `scd2`, `upsert`,
   and `cdc`.
 - [SQL backends](sql-backends.md) select how SQL source data is read:
-  SQLAlchemy, PyArrow, ConnectorX, or adbcbridge over ODBC.
+  SQLAlchemy, PyArrow, ConnectorX, or adbcbridge and arrow-odbc over ODBC.
 
 ```{toctree}
 :maxdepth: 1

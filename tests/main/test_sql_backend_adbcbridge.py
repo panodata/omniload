@@ -24,6 +24,12 @@ from omniload.source.sql_database.adbcbridge import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _no_pgsslmode(monkeypatch):
+    """The derived string reads libpq's environment, which the host may set."""
+    monkeypatch.delenv("PGSSLMODE", raising=False)
+
+
 def test_backend_is_a_cli_choice():
     assert SqlBackend("adbcbridge") is SqlBackend.adbcbridge
 
@@ -34,22 +40,24 @@ def test_backend_is_a_cli_choice():
         (
             "postgresql://user:secret@db.example.org:5433/shop?sslmode=require",
             "Driver={PostgreSQL Unicode};Server=db.example.org;Port=5433;"
-            "Database=shop;Uid=user;SSLmode=require;Pwd=secret;",
+            "Database=shop;Uid=user;SSLmode=require;Pwd=secret;LFConversion=0;",
         ),
         (
             "postgres://user@localhost/shop",
-            "Driver={PostgreSQL Unicode};Server=localhost;Port=5432;Database=shop;Uid=user;",
+            "Driver={PostgreSQL Unicode};Server=localhost;Port=5432;Database=shop;"
+            "Uid=user;SSLmode=prefer;LFConversion=0;",
         ),
         # CrateDB URIs name the HTTP port; the ODBC route is the PostgreSQL wire
         # protocol on 5432.
         (
             "crate://crate@localhost:4200/",
-            "Driver={PostgreSQL Unicode};Server=localhost;Port=5432;Database=doc;Uid=crate;",
+            "Driver={PostgreSQL Unicode};Server=localhost;Port=5432;Database=doc;"
+            "Uid=crate;SSLmode=prefer;LFConversion=0;",
         ),
         (
-            "crate://admin:pw@cluster.example.net:15432/",
+            "crate://admin:pw@cluster.example.net:15432/?ssl=true",
             "Driver={PostgreSQL Unicode};Server=cluster.example.net;Port=15432;"
-            "Database=doc;Uid=admin;Pwd=pw;",
+            "Database=doc;Uid=admin;SSLmode=require;Pwd=pw;LFConversion=0;",
         ),
         (
             "mssql://sa:pw@sql.example.org:1433/master"
@@ -78,6 +86,223 @@ def test_driver_name_can_be_overridden_per_family(monkeypatch):
 def test_a_value_carrying_the_separator_is_braced():
     uri = odbc_uri_from_url("postgresql://u:p%3Bq@h/d")
     assert "Pwd={p;q};" in uri
+
+
+@pytest.mark.parametrize(
+    ("password", "expected"),
+    [
+        ("p}q", "{p}}q}"),
+        ("}", "{}}}"),
+        ("{pq}", "{{pq}}}"),
+        ("{pq", "{{pq}"),
+        ("a};b", "{a}};b}"),
+        (" p=q@ ", " p=q@ "),
+    ],
+)
+@pytest.mark.parametrize("scheme", ["crate", "mssql", "mysql", "postgresql"])
+def test_a_password_in_braces_doubles_the_closing_one(scheme, password, expected):
+    url = sqlalchemy.URL.create(scheme, "u", password, "h", database="d")
+    assert f"={expected};" in odbc_uri_from_url(url)
+
+
+@pytest.mark.parametrize(
+    ("scheme", "expected"),
+    [("postgresql", "Pwd={p%41+q};"), ("mssql", "Pwd=p%41+q;")],
+)
+def test_a_password_psqlodbc_would_decode_is_braced(scheme, expected):
+    """psqlodbc URL-decodes a password outside braces, and no other driver does."""
+    url = sqlalchemy.URL.create(scheme, "u", "p%41+q", "h", database="d")
+    assert expected in odbc_uri_from_url(url)
+
+
+@pytest.mark.parametrize(
+    ("scheme", "name", "expected"),
+    [
+        ("mssql", "a}b", "{a}}b}"),
+        ("mssql", "{ab}", "{{ab}}}"),
+        # psqlodbc takes a name as it stands, unless it is in braces.
+        ("postgresql", "a}b", "a}b"),
+        ("postgresql", "a{b}", "a{b}"),
+        ("crate", "a{b", "a{b"),
+    ],
+)
+def test_a_user_or_database_name_is_quoted_as_the_driver_reads_it(
+    scheme, name, expected
+):
+    uri = odbc_uri_from_url(sqlalchemy.URL.create(scheme, name, "p", "h", database="d"))
+    assert f"Uid={expected};" in uri
+    uri = odbc_uri_from_url(sqlalchemy.URL.create(scheme, "u", "p", "h", database=name))
+    assert f"Database={expected};" in uri
+
+
+@pytest.mark.parametrize("name", ["a;b", "{ab}", "{a}b", "{ab", "{a;b"])
+@pytest.mark.parametrize("scheme", ["postgresql", "crate"])
+def test_a_name_psqlodbc_cannot_be_given_is_refused(scheme, name):
+    """It would connect as another user, or fail on a garbled string."""
+    for url in (
+        sqlalchemy.URL.create(scheme, name, "p", "h", database="d"),
+        sqlalchemy.URL.create(scheme, "u", "p", "h", database=name),
+    ):
+        with pytest.raises(ValidationError, match="psqlodbc cannot be given"):
+            odbc_uri_from_url(url)
+
+
+@pytest.mark.parametrize(
+    ("uri", "mode"),
+    [
+        # libpq's own default: TLS where the server offers it.
+        ("postgresql://u@h/d", "prefer"),
+        ("postgresql://u@h/d?sslmode=disable", "disable"),
+        ("postgresql://u@h/d?sslmode=verify-full", "verify-full"),
+        ("crate://u@h/", "prefer"),
+        ("crate://u@h/?ssl=false", "prefer"),
+        ("crate://u@h/?ssl=true", "require"),
+        ("crate://u@h/?sslmode=verify-ca", "verify-ca"),
+    ],
+)
+def test_tls_is_asked_for_as_the_source_uri_asks_for_it(uri, mode):
+    assert f";SSLmode={mode};" in odbc_uri_from_url(uri)
+
+
+@pytest.mark.parametrize(
+    ("uri", "mode"),
+    [
+        ("postgresql://u@h/d", "verify-full"),
+        ("postgresql://u@h/d?sslmode=disable", "disable"),
+        ("crate://u@h/", "verify-full"),
+        # `ssl=true` asks for at least `require`, so a stricter PGSSLMODE stands.
+        ("crate://u@h/?ssl=true", "verify-full"),
+        ("crate://u@h/?sslmode=allow", "allow"),
+    ],
+)
+def test_pgsslmode_applies_where_the_uri_names_no_tls(monkeypatch, uri, mode):
+    """As with libpq, the environment fills in what the URI leaves out."""
+    monkeypatch.setenv("PGSSLMODE", "verify-full")
+    assert f";SSLmode={mode};" in odbc_uri_from_url(uri)
+
+
+@pytest.mark.parametrize(
+    ("pgsslmode", "mode"),
+    [
+        ("verify-ca", "verify-ca"),
+        ("Verify-Full", "verify-full"),
+        ("require", "require"),
+        ("prefer", "require"),
+        ("allow", "require"),
+        ("disable", "require"),
+    ],
+)
+def test_cratedb_ssl_true_asks_for_at_least_require(monkeypatch, pgsslmode, mode):
+    """A weaker PGSSLMODE does not undo the URI's `ssl=true`; a stricter one stands."""
+    monkeypatch.setenv("PGSSLMODE", pgsslmode)
+    assert f";SSLmode={mode};" in odbc_uri_from_url("crate://u@h/?ssl=true")
+
+
+@pytest.mark.parametrize(
+    ("uri", "pgsslmode", "mode"),
+    [
+        ("postgresql://u@h/d?sslmode=Require", None, "require"),
+        ("crate://u@h/?sslmode=VERIFY-CA", None, "verify-ca"),
+        ("postgresql://u@h/d", "Verify-Full", "verify-full"),
+    ],
+)
+def test_a_tls_mode_reaches_psqlodbc_in_lower_case(monkeypatch, uri, pgsslmode, mode):
+    """psqlodbc before 18.00.0007 reads a mode in any other case as `disable`."""
+    if pgsslmode:
+        monkeypatch.setenv("PGSSLMODE", pgsslmode)
+    assert f";SSLmode={mode};" in odbc_uri_from_url(uri)
+
+
+@pytest.mark.parametrize(
+    ("uri", "pgsslmode", "named"),
+    [
+        ("postgresql://u@h/d?sslmode=on", None, "sslmode"),
+        ("crate://u@h/?sslmode=verify_full", None, "sslmode"),
+        ("postgresql://u@h/d", "strict", "PGSSLMODE"),
+        ("crate://u@h/?ssl=true", "strict", "PGSSLMODE"),
+    ],
+)
+def test_a_tls_mode_libpq_does_not_know_is_refused(monkeypatch, uri, pgsslmode, named):
+    """psqlodbc before 18.00.0007 reads most such values as `disable`."""
+    if pgsslmode:
+        monkeypatch.setenv("PGSSLMODE", pgsslmode)
+    with pytest.raises(ValidationError, match=named):
+        odbc_uri_from_url(uri)
+
+
+@pytest.mark.parametrize("ssl", ["foo", "true&ssl=false"])
+def test_a_cratedb_ssl_that_is_not_a_boolean_is_refused(ssl):
+    with pytest.raises(ValidationError, match="source URI's 'ssl'"):
+        odbc_uri_from_url(f"crate://u@h/?ssl={ssl}")
+
+
+@pytest.mark.parametrize(
+    ("sslmode", "ssl"),
+    [
+        ("verify-full", "true"),
+        ("Verify-Full", "true"),
+        ("verify-ca", "true"),
+        ("require", "true"),
+        ("prefer", "false"),
+        ("disable", "false"),
+    ],
+)
+def test_a_cratedb_uri_keeps_its_sslmode_through_the_router(monkeypatch, sslmode, ssl):
+    """The router turns `sslmode` into the dialect's `ssl`, which has no levels."""
+    seen = {}
+
+    def sql_table(**kwargs):
+        seen.update(kwargs)
+        return types.SimpleNamespace(max_table_nesting=None)
+
+    SqlSourceRouter(table_builder=sql_table).dlt_source(
+        uri=f"cratedb://u:p@db.example.org:4200/?sslmode={sslmode}",
+        table="doc.t",
+        sql_backend="adbcbridge",
+    )
+    engine = sqlalchemy.create_engine(seen["credentials"].to_url())
+    assert engine.url.query == {"ssl": ssl}
+
+    def connect(**kwargs):
+        seen["connect"] = kwargs
+        return _FakeConnection([])
+
+    _stub_adbcbridge(monkeypatch, connect)
+    list(_loader(engine, chunk_size=100).load_rows(seen["backend_kwargs"]))
+    assert f";SSLmode={sslmode.lower()};" in seen["connect"].pop("uri")
+    assert seen["connect"] == {"autocommit": True, "batch_size": 100}
+
+
+def test_newlines_reach_psqlodbc_unconverted():
+    """On Windows, psqlodbc turns `\\n` into `\\r\\n` unless told not to."""
+    assert odbc_uri_from_url("postgresql://u@h/d").endswith(";LFConversion=0;")
+    assert ";LFConversion=0;" in odbc_uri_from_url("crate://u@h/")
+    assert "LFConversion" not in odbc_uri_from_url("mssql://u@h/d")
+
+
+@pytest.mark.parametrize(
+    ("uri", "server"),
+    [
+        ("postgresql://u@/d?host=db.example.org&port=6432", "db.example.org;Port=6432"),
+        ("postgresql://u@/d?host=db.example.org:6432", "db.example.org;Port=6432"),
+        ("postgresql://u@/d?host=db.example.org", "db.example.org;Port=5432"),
+        ("postgresql://u@db.example.org/d?port=6432", "db.example.org;Port=6432"),
+        ("postgresql://u@/d?host=/run/postgresql", "/run/postgresql;Port=5432"),
+        # The query string wins over the authority, as SQLAlchemy reads it.
+        ("postgresql://u@a.example:1/d?host=b.example&port=2", "b.example;Port=2"),
+        ("postgresql://u@a.example:1/d?host=b.example:2", "b.example;Port=2"),
+        ("postgresql://u@a.example:1/d?host=b.example", "b.example;Port=1"),
+        ("postgresql://u@a.example:1/d?port=2", "a.example;Port=2"),
+    ],
+)
+def test_a_host_in_the_query_string_is_where_the_driver_connects(uri, server):
+    assert f";Server={server};" in odbc_uri_from_url(uri)
+
+
+@pytest.mark.parametrize("query", ["host=a,b", "host=a:1&host=b:2", "host=a&port=1,2"])
+def test_several_hosts_are_refused(query):
+    with pytest.raises(ValidationError, match="--sql-odbc-uri"):
+        odbc_uri_from_url(f"postgresql://u@/d?{query}")
 
 
 def test_an_unknown_scheme_asks_for_an_explicit_odbc_uri():
@@ -239,6 +464,24 @@ def test_a_missing_odbc_driver_names_the_override_knobs(monkeypatch):
         list(_loader(engine, chunk_size=100).load_rows())
     assert "--sql-odbc-uri" in str(info.value)
     assert "IM002" in str(info.value)
+
+
+def test_a_missing_driver_for_a_given_string_is_not_told_to_give_one(monkeypatch):
+    """A dialect with no derived string still hears about the driver, not the URI."""
+
+    def connect(**kwargs):
+        raise RuntimeError(
+            "[unixODBC][Driver Manager]Data source name not found and no default "
+            "driver specified (IM002)"
+        )
+
+    _stub_adbcbridge(monkeypatch, connect)
+    engine = sqlalchemy.create_engine("sqlite://")
+    with pytest.raises(ValidationError, match="could not load the driver") as info:
+        list(_loader(engine, chunk_size=100).load_rows({"odbc_uri": "Driver={x};"}))
+    assert "IM002" in str(info.value)
+    assert "OMNILOAD_ODBC_DRIVER_" not in str(info.value)
+    assert "--sql-odbc-uri" not in str(info.value)
 
 
 def test_other_connection_errors_pass_through_unchanged(monkeypatch):

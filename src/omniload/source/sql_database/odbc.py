@@ -1,0 +1,300 @@
+"""ODBC connection strings for the SQL backends that read through an ODBC driver.
+
+Derives the connection string from the source URI for the database families whose
+ODBC drivers omniload's container image carries (PostgreSQL, Microsoft SQL Server),
+plus CrateDB over its PostgreSQL wire protocol and MySQL. Any other database, or a
+non-standard driver registration, is reached by giving the connection string
+explicitly with ``--sql-odbc-uri``.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import typing as t
+
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.util import asbool
+
+from omniload.error import ValidationError
+
+#: Registered ODBC driver name per database family, overridable with
+#: ``OMNILOAD_ODBC_DRIVER_<FAMILY>`` (a registered name or a path to the driver
+#: library). The defaults are the names Debian's ``odbc-postgresql`` and
+#: Microsoft's ``msodbcsql18`` packages register, which is what the omniload
+#: container image installs.
+DEFAULT_DRIVERS: dict[str, str] = {
+    "postgresql": "PostgreSQL Unicode",
+    "cratedb": "PostgreSQL Unicode",
+    "mssql": "ODBC Driver 18 for SQL Server",
+    "mysql": "MySQL ODBC 9.4 Unicode Driver",
+}
+
+#: CrateDB's PostgreSQL wire protocol listens on 5432; ``crate://`` URIs name
+#: the HTTP port (4200) instead, so a CrateDB URI with the HTTP port, or no
+#: port at all, maps to the wire-protocol port.
+CRATEDB_HTTP_PORT = 4200
+CRATEDB_PG_PORT = 5432
+
+#: The TLS modes libpq knows. psqlodbc before 18.00.0007 reads one of these in another
+#: case, and most values it does not know, as ``disable``, and connects without TLS.
+SSL_MODES = ("disable", "allow", "prefer", "require", "verify-ca", "verify-full")
+
+
+def family_of_dialect(backend: str) -> str | None:
+    """Name the database family of a SQLAlchemy dialect, if it is one known here."""
+    if backend in ("postgresql", "postgres"):
+        return "postgresql"
+    if backend == "crate":
+        return "cratedb"
+    if backend == "mssql":
+        return "mssql"
+    if backend in ("mysql", "mariadb"):
+        return "mysql"
+    return None
+
+
+def _family(url: URL, backend_name: str = "adbcbridge") -> str:
+    backend = url.get_backend_name()
+    family = family_of_dialect(backend)
+    if family is None:
+        raise ValidationError(
+            f"The '{backend_name}' SQL backend cannot derive an ODBC connection string "
+            f"from a '{backend}://' URI. Pass the ODBC connection string explicitly with "
+            "'--sql-odbc-uri' (for example 'Driver=<name or path>;Server=...;')."
+        )
+    return family
+
+
+def _driver(family: str, url: URL) -> str:
+    override = os.environ.get(f"OMNILOAD_ODBC_DRIVER_{family.upper()}")
+    if override:
+        return override
+    if family == "mssql":
+        # The SQLAlchemy mssql URI carries the ODBC driver name already
+        # (`?driver=ODBC+Driver+18+for+SQL+Server`), as omniload documents.
+        driver = url.query.get("driver")
+        if driver:
+            return driver if isinstance(driver, str) else driver[0]
+    return DEFAULT_DRIVERS[family]
+
+
+def _keyword(key: str, value: t.Any, special: str = ";{}") -> str:
+    """Render one ``key=value;`` pair, in braces if it holds a special character.
+
+    ODBC ends a braced value at the first single ``}``, so one inside it is doubled.
+    """
+    text = str(value)
+    if any(character in text for character in special):
+        text = "{" + text.replace("}", "}}") + "}"
+    return f"{key}={text};"
+
+
+def _psqlodbc_name(key: str, value: t.Any) -> str:
+    """Render a user or database name, which psqlodbc takes as it stands.
+
+    A name is given bare, and one that would connect as another user or to another
+    database is refused. A ``;`` ends the value. Braces around it are part of the name
+    up to psqlodbc 18.00.0009 and are removed by its development version, so no
+    spelling of a name that starts with ``{`` means the same to both.
+    """
+    text = str(value)
+    if text.startswith("{") or ";" in text:
+        name = "user" if key == "Uid" else "database"
+        raise ValidationError(
+            f"psqlodbc cannot be given the {name} name {text!r} in a connection "
+            "string. Read the table with another SQL backend."
+        )
+    return f"{key}={text};"
+
+
+def _psqlodbc_password(value: t.Any) -> str:
+    """Render a password, which psqlodbc URL-decodes unless it is in braces."""
+    return _keyword("Pwd", value, special=";{}%+")
+
+
+def odbc_uri_from_url(
+    url: URL | str,
+    backend_name: str = "adbcbridge",
+    text_cap: int | None = None,
+    sslmode: str | None = None,
+) -> str:
+    """Derive an ODBC connection string from a SQLAlchemy URL.
+
+    Mirrors the connection strings adbcBridge's compatibility matrix verifies
+    for each family: ``Server``/``Port``/``Database``/``Uid``/``Pwd`` for
+    psqlodbc (PostgreSQL and CrateDB), ``Server=host,port`` for the SQL Server
+    driver, ``User``/``Password`` for MySQL Connector/ODBC. Query parameters of
+    an ``mssql://`` URI other than ``driver`` and ``authentication`` are passed
+    through (``TrustServerCertificate=yes``, ``Encrypt=no``, ...). psqlodbc is asked
+    for TLS as libpq would be, where its own default is ``disable``: see ``_sslmode``.
+
+    ``text_cap`` is for a reader that takes the driver's description of a column at
+    its word. psqlodbc describes text without a declared length as 8 KB or less, and
+    the cap raises that. ``sslmode`` is the one of a ``cratedb://`` source URI, which
+    the URL the dialect is given carries only as ``ssl``.
+    """
+    url = make_url(url) if isinstance(url, str) else url
+    family = _family(url, backend_name)
+    driver = _driver(family, url)
+    host = url.host or "localhost"
+    port = url.port
+    if family == "postgresql":
+        host, port = _postgresql_address(url, backend_name)
+    parts = ["Driver={" + driver + "};"]
+    if family == "mssql":
+        port = url.port or 1433
+        parts.append(_keyword("Server", f"{host},{port}"))
+        if url.database:
+            parts.append(_keyword("Database", url.database))
+        if url.username:
+            parts.append(_keyword("Uid", url.username))
+        if url.password:
+            parts.append(_keyword("Pwd", url.password))
+        for key, value in url.query.items():
+            if key.lower() in ("driver", "authentication"):
+                continue
+            parts.append(_keyword(key, value if isinstance(value, str) else value[0]))
+        return "".join(parts)
+    if family == "mysql":
+        parts.append(_keyword("Server", host))
+        parts.append(_keyword("Port", url.port or 3306))
+        if url.database:
+            parts.append(_keyword("Database", url.database))
+        if url.username:
+            parts.append(_keyword("User", url.username))
+        if url.password:
+            parts.append(_keyword("Password", url.password))
+        return "".join(parts)
+    # psqlodbc: PostgreSQL itself, and CrateDB over the PostgreSQL wire protocol.
+    parts.append(_keyword("Server", host))
+    if family == "cratedb":
+        if port is None or port == CRATEDB_HTTP_PORT:
+            port = CRATEDB_PG_PORT
+        parts.append(_keyword("Port", port))
+        parts.append(_psqlodbc_name("Database", url.database or "doc"))
+        parts.append(_psqlodbc_name("Uid", url.username or "crate"))
+    else:
+        parts.append(_keyword("Port", port or 5432))
+        if url.database:
+            parts.append(_psqlodbc_name("Database", url.database))
+        if url.username:
+            parts.append(_psqlodbc_name("Uid", url.username))
+    parts.append(_keyword("SSLmode", _sslmode(url, sslmode)))
+    if url.password:
+        parts.append(_psqlodbc_password(url.password))
+    # psqlodbc on Windows turns each `\n` of a text value into `\r\n` unless told not to.
+    parts.append(_keyword("LFConversion", 0))
+    if text_cap is not None:
+        parts.append(_keyword("MaxLongVarcharSize", text_cap))
+        parts.append(_keyword("MaxVarcharSize", text_cap))
+    return "".join(parts)
+
+
+def _query_value(url: URL, key: str) -> str | None:
+    value = url.query.get(key)
+    if value is None or isinstance(value, str):
+        return value
+    return ",".join(value)
+
+
+def _sslmode(url: URL, sslmode: str | None = None) -> str:
+    """TLS as libpq would ask for it: as the source URI says, else as ``PGSSLMODE``
+    says, else where the server offers it.
+
+    psqlodbc's own default is to never ask, and it reads no environment. A CrateDB URI
+    may ask with ``ssl=true``, which is at least ``require``: a ``PGSSLMODE`` that also
+    checks the certificate stands. ``sslmode`` is the URI's own where the URL has lost it.
+    """
+    sslmode = sslmode or _query_value(url, "sslmode")
+    if sslmode:
+        return _known_sslmode(sslmode, "The source URI's 'sslmode'")
+    environment = os.environ.get("PGSSLMODE")
+    environment = _known_sslmode(environment, "PGSSLMODE") if environment else None
+    if url.get_backend_name() == "crate" and _cratedb_ssl(url):
+        return environment if environment in ("verify-ca", "verify-full") else "require"
+    return environment or "prefer"
+
+
+def _cratedb_ssl(url: URL) -> bool:
+    """Whether a CrateDB URI asks for TLS with ``ssl``, read as its dialect does."""
+    ssl = _query_value(url, "ssl")
+    try:
+        return asbool(ssl)
+    except ValueError as exc:
+        raise ValidationError(
+            f"The source URI's 'ssl' is {ssl!r}, which is neither true nor false."
+        ) from exc
+
+
+def _known_sslmode(sslmode: str, origin: str) -> str:
+    """A TLS mode in the lower case psqlodbc reads, or a refusal."""
+    mode = sslmode.lower()
+    if mode not in SSL_MODES:
+        raise ValidationError(
+            f"{origin} is {sslmode!r}, which is not one of {', '.join(SSL_MODES)}. "
+            "Older releases of the ODBC driver read most other values as 'disable', "
+            "and connect without TLS."
+        )
+    return mode
+
+
+def _postgresql_address(url: URL, backend_name: str) -> tuple[str, int | str | None]:
+    """The host and port, which a PostgreSQL URI may also give in its query string.
+
+    As SQLAlchemy reads them: ``?host=name&port=6432``, ``?host=name:6432``, or a
+    directory with the server's socket in place of a host name.
+    """
+    host = _query_value(url, "host")
+    port = _query_value(url, "port")
+    if "," in (host or "") + (port or ""):
+        raise ValidationError(
+            f"The '{backend_name}' SQL backend cannot derive an ODBC connection string "
+            "for several hosts. Pass the ODBC connection string explicitly with "
+            "'--sql-odbc-uri'."
+        )
+    if host and port is None:
+        match = re.fullmatch(r"([a-zA-Z0-9\-.]*):(\d+)", host)
+        if match:
+            host, port = match.groups()
+    return host or url.host or "localhost", port or url.port
+
+
+# unixODBC answers IM002 ("Data source name not found and no default driver
+# specified") for an unknown Driver= name, 01000 "Can't open lib" for a library
+# path that does not load; iODBC on macOS uses the same SQLSTATEs.
+_MISSING_DRIVER_MARKERS = (
+    "IM002",
+    "Can't open lib",
+    "can't open lib",
+    "no default driver",
+)
+
+
+def looks_like_missing_driver(exc: BaseException) -> bool:
+    text = str(exc)
+    return any(marker in text for marker in _MISSING_DRIVER_MARKERS)
+
+
+def missing_driver_error(
+    exc: BaseException, family: str | None, given: bool = False
+) -> ValidationError:
+    """Point at the settings that name a driver, whatever the driver manager said.
+
+    ``given`` says the connection string came from the user, who is then not told
+    to pass one.
+    """
+    remedies = ["Register it in odbcinst.ini"]
+    if family and not given:
+        remedies.append(f"point OMNILOAD_ODBC_DRIVER_{family.upper()} at its library")
+    if not given:
+        remedies.append(
+            "pass a complete connection string with --sql-odbc-uri / "
+            "OMNILOAD_SQL_ODBC_URI"
+        )
+    else:
+        remedies.append("check the driver named in the connection string")
+    return ValidationError(
+        "The ODBC driver manager could not load the driver for this source "
+        f"({exc}). {', '.join(remedies[:-1])}, or {remedies[-1]}."
+    )
