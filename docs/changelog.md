@@ -2,6 +2,8 @@
 
 ## in progress
 
+- Documentation: Expanded installation guidance into its own section with
+  PyPI package and container variants, covering both Docker and Podman.
 - Documentation: Restructured the handbook around section landing pages, a new
   "How omniload works" concept page, separate installation and deployment
   sections, and a refreshed tutorial set.
