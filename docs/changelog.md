@@ -2,6 +2,8 @@
 
 ## in progress
 
+- Documentation: Opened the landing page with a plain-language explanation of
+  omniload and moved the technical summary under "Why omniload".
 - Documentation: Restructured the handbook around section landing pages, a new
   "How omniload works" concept page, separate installation and deployment
   sections, and a refreshed tutorial set.
