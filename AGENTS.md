@@ -62,6 +62,27 @@ mostly stored into a folder called `docs/` or `doc/`.
   ## Preview
   https://omniload--546.org.readthedocs.build/install/managed/aws-lambda.html
   ```
+- If you open a pull request, please use one of the following layouts.
+  When solving problems or fixing bugs, use:
+  ```markdown
+  ## Problem
+  Short summary of the problem or bug.
+  ## Solution
+  How the problem gets solved.
+  ## Details
+  Any other details.
+  ## References
+  - GH-xxx
+  ```
+  When adding features, use:
+  ```markdown
+  ## About
+  A short description of the feature.
+  ## Details
+  Any other details.
+  ## References
+  - GH-xxx
+  ```
 
 ### Programming Anything
 
