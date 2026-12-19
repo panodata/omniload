@@ -35,8 +35,8 @@ options from your own application.
 
 :::{grid-item-card} Incremental by default when you need it
 Select new rows with an incremental key and choose how each run updates the
-destination: `replace`, `append`, `merge`, `delete+insert`, `scd2`, `upsert`,
-or `cdc`.
+destination: `replace`, `append`, `merge`, `delete+insert`, `scd2`, or `upsert`.
+Or mirror a SQL source table, including deletions, with `cdc`.
 :::
 
 :::{grid-item-card} Transforms on the way
@@ -73,8 +73,11 @@ omniload also includes these features:
 - **SQL backends.** Read SQL sources with SQLAlchemy, PyArrow, ConnectorX, or
   adbcbridge over ODBC. See [SQL backends](concept/sql-backends.md).
 - **Incremental loading.** Update the destination with `replace`, `append`,
-  `merge`, `delete+insert`, `scd2`, `upsert`, or `cdc`. See
+  `merge`, `delete+insert`, `scd2`, or `upsert`. See
   [Incremental loading](concept/incremental-loading.md).
+- **Change data capture.** Mirror a SQL source table exactly, including
+  deletions, with `cdc`. See
+  [Change data capture](concept/change-data-capture.md).
 - **Data masking and reshaping.** Mask sensitive columns with `--mask`. Reshape
   documents with `--reshape` using Python, jq, or Polars. See
   [Data masking](feature/mask/index.md) and
