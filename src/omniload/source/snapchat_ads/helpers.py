@@ -1,9 +1,7 @@
 from dataclasses import dataclass
-from typing import Any, Iterator
+from typing import Iterator
 
 import requests
-
-from omniload.util.time import ensure_datetime_utc
 
 from .client import SnapchatAdsAPI, create_client
 
@@ -147,8 +145,6 @@ def get_account_ids(
     organization_id: str | None,
     base_url: str,
     resource_name: str,
-    start_date=None,
-    end_date=None,
 ) -> list[str]:
     """
     Get list of account IDs to fetch data for.
@@ -167,7 +163,7 @@ def get_account_ids(
     accounts_url = f"{base_url}/organizations/{organization_id}/adaccounts"
     # Don't filter accounts by date - we want all accounts, then filter stats by date
     accounts_data = list(
-        fetch_snapchat_data(api, accounts_url, "adaccounts", "adaccount", None, None)
+        fetch_snapchat_data(api, accounts_url, "adaccounts", "adaccount")
     )
     return [
         account_id
@@ -176,44 +172,18 @@ def get_account_ids(
     ]
 
 
-def item_in_date_range(item: dict, start_date=None, end_date=None) -> bool:
-    """Return whether an item's ``updated_at`` falls in the requested interval.
-
-    Items without a usable timestamp are kept, because not every Snapchat
-    resource reports one and dropping them would silently lose rows.
-    """
-    value: Any = item.get("updated_at")
-    if value in (None, ""):
-        return True
-    try:
-        moment = ensure_datetime_utc(value)
-    except (TypeError, ValueError):
-        return True
-    if start_date is not None and moment < ensure_datetime_utc(start_date):
-        return False
-    if end_date is not None:
-        end = ensure_datetime_utc(end_date)
-        if end.time().isoformat() == "00:00:00":
-            end = end.end_of("day")
-        if moment > end:
-            return False
-    return True
-
-
 def fetch_snapchat_data(
     api: "SnapchatAdsAPI",
     url: str,
     resource_key: str,
     item_key: str,
-    start_date=None,
-    end_date=None,
 ) -> Iterator[dict]:
     """
     Generic helper to fetch data from Snapchat API.
 
-    Paginates through the response and applies the requested date bounds to each
-    item's ``updated_at``, where the resource reports one. These endpoints do not
-    document a ``limit`` parameter, so no limit is sent.
+    Paginates through the response without a ``limit`` parameter, which these
+    endpoints do not document. Date bounds are applied by dlt's incremental on
+    the resources that use one.
     """
     client = create_client()
     headers = api.get_headers()
@@ -224,7 +194,7 @@ def fetch_snapchat_data(
         for item in items_data:
             if item.get("sub_request_status", "").upper() == "SUCCESS":
                 data = item.get(item_key, {})
-                if data and item_in_date_range(data, start_date, end_date):
+                if data:
                     yield data
 
 
@@ -265,8 +235,6 @@ def fetch_account_id_resource(
     base_url: str,
     resource_name: str,
     item_key: str,
-    start_date=None,
-    end_date=None,
 ) -> Iterator[dict]:
     """
     Fetch resource data for ad accounts without pagination.
@@ -280,15 +248,11 @@ def fetch_account_id_resource(
         organization_id,
         base_url,
         resource_name,
-        start_date,
-        end_date,
     )
 
     for account_id in account_ids:
         url = f"{base_url}/adaccounts/{account_id}/{resource_name}"
-        yield from fetch_snapchat_data(
-            api, url, resource_name, item_key, start_date, end_date
-        )
+        yield from fetch_snapchat_data(api, url, resource_name, item_key)
 
 
 def fetch_with_paginate_account_id(
@@ -298,8 +262,6 @@ def fetch_with_paginate_account_id(
     base_url: str,
     resource_name: str,
     item_key: str,
-    start_date=None,
-    end_date=None,
 ) -> Iterator[dict]:
     """
     Fetch paginated resource data for ad accounts.
@@ -313,8 +275,6 @@ def fetch_with_paginate_account_id(
         organization_id,
         base_url,
         resource_name,
-        start_date,
-        end_date,
     )
 
     client = create_client()
@@ -329,7 +289,7 @@ def fetch_with_paginate_account_id(
             for item in items_data:
                 if item.get("sub_request_status", "").upper() == "SUCCESS":
                     data = item.get(item_key, {})
-                    if data and item_in_date_range(data, start_date, end_date):
+                    if data:
                         yield data
 
 
@@ -529,12 +489,10 @@ def fetch_entity_stats(
     base_url: str,
     params: dict,
     granularity: str,
-    start_date=None,
-    end_date=None,
 ) -> Iterator[dict]:
     # Get account IDs
     account_ids = get_account_ids(
-        api, ad_account_id, organization_id, base_url, "stats", start_date, end_date
+        api, ad_account_id, organization_id, base_url, "stats"
     )
 
     if not account_ids:

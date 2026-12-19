@@ -476,7 +476,7 @@ def _snapchat_pipeline(tmp_path):
     )
 
 
-def test_fetch_snapchat_data_paginates_without_limit_and_filters_dates(monkeypatch):
+def test_fetch_snapchat_data_paginates_without_limit(monkeypatch):
     from typing import Any, cast
 
     from omniload.source.snapchat_ads import helpers as snap_helpers
@@ -517,29 +517,12 @@ def test_fetch_snapchat_data_paginates_without_limit_and_filters_dates(monkeypat
             "https://example.test/organizations",
             "organizations",
             "organization",
-            "2024-02-01",
-            "2024-02-29",
         )
     )
 
-    assert [item["id"] for item in items] == ["2"]
+    assert [item["id"] for item in items] == ["1", "2"]
     assert "limit" not in client.calls[0][1]
     assert client.calls[1][1]["cursor"] == "next-page"
-
-
-def test_item_in_date_range_includes_end_day_and_keeps_missing_timestamps():
-    from omniload.source.snapchat_ads.helpers import item_in_date_range
-
-    assert item_in_date_range({"id": 1}, "2024-02-01", "2024-02-29")
-    assert item_in_date_range(
-        {"updated_at": "2024-02-29T18:00:00Z"}, "2024-02-01", "2024-02-29"
-    )
-    assert item_in_date_range(
-        {"updated_at": "2024-02-15T00:00:00Z"}, "2024-02-01", "2024-02-29"
-    )
-    assert not item_in_date_range(
-        {"updated_at": "2024-01-15T00:00:00Z"}, "2024-02-01", "2024-02-29"
-    )
 
 
 def test_invoices_fetch_accounts_without_the_invoice_interval(tmp_path, monkeypatch):
@@ -724,3 +707,182 @@ def test_replace_table_without_date_filter_refuses_interval():
             "members",
             interval_start=datetime(2024, 2, 1),
         )
+
+
+def test_campaigns_older_interval_after_newer_loads_older_rows(tmp_path, monkeypatch):
+    from omniload.source.snapchat_ads import adapter as snap_adapter
+    from omniload.source.snapchat_ads import helpers as snap_helpers
+    from omniload.source.snapchat_ads.client import SnapchatAdsAPI
+
+    rows = [
+        {"id": "jan", "name": "january", "updated_at": "2024-01-15T00:00:00Z"},
+        {"id": "mar", "name": "march", "updated_at": "2024-03-15T00:00:00Z"},
+    ]
+
+    def handler(url):
+        if url.endswith("/adaccounts/acct1/campaigns"):
+            return {
+                "request_status": "SUCCESS",
+                "campaigns": [
+                    {"sub_request_status": "SUCCESS", "campaign": row} for row in rows
+                ],
+            }
+        raise AssertionError(f"unexpected URL: {url}")
+
+    client = _FakeSnapchatClient(handler)
+    monkeypatch.setattr(snap_helpers, "create_client", lambda: client)
+    monkeypatch.setattr(SnapchatAdsAPI, "get_headers", lambda self: {})
+    pipeline = _snapchat_pipeline(tmp_path)
+
+    for start, end in [("2024-03-01", "2024-03-31"), ("2024-01-01", "2024-01-31")]:
+        source = snap_adapter.snapchat_ads_source(
+            refresh_token="token",
+            client_id="client",
+            client_secret="secret",
+            ad_account_id=["acct1"],
+            start_date=start,
+            end_date=end,
+        ).with_resources("campaigns")
+        info = pipeline.run(source)
+        assert not info.has_failed_jobs
+
+    with pipeline.sql_client() as sql_client:
+        loaded = sql_client.execute_sql("select id from campaigns order by id")
+    assert [row[0] for row in loaded] == ["jan", "mar"]
+
+
+def test_campaigns_interval_end_without_start_loads_up_to_end(tmp_path, monkeypatch):
+    from omniload.source.snapchat_ads import adapter as snap_adapter
+    from omniload.source.snapchat_ads import helpers as snap_helpers
+    from omniload.source.snapchat_ads.client import SnapchatAdsAPI
+
+    rows = [
+        {"id": "jan", "updated_at": "2024-01-15T00:00:00Z"},
+        {"id": "feb", "updated_at": "2024-02-15T00:00:00Z"},
+        {"id": "mar", "updated_at": "2024-03-15T00:00:00Z"},
+    ]
+
+    def handler(url):
+        if url.endswith("/adaccounts/acct1/campaigns"):
+            return {
+                "request_status": "SUCCESS",
+                "campaigns": [
+                    {"sub_request_status": "SUCCESS", "campaign": row} for row in rows
+                ],
+            }
+        raise AssertionError(f"unexpected URL: {url}")
+
+    monkeypatch.setattr(
+        snap_helpers, "create_client", lambda: _FakeSnapchatClient(handler)
+    )
+    monkeypatch.setattr(SnapchatAdsAPI, "get_headers", lambda self: {})
+    source = snap_adapter.snapchat_ads_source(
+        refresh_token="token",
+        client_id="client",
+        client_secret="secret",
+        ad_account_id=["acct1"],
+        end_date="2024-02-29",
+    ).with_resources("campaigns")
+    pipeline = _snapchat_pipeline(tmp_path)
+    info = pipeline.run(source)
+    assert not info.has_failed_jobs
+    with pipeline.sql_client() as sql_client:
+        loaded = sql_client.execute_sql("select id from campaigns order by id")
+    assert [row[0] for row in loaded] == ["feb", "jan"]
+
+
+def test_transactions_interval_merges_by_id(tmp_path, monkeypatch):
+    from omniload.source.snapchat_ads import adapter as snap_adapter
+    from omniload.source.snapchat_ads import helpers as snap_helpers
+    from omniload.source.snapchat_ads.client import SnapchatAdsAPI
+
+    rows = [
+        {"id": "t1", "updated_at": "2024-01-15T00:00:00Z"},
+        {"id": "t2", "updated_at": "2024-02-15T00:00:00Z"},
+        {"id": "t3", "updated_at": "2024-03-15T00:00:00Z"},
+    ]
+
+    class Client(_FakeSnapchatClient):
+        def get(self, url, headers=None, params=None):
+            self.calls.append((url, dict(params or {})))
+            return _FakeSnapchatResponse(
+                {
+                    "request_status": "SUCCESS",
+                    "transactions": [
+                        {"sub_request_status": "SUCCESS", "transaction": row}
+                        for row in rows
+                    ],
+                }
+            )
+
+    client = Client(lambda url: {})
+    monkeypatch.setattr(snap_helpers, "create_client", lambda: client)
+    monkeypatch.setattr(SnapchatAdsAPI, "get_headers", lambda self: {})
+    pipeline = _snapchat_pipeline(tmp_path)
+
+    full = snap_adapter.snapchat_ads_source(
+        refresh_token="token",
+        client_id="client",
+        client_secret="secret",
+        organization_id="org1",
+    ).with_resources("transactions")
+    info = pipeline.run(full)
+    assert not info.has_failed_jobs
+
+    rows[:] = [rows[1]]
+    windowed = snap_adapter.snapchat_ads_source(
+        refresh_token="token",
+        client_id="client",
+        client_secret="secret",
+        organization_id="org1",
+        start_date="2024-02-01",
+        end_date="2024-02-29",
+    ).with_resources("transactions")
+    info = pipeline.run(windowed)
+    assert not info.has_failed_jobs
+    assert client.calls[-1][1] == {
+        "start_time": "2024-02-01T00:00:00",
+        "end_time": "2024-02-29T00:00:00",
+    }
+    with pipeline.sql_client() as sql_client:
+        loaded = sql_client.execute_sql("select id from transactions order by id")
+    assert [row[0] for row in loaded] == ["t1", "t2", "t3"]
+
+
+def test_invoices_with_account_id_uses_single_id_path(tmp_path, monkeypatch):
+    from omniload.source.snapchat_ads import adapter as snap_adapter
+    from omniload.source.snapchat_ads import helpers as snap_helpers
+    from omniload.source.snapchat_ads.client import SnapchatAdsAPI
+
+    def handler(url):
+        if url.endswith("/adaccounts/acct1/invoices"):
+            return {
+                "request_status": "SUCCESS",
+                "invoices": [
+                    {
+                        "sub_request_status": "SUCCESS",
+                        "invoice": {
+                            "id": "inv1",
+                            "updated_at": "2024-02-15T00:00:00Z",
+                        },
+                    }
+                ],
+            }
+        raise AssertionError(f"unexpected URL: {url}")
+
+    client = _FakeSnapchatClient(handler)
+    monkeypatch.setattr(snap_helpers, "create_client", lambda: client)
+    monkeypatch.setattr(SnapchatAdsAPI, "get_headers", lambda self: {})
+    source = snap_adapter.snapchat_ads_source(
+        refresh_token="token",
+        client_id="client",
+        client_secret="secret",
+        ad_account_id=["acct1"],
+    ).with_resources("invoices")
+    pipeline = _snapchat_pipeline(tmp_path)
+    info = pipeline.run(source)
+    assert not info.has_failed_jobs
+    assert client.calls[0][0].endswith("/adaccounts/acct1/invoices")
+    with pipeline.sql_client() as sql_client:
+        loaded = sql_client.execute_sql("select id from invoices order by id")
+    assert [row[0] for row in loaded] == ["inv1"]
