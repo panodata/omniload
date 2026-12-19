@@ -347,7 +347,7 @@ class SqlSourceRouter:
 
             engine_adapter_callback = eng_callback
 
-        if uri.startswith("cratedb://"):
+        if uri.startswith(("cratedb://", "crate://")):
             # CrateDB's SQLAlchemy dialect uses the `crate://` protocol scheme,
             # but we would like to harmonize on `cratedb://` across the board.
             # https://github.com/bruin-data/bruin/issues/1640
@@ -366,6 +366,14 @@ class SqlSourceRouter:
                 ]:
                     ssl = "true"
                 query_params["ssl"] = [ssl]
+
+            # The CrateDB dialect formats `host:port` itself without bracketing
+            # IPv6 literals, so pass it the bracketed server explicitly.
+            hostname = parsed_uri.hostname or ""
+            if ":" in hostname and "servers" not in query_params:
+                query_params["servers"] = [
+                    f"{host_for_url(hostname)}:{parsed_uri.port or 4200}"
+                ]
 
             # Rebuild URI
             uri = parsed_uri._replace(
@@ -542,7 +550,7 @@ class SqlSourceRouter:
                     "DRIVER": params.get("driver", ["ODBC Driver 18 for SQL Server"])[
                         0
                     ],
-                    "SERVER": f"{host_for_url(parsed_uri.hostname or '')},{parsed_uri.port or 1433}",
+                    "SERVER": f"{parsed_uri.hostname},{parsed_uri.port or 1433}",
                     "DATABASE": parsed_uri.path.lstrip("/"),
                 }
                 for k, v in params.items():

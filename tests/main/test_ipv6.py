@@ -122,7 +122,7 @@ def test_databricks_oauth_token_url_brackets_an_ipv6_host(monkeypatch):
     assert captured["url"] == "https://[2001:db8::1]/oidc/v1/token"
 
 
-def test_mssql_access_token_connection_string_brackets_an_ipv6_host(monkeypatch):
+def test_mssql_access_token_connection_string_keeps_an_ipv6_host_bare(monkeypatch):
     captured = {}
 
     def fake_connect(dsn, **kwargs):
@@ -152,4 +152,23 @@ def test_mssql_access_token_connection_string_brackets_an_ipv6_host(monkeypatch)
         "dbo.events",
     )
 
-    assert "SERVER=[2001:db8::1],1433" in captured["dsn"]
+    assert "SERVER=2001:db8::1,1433" in captured["dsn"]
+
+
+@pytest.mark.parametrize("scheme", ["crate", "cratedb"])
+def test_cratedb_source_passes_bracketed_ipv6_server_to_dialect(scheme):
+    captured = {}
+
+    def sql_table(credentials, **kwargs):
+        captured["uri"] = credentials.to_url()
+        return dlt.resource()
+
+    SqlSourceRouter(table_builder=sql_table).dlt_source(
+        f"{scheme}://crate@[2001:db8::1]:4200/", "doc.widgets"
+    )
+
+    from sqlalchemy.engine import make_url
+
+    url = make_url(captured["uri"])
+    _, connect_kwargs = url.get_dialect()().create_connect_args(url)
+    assert connect_kwargs["servers"] == "[2001:db8::1]:4200"

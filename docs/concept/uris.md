@@ -47,7 +47,7 @@ postgresql://admin:admin@[::1]:8837/web?sslmode=disable
 ```
 
 Without a port, write the bracketed literal directly after the scheme's
-`://`, for example `redis://[2001:db8::1]`.
+`://`, for example `redis-streams+mqb://[2001:db8::1]`.
 
 The same syntax applies to connectors that take a host or broker address as a
 query parameter value, such as Kafka's `bootstrap_servers` and the `endpoint_url`
