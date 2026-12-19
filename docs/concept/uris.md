@@ -1,7 +1,3 @@
----
-outline: deep
----
-
 # Source & destination URIs
 
 The source and destination are the two main components of omniload. The source is the place from where you want to ingest the data, hence the name "source" and the destination is the place where you want to store the data.
