@@ -60,7 +60,7 @@ mostly stored into a folder called `docs/` or `doc/`.
   that PR:
   ```markdown
   ## Preview
-  https://omniload--546.org.readthedocs.build/install/managed/aws-lambda.html
+  - https://omniload--546.org.readthedocs.build/install/managed/aws-lambda.html
   ```
 - If you open a pull request, please use one of the following layouts.
   When solving problems or fixing bugs, use:
