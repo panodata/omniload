@@ -1,23 +1,40 @@
+(source-destination-uris)=
+
 # Source & destination URIs
 
-The source and destination are the two main components of omniload. The source is the place from where you want to ingest the data, hence the name "source" and the destination is the place where you want to store the data.
+Every omniload run has a source URI and a destination URI. The URI scheme
+selects the connector, and the rest of the URI carries the connection details
+that connector needs. The same syntax works for databases, warehouses, SaaS
+APIs, filesystems, and message brokers.
 
-The sources and destinations are identified with [URIs](https://en.wikipedia.org/wiki/Uniform_Resource_Identifier). A URI is a simple string that contains the credentials used to connect to the source or destination.
+Here is an example source URI for PostgreSQL:
 
-Here's an example URI for a Postgres database:
-```
+```text
 postgresql://admin:admin@localhost:8837/web?sslmode=disable
 ```
 
-The URI is composed of the following parts:
-- `postgresql`: the scheme, identifying the source or destination type (here, a PostgreSQL database)
-- `admin:admin`: the username and password
-- `localhost:8837`: the host and port
-- `web`: the database name
-- `sslmode=disable`: the query parameters
+| Part | Value | Meaning |
+|---|---|---|
+| `postgresql` | scheme | Selects the PostgreSQL connector. |
+| `admin:admin` | userinfo | The username and password. |
+| `localhost:8837` | host and port | Where the server is reachable. |
+| `web` | path | The database name. |
+| `sslmode=disable` | query | Connector-specific connection options. |
 
-omniload can connect to any source or destination using this structure across all databases.
+A destination URI uses the same form. For example,
+`duckdb:///./warehouse.duckdb` writes to a local DuckDB file, and
+`bigquery://my-project?credentials_path=/path/to/service/account.json` writes to
+BigQuery.
+
+Connector pages document their own scheme, required parameters, and optional
+query parameters. Start at the {ref}`connector catalog <connectors>` for the
+full list. Because omniload uses [dlt] and [SQLAlchemy] underneath for many
+connectors, their documented connection URIs work directly in omniload too.
 
 :::{note}
-omniload uses [dlt](https://github.com/dlt-hub/dlt) & [SQLAlchemy](https://www.sqlalchemy.org/) libraries internally, which means you can get connection URIs by following their documentation as well, they are supposed to work right away in omniload.
+A URI usually carries credentials. Pass it as an environment variable or
+secret in automated jobs rather than committing it to a repository.
 :::
+
+[dlt]: https://github.com/dlt-hub/dlt
+[SQLAlchemy]: https://www.sqlalchemy.org/

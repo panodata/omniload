@@ -34,8 +34,18 @@
   refused and need `--sql-odbc-uri`. For PostgreSQL and CrateDB, the driver on
   Windows no longer changes newlines in text, and a user or database name the driver
   would read as another is refused.
+- Documentation: Restructured the handbook around section landing pages, a new
+  "How omniload works" concept page, separate installation and deployment
+  sections, and a refreshed tutorial set.
 - SQL: Fixed reading from a `postgres://` source URI, which failed with
   `NoSuchModuleError` because SQLAlchemy only knows the `postgresql` name.
+- ClickUp: Fixed `lists` leaving out every list inside a folder, and `tasks`
+  leaving out the tasks in those lists. Existing `tasks` loads continue from
+  their last `date_updated`, so run once with an `--interval-start`
+  before your oldest task and an `--interval-end` in the future to load the
+  older tasks from folders.
+- ClickUp: Fixed a possible endless loop when a workspace has 100 spaces or more,
+  or a space has 100 lists or more outside folders.
 
 ## 2026/12/18 v0.27.0
 

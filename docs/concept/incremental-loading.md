@@ -28,7 +28,7 @@ Use a column with a binary collation, such as `C` in PostgreSQL or `Latin1_Gener
 
 
 ## Replace
-Replace is the default strategy, and it simply replaces the entire destination table with the source table.
+Replace is the default strategy for ordinary sources, and it simply replaces the entire destination table with the source table. Filesystem-family sources default to `append`, and sources that manage their own incrementality keep their own per-resource write disposition.
 
 The following example below will replace the entire `my_schema.some_data` table in BigQuery with the `my_schema.some_data` table in Postgres.
 ```bash
