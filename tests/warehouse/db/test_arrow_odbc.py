@@ -536,6 +536,67 @@ def test_mssql_resumes_from_the_stored_cursor(mssql, cursor, pages):
     )
 
 
+# Two first values, one that follows them in a language's collation, and the rows a
+# second run ends with. By code point, `C` comes before `a`.
+COLLATED_KEYS = {
+    "mixed_case": ("a", "B", "C", [1, 2]),
+    "iso_dates": ("2024-01-01", "2024-01-02", "2024-02-01", [1, 2, 3]),
+}
+
+
+def append_to_a_collated_key(uri, table, dest_table, kind, values, backend):
+    """The rows two runs load, with a later value added between them."""
+    first, second, later = values
+    execute(
+        uri,
+        f"DROP TABLE IF EXISTS {table}",
+        f"CREATE TABLE {table} (id INT PRIMARY KEY, val {kind})",
+        f"INSERT INTO {table} VALUES (1, '{first}'), (2, '{second}')",
+    )
+    options = {"backend": backend, "inc_strategy": "append", "inc_key": "val"}
+    load(uri, table, dest_table, **options)
+    execute(uri, f"INSERT INTO {table} VALUES (3, '{later}')")
+    in_order = get_query_result(uri, f"SELECT id FROM {table} ORDER BY val")
+    assert [row[0] for row in in_order] == [1, 2, 3]
+    load(uri, table, dest_table, **options)
+    return [row[0] for row in rows(dest_table, "id")]
+
+
+@needs_psqlodbc
+@pytest.mark.parametrize("backend", [BACKEND_NAME, "pyarrow"])
+@pytest.mark.parametrize("key", COLLATED_KEYS)
+def test_postgresql_a_text_key_is_compared_by_code_point(postgresql, key, backend):
+    """dlt compares the values, whichever backend read them, so each skips the same."""
+    *values, loaded = COLLATED_KEYS[key]
+    table = f"collated_{key}"
+    assert loaded == append_to_a_collated_key(
+        postgresql,
+        f"public.{table}",
+        f"arrow_odbc_pg.{table}_{backend}",
+        'TEXT COLLATE "en-x-icu"',
+        values,
+        backend,
+    )
+
+
+@needs_mssql
+@pytest.mark.parametrize("backend", [BACKEND_NAME, "pyarrow"])
+@pytest.mark.parametrize("key", COLLATED_KEYS)
+def test_mssql_a_text_key_is_compared_by_code_point(mssql, key, backend):
+    """In the collation SQL Server has by default."""
+    uri, schema = mssql
+    *values, loaded = COLLATED_KEYS[key]
+    table = f"collated_{key}"
+    assert loaded == append_to_a_collated_key(
+        uri,
+        f"{schema}.{table}",
+        f"arrow_odbc_ms.{table}_{backend}",
+        "NVARCHAR(20)",
+        values,
+        backend,
+    )
+
+
 @needs_psqlodbc
 def test_an_interval_bounds_the_read_on_both_ends(postgresql):
     """Two values in one query, so their order counts."""

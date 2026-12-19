@@ -18,6 +18,13 @@ Before you use incremental loading, you should understand three important settin
   - `upsert`: insert the new rows and update the changed ones, matched on the primary key, without deleting any.
   - `cdc`: make the destination equal to the source on every run, deleting the rows the source no longer holds.
 
+(incremental-loading-text-key)=
+
+:::{caution}
+A text column works as the `incremental_key` of a SQL source only if its values sort by code point, as omniload compares them. Most collations sort otherwise: in SQL Server's default one and in PostgreSQL's `en-x-icu`, `C` follows `a`, while by code point it precedes it. After a run that stored `a`, a new row with `C` is skipped without an error.
+
+Use a column with a binary collation, such as `C` in PostgreSQL or `Latin1_General_100_BIN2` in SQL Server, or values that sort alike in both orders, such as ISO 8601 dates. A SQL Server `uniqueidentifier`, a PostgreSQL enum and a `citext` column can skip rows in the same way. The `arrow_odbc` SQL backend refuses these three as the key; the other backends accept them.
+:::
 
 
 ## Replace

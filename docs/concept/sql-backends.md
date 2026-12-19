@@ -156,6 +156,9 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
   `--sql-reflection-level minimal` a `numeric` without a declared precision. A
   PostgreSQL `uuid`, a boolean and a PostgreSQL bit string sort as their text does, and
   are accepted.
+- A text column is accepted as the `--incremental-key` whatever its collation, and
+  needs {ref}`one that sorts by code point <incremental-loading-text-key>`, as with the
+  other backends.
 - `--mask` hashes the text of a value, so a value that loads in another form than with
   `pyarrow` masks to another hash.
 - `--page-size` sets the largest number of rows in an Arrow batch. Batches of a table
