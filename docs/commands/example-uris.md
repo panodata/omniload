@@ -1,5 +1,14 @@
+(example-uris-command)=
+
 # `omniload example-uris`
 
-This command serves as a guide for the user to understand the various URI formats that `omniload` supports. The command provides a list of supported sources and destinations, along with the URI format for each of them.
+`omniload example-uris` prints example connection URIs for common SQL
+databases, along with links to the upstream URI documentation. Use it as a
+quick reminder when you are configuring `--source-uri` or `--dest-uri`.
 
-For the detailed documentation, please refer to the Sources & Destinations section on the sidebar.
+```shell
+omniload example-uris
+```
+
+For the full connector catalog and connector-specific parameters, see
+{ref}`Connectors <connectors>`.

@@ -1,90 +1,102 @@
----
-outline: deep
----
+(omniload)=
 
-# Introduction
+# omniload
 
-omniload is a polyglot data loader framework based on dlt.
-It allows you to load data from any source into any destination,
-either using a concise CLI from your shell,
-or the Python API from your own applications.
+:::{div} sd-text-muted
+Copy data between any source and any destination.
+:::
 
-omniload provides the same efficient incremental data loading modes
-inherited by [dlt]: `append`, `merge`, and `delete+insert`.
+omniload is a polyglot data loader built on [dlt]. It turns a source URI, a
+source table, and a destination URI into one repeatable load, from the command
+line or from Python.
 
 [![Patchwork of omniload connector grids for API, database, filesystem, stream, and format connectors](media/connector-patchwork.webp){.landing-hero}](connect/index.md)
 
-## Installation
+## Why omniload
 
-We recommend using [uv](https://github.com/astral-sh/uv) to run `omniload`.
+::::{grid} 1 2 2 3
+:gutter: 3
 
-```bash
-pip install uv
-uvx omniload
-```
+:::{grid-item-card} One request, any connector
+Address sources and destinations by URI. Databases, SaaS APIs, filesystems,
+file formats, and streams all share the same ingest interface.
+:::
 
-Alternatively, if you'd like to install it globally:
+:::{grid-item-card} CLI and Python API
+Run `omniload ingest` from your shell, or call `run_ingest` with the same
+options from your own application.
+:::
 
-```bash
-uv pip install --system omniload
-```
+:::{grid-item-card} Incremental by default when you need it
+Select new rows with an incremental key and choose how each run updates the
+destination: `replace`, `append`, `merge`, `delete+insert`, `scd2`, `upsert`,
+or `cdc`.
+:::
 
-While installation with vanilla `pip` is possible, it's an order of magnitude slower.
+:::{grid-item-card} Transforms on the way
+Mask sensitive columns, reshape nested documents, and send run reports to
+your alerting targets without writing a pipeline.
+:::
+::::
 
-## Next Steps
+## Get started
 
-Check out the {ref}`Quickstart` guide to get started with omniload.
+::::{grid} 1 2 2 3
+:gutter: 3
 
-### License
+:::{grid-item-card} Quickstart
+:link: quickstart
+:link-type: ref
+Load public data into a local DuckDB database in a few minutes.
+:::
 
-The project is licensed under the MIT License, see the [LICENSE] file for details.
-Some components are licensed under the Apache 2.0 license, see the [NOTICE]
-file for details.
+:::{grid-item-card} Installation
+:link: installation
+:link-type: ref
+Install the package or run it on demand with `uv`.
+:::
 
-### Acknowledgements
+:::{grid-item-card} Python API
+:link: python-api
+:link-type: ref
+Embed the same ingestion in your own application with `run_ingest`.
+:::
+::::
+
+## Explore the handbook
+
+- {ref}`How omniload works <how-it-works>` and the other
+  {ref}`concepts <concepts>` behind a load.
+- The {ref}`connector catalog <connectors>` for every supported source,
+  destination, filesystem, format, and stream transport.
+- {ref}`Features <features>` such as {ref}`data masking <data-masking>`,
+  {ref}`reshape transforms <reshape-transforms>`, and
+  {ref}`notifications <notifications>`.
+- {ref}`Tutorials <tutorials>` for complete tasks with a specific source and
+  destination.
+- The {ref}`CLI reference <commands>` and the {ref}`deployment guide <deploy>`.
+
+## License and acknowledgements
+
+The project is licensed under the MIT License, see the [LICENSE] file for
+details. Some components are licensed under the Apache 2.0 license, see the
+[NOTICE] file for details.
 
 This project would not have been possible without the amazing work by the
 authors and contributors to [SQLAlchemy], [dlt], and [ingestr], turtles all
 the way down. Kudos.
 
 ```{toctree}
-:caption: Commands and adapters
-:maxdepth: 1
-:hidden:
-:glob:
-commands/ingest
-commands/*
-```
-
-```{toctree}
 :caption: Handbook
 :maxdepth: 1
 :hidden:
-:glob:
-getting-started/core-concepts
-getting-started/quickstart
-getting-started/python-api
-getting-started/incremental-loading
-getting-started/sql-backends
-getting-started/data-masking
-getting-started/reshape-transforms
-getting-started/notifications
+start/index
+concept/index
+feature/index
 connect/index
-```
-
-```{toctree}
-:caption: Deployment
-:maxdepth: 1
-:hidden:
-install/managed/index
-```
-
-```{toctree}
-:caption: Tutorials
-:maxdepth: 1
-:hidden:
-:glob:
-tutorials/*
+tutorials/index
+commands/index
+deploy/index
 ```
 
 ```{toctree}
@@ -92,8 +104,8 @@ tutorials/*
 :maxdepth: 1
 :hidden:
 :glob:
+contributing/index
 decisions/*
-sandbox
 changelog
 contributors
 backlog

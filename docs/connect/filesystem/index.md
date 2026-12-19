@@ -337,12 +337,15 @@ Supported formats for write operations are currently CSV, Feather, JSON, JSONL, 
 | {ref}`gdrive`             | Google Drive                                      | gdrive://                       | ✅   | ❌    |
 | {ref}`hdfs`               | Hadoop distributed file system                    | hdfs://                         | ✅   | ❌    |
 | {ref}`http`               | Files addressed by an HTTP or HTTPS URL           | http://, https://              | ✅   | ❌    |
+| {ref}`nextcloud`          | Nextcloud file sync and share                     | https+webdav://                 | ✅   | ❌    |
 | {ref}`oracle-oci`         | Oracle Cloud Infrastructure Object Storage        | oci://                          | ✅   | ❌    |
 | {ref}`onedrive`           | Microsoft OneDrive                                | onedrive://                     | ✅   | ❌    |
 | {ref}`oss`                | Alibaba Object Storage Service (OSS)              | oss://                          | ✅   | ❌    |
 | {ref}`r2`                 | Cloudflare R2                                     | r2://                           | ✅   | ❌    |
+| {ref}`rsync`               | File synchronization over SSH or rsync daemon     | rsync+ssh://, rsync://          | ✅   | ❌    |
 | {ref}`sharepoint`         | Microsoft SharePoint                              | sharepoint://                   | ✅   | ❌    |
 | {ref}`sftp`               | SSH File Transfer Protocol                        | sftp://                         | ✅   | ❌    |
+| {ref}`smb`                | Server Message Block (SMB) file shares            | smb://                          | ✅   | ❌    |
 | {ref}`webdav`             | Web Distributed Authoring and Versioning (WebDAV) | http+webdav://, https+webdav:// | ✅   | ❌    |
 | {ref}`webhdfs`            | WebHDFS REST API for Hadoop                       | webhdfs://                      | ✅   | ❌    |
 

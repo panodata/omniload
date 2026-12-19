@@ -94,7 +94,7 @@ list of supported [sources and destinations].
 
 ### Contribute
 
-Contributions are very much welcome. Please visit the [sandbox documentation]
+Contributions are very much welcome. Please visit the [contributing documentation]
 to learn how to spin up a development environment on your workstation and submit
 patches, or create a [ticket][Issues] to report a bug or propose a feature.
 
@@ -120,13 +120,13 @@ the way down. Kudos.
 
 
 [dlt]: https://github.com/dlt-hub/dlt
-[quickstart documentation]: https://omniload.readthedocs.io/getting-started/quickstart.html
-[Python API documentation]: https://omniload.readthedocs.io/getting-started/python-api.html
+[quickstart documentation]: https://omniload.readthedocs.io/start/quickstart.html
+[Python API documentation]: https://omniload.readthedocs.io/start/python-api.html
 [ingestr]: https://bruin-data.github.io/ingestr/
 [Issues]: https://github.com/panodata/omniload/issues
 [LICENSE]: https://github.com/panodata/omniload/blob/main/LICENSE
 [NOTICE]: https://github.com/panodata/omniload/blob/main/NOTICE
-[sandbox documentation]: https://omniload.readthedocs.io/sandbox.html
+[contributing documentation]: https://omniload.readthedocs.io/contributing/
 [sources and destinations]: https://omniload.readthedocs.io/connect/
 [SQLAlchemy]: https://www.sqlalchemy.org/
 [uv]: https://docs.astral.sh/uv/

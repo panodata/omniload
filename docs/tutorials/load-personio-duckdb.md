@@ -1,97 +1,59 @@
 # Load data from Personio to DuckDB
 
-This guide will help you load data from `Personio` into `DuckDB`
-using omniload — a simple yet powerful data loader tool.
+Extract employees from Personio and store them in a local DuckDB database with
+omniload. DuckDB runs with zero setup, so the destination needs no server.
 
-By the end of this guide, you'll have your Personio data securely
-stored in DuckDB.
+## Prerequisites
 
-## Overview of omniload
-`omniload` is a polyglot data loader framework and command-line tool that simplifies data ingestion by allowing users to load data from a source to a destination using simple command-line flags.
+- {ref}`Install omniload <installation>`.
+- A Personio account with API access.
+- Optionally, the [DuckDB CLI](https://duckdb.org/install/) to inspect the
+  result.
 
-### `omniload` Command
-```bash
-omniload ingest \
-   --source-uri '<your-source-uri>' \
-   --source-table '<your-schema>.<your-table>' \
-   --dest-uri '<your-destination-uri>' \
-   --dest-table '<your-schema>.<your-table>'
+## Configure the source
+
+Create API credentials in Personio under **Settings → Integrations → API
+Credentials**, and grant read access to the attributes you want to load.
+
+```text
+personio://?client_id=<YOUR_CLIENT_ID>&client_secret=<YOUR_CLIENT_SECRET>
 ```
-- `omniload ingest`: Executes the data ingestion process.
-- `--source-uri TEXT`: Specifies the URI of the data source.
-- `--dest-uri TEXT`: Specifies the URI of the destination.
-- `--source-table TEXT`: Defines the table to fetch data from.
-- `--dest-table TEXT`: Specifies the destination table. If not provided, it defaults to `--source-table`.
 
-With this command, we connect to the source, retrieve the specified data, and load it into the destination database.
+Request the `employees` table with `--source-table`. The
+{ref}`Personio connector <personio>` documents the other available resources.
 
-## Step-by-step instructions
+## Configure the destination
 
-Personio is a human resources management platform that helps businesses handle recruitment and employee data. To analyze this data, you may need to load it into an analytics database like DuckDB. `omniload` makes this process simple.
+`duckdb:///personio.duckdb` creates or opens `personio.duckdb` in the current
+directory. `--dest-table 'dest.employees'` writes the table into the `dest`
+schema.
 
-### Step 1: Install `omniload`
-Ensure `omniload` is installed. If not, follow the {ref}`installation guide <installation>`.
+## Run the ingestion
 
-### Step 2: Get Personio Credentials
-Personio will be our data source.
-1. Log in to your Personio account.
-2. Ensure your user has API access.
-3. Navigate to **Settings > Integrations > API Credentials**.
-4. Click **Generate new credentials**.
-5. Assign **read access** to required attributes (e.g., last name, last modified).
-6. Copy the generated `client ID` and `client secret`.
-
-For more details, refer to [Personio API documentation](https://developer.personio.de/docs/getting-started-with-the-personio-api#21-employee-attendance-and-absence-endpoints).
-
-### Step 3: Install DuckDB
-DuckDB will be our data destination. If it’s not already installed, you can install it using pip:
-```bash
-pip install duckdb
-```  
-Alternatively, you can download the latest version from the [official DuckDB website](https://duckdb.org/docs/installation/?version=stable&environment=cli&platform=macos&download_method=direct).
-
-### Step 4: Run the `omniload` Command
-Execute the following command to load data from Personio to DuckDB:
-```bash
+```shell
 omniload ingest \
     --source-uri 'personio://?client_id=<YOUR_CLIENT_ID>&client_secret=<YOUR_CLIENT_SECRET>' \
     --source-table 'employees' \
     --dest-uri 'duckdb:///personio.duckdb' \
     --dest-table 'dest.employees'
 ```
-- `--source-uri 'personio://?client_id=<ID>&client_secret=<SECRET>'`: Connects to Personio using API credentials.
-- `--source-table 'employees'`: Specifies the table to fetch data from Personio.
-- `--dest-uri 'duckdb:///personio.duckdb'`: Specifies DuckDB as the destination database.
-- `--dest-table 'dest.employees'`: Defines where the data will be stored in DuckDB.
 
+## Verify the result
 
-## Verify Data in DuckDB
-Once the command runs successfully, your Personio data will be available in DuckDB. Follow these steps to verify the data:
+Open the database and query the loaded table:
 
-### Step 1: Open DuckDB
-If DuckDB is installed, you can open it using the following command:
-```bash
-duckdb personio.duckdb
+```shell
+duckdb personio.duckdb "select * from dest.employees"
 ```
 
-### Step 2: List Available Tables
-To check if the `employees` table has been created, run:
-```sql
-.tables;
-```
+You can also start an interactive session with `duckdb personio.duckdb`, list
+tables with `.tables`, and run `select * from dest.employees;`.
 
-### Step 3: View Data in the `employees` Table
-To display all data from the `employees` table, run:
-```sql
-SELECT * FROM dest.employees;
-```
+## Next steps
 
-### Step 4: Validate Data
-Ensure that the retrieved data matches what was expected from Personio.
-
-Example output:
-
-![Personio to DuckDB](../media/personio_duckdb.png)
-
-### Congratulations
-You have successfully loaded data from Personio to DuckDB using `omniload`.
+- Read the {ref}`Personio connector <personio>` and {ref}`DuckDB connector
+  <duckdb>` pages for all options and supported tables.
+- Copy the same data to a warehouse by changing `--dest-uri` and
+  `--dest-table`.
+- Learn about {ref}`incremental loading <incremental-loading>` for scheduled
+  runs.
