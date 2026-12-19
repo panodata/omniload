@@ -1,7 +1,3 @@
----
-outline: deep
----
-
 # Source & destination tables
 
 The source and destination tables are the tables from the source and destination databases, respectively. The source table is the table from where you want to ingest the data from, and the destination table is the table where you want to store the data.

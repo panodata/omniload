@@ -1,7 +1,3 @@
----
-outline: deep
----
-
 (python-api)=
 
 # Python API

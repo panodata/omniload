@@ -1,7 +1,3 @@
----
-outline: deep
----
-
 (incremental-loading)=
 
 # Incremental loading
