@@ -168,8 +168,13 @@ def create_dynamic_resource(
     start_date: Optional[pendulum.DateTime] = None,
     end_date: Optional[pendulum.DateTime] = None,
     fields_to_extract: Optional[Dict[str, Any]] = None,
+    timestamp_fields: Optional[List[str]] = None,
 ):
-    """Factory function to create dynamic Fluxx resources."""
+    """Factory function to create dynamic Fluxx resources.
+
+    ``timestamp_fields`` names the timestamp columns available on the resource
+    so an interval load can request them even when field selection omits them.
+    """
 
     # Extract column definitions for DLT resource
     columns = {}
@@ -193,6 +198,10 @@ def create_dynamic_resource(
         params = {}
         if fields_to_extract:
             field_names = list(fields_to_extract.keys())
+            if interval_load:
+                for field_name in timestamp_fields or ("updated_at", "created_at"):
+                    if field_name not in field_names:
+                        field_names.append(field_name)
             params["cols"] = json.dumps(field_names)
 
         for page in paginate_fluxx_resource(

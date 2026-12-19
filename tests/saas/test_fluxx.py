@@ -398,3 +398,70 @@ def test_interval_load_merges_instead_of_replacing(tmp_path, monkeypatch):
         (2, "february-updated"),
         (3, "march"),
     ]
+
+
+def test_interval_load_with_field_selection_requests_timestamps(tmp_path, monkeypatch):
+    import json
+
+    import dlt
+    import pendulum
+
+    import omniload.source.fluxx.adapter as fluxx_adapter
+    import omniload.source.fluxx.helpers as fluxx_helpers
+    from omniload.source.fluxx.adapter import fluxx_source
+
+    rows = [
+        {"id": 1, "name": "january", "updated_at": "2024-01-15T00:00:00Z"},
+        {"id": 2, "name": "february", "updated_at": "2024-02-15T00:00:00Z"},
+        {"id": 3, "name": "march", "updated_at": "2024-03-15T00:00:00Z"},
+    ]
+    requested_columns = []
+
+    def fake_paginate(instance, access_token, endpoint, params=None, page_size=100):
+        requested_columns.append(json.loads(params["cols"]))
+        yield rows
+
+    monkeypatch.setattr(fluxx_adapter, "get_access_token", lambda *args: "token")
+    monkeypatch.setattr(fluxx_helpers, "paginate_fluxx_resource", fake_paginate)
+    pipeline = dlt.pipeline(
+        pipeline_name="fluxx_interval_fields",
+        destination=dlt.destinations.duckdb(str(tmp_path / "fluxx.duckdb")),
+        pipelines_dir=str(tmp_path),
+        dataset_name="data",
+    )
+
+    source = fluxx_source(
+        instance="instance",
+        client_id="client",
+        client_secret="secret",
+        start_date=pendulum.datetime(2024, 2, 1, tz="UTC"),
+        end_date=pendulum.datetime(2024, 2, 29, tz="UTC"),
+        resources=["claim"],
+        custom_fields={"claim": ["name"]},
+    )
+    info = pipeline.run(source)
+    assert not info.has_failed_jobs
+    assert set(requested_columns[0]) == {
+        "id",
+        "name",
+        "updated_at",
+        "created_at",
+    }
+    with pipeline.sql_client() as client:  # ty: ignore[invalid-context-manager]
+        loaded = client.execute_sql("select id, name from claim order by id")
+    assert loaded is not None
+    assert [(row[0], row[1]) for row in loaded] == [(2, "february")]
+
+
+def test_interval_rejects_resource_without_timestamp():
+    import pendulum
+
+    from omniload import ValidationError
+    from omniload.source.fluxx.api import FluxxSource
+
+    with pytest.raises(ValidationError, match="claim_expense"):
+        FluxxSource().dlt_source(
+            "fluxx://acme.fluxx.io?client_id=id&client_secret=secret",
+            "claim_expense",
+            interval_start=pendulum.datetime(2024, 2, 1, tz="UTC"),
+        )
