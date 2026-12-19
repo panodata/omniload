@@ -7,6 +7,9 @@
   sections, and a refreshed tutorial set.
 - SQL: Fixed reading from a `postgres://` source URI, which failed with
   `NoSuchModuleError` because SQLAlchemy only knows the `postgresql` name.
+- CLI: Rendered `example-uris` output with Rich in terminal colors instead of
+  raw markup, corrected the DuckDB and SQLite example URIs, and listed the
+  current streaming source schemes.
 
 ## 2026/12/18 v0.27.0
 
