@@ -53,7 +53,7 @@ from dlt.sources.sql_database.helpers import (
     BaseTableLoader,
     register_table_loader_backend,
 )
-from sqlalchemy.dialects import mssql, postgresql
+from sqlalchemy.dialects import mssql, mysql, postgresql
 from sqlalchemy.sql import visitors
 
 from omniload.error import ValidationError
@@ -98,9 +98,13 @@ WIDER_SIGNED = {
     pa.uint32(): pa.int64(),
 }
 
-#: Types whose values sort as their text does: a UUID in lower case, a boolean as `0`
-#: and `1`, and a bit string by its digits.
-SORTED_AS_TEXT = (sa.String, sa.Uuid, sa.Boolean, postgresql.BIT)
+#: Types whose values sort as their text does: text itself, as far as its collation goes
+#: by code point, a boolean as `0` and `1`, and a bit string by its digits.
+SORTED_AS_TEXT = (sa.String, sa.Boolean, postgresql.BIT)
+
+#: Kinds of `sa.String` with an order of their own, whatever the collation: that of the
+#: declaration for an enum or a set, and one without regard to case for `citext`.
+SORTED_OTHERWISE = (sa.Enum, mysql.SET, postgresql.CITEXT)
 
 #: Zone-aware types whose class does not say so in `timezone`.
 ZONE_AWARE_TYPES = ("DATETIMEOFFSET", "TIMESTAMP_LTZ", "TIMESTAMP_TZ")
@@ -265,7 +269,7 @@ class ArrowOdbcTableLoader(BaseTableLoader):
                     array, field = cast.column(0), cast.schema.field(0)
                 if self.cursor_column is not None and name == self.cursor_column.name:
                     _refuse_end_of_day(array, name)
-                    _refuse_text_cursor(array, column)
+                    _refuse_text_cursor(array, column, family)
             except (PyToArrowConversionException, pa.ArrowException, ValueError) as exc:
                 if isinstance(exc, ValidationError):
                     raise
@@ -329,16 +333,29 @@ def _refuse_end_of_day(array: pa.Array, name: str) -> None:
         )
 
 
-def _refuse_text_cursor(array: pa.Array, column: sa.ColumnElement[t.Any]) -> None:
-    """Refuse a cursor column that loads as text though it holds something else.
+def _refuse_text_cursor(
+    array: pa.Array, column: sa.ColumnElement[t.Any], family: str | None
+) -> None:
+    """Refuse a cursor column that loads as text and sorts another way.
 
     dlt finds the latest value among the texts, where ``9`` comes after ``100``, and
     drops what the database returns past it. A numeric over a domain is such a column,
     as is one without a declared precision under ``--sql-reflection-level minimal``.
+
+    The collation of a text column is not checked. Most are not by code point, and many
+    keys, such as ISO 8601 dates, sort alike in either.
     """
     if not (pa.types.is_string(array.type) or pa.types.is_large_string(array.type)):
         return
-    if not isinstance(_declared_type(column.type), SORTED_AS_TEXT):
+    sql_type = _declared_type(column.type)
+    if isinstance(sql_type, sa.Uuid):
+        # SQL Server and MariaDB compare the last group of digits first.
+        sorts_alike = family == "postgresql"
+    else:
+        sorts_alike = isinstance(sql_type, SORTED_AS_TEXT) and not isinstance(
+            sql_type, SORTED_OTHERWISE
+        )
+    if not sorts_alike:
         raise ValidationError(
             f"Column '{column.name}' loads as text, which does not sort as its type "
             f"{column.type!r} does, so an incremental load would skip rows. Use another "

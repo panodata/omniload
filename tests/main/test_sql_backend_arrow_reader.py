@@ -874,6 +874,7 @@ def test_a_time_of_day_with_an_offset_is_not_an_instant(sql_type):
 
 
 TIMETZ = postgresql.TIME(timezone=True)
+STATUS = postgresql.ENUM("pending", "active", "done", name="status")
 
 
 def test_a_time_with_an_offset_loads_alike_on_every_python(driver):
@@ -1000,6 +1001,10 @@ def test_a_time_with_an_offset_is_no_cursor(driver, level, sql_type):
         (sa.Boolean(), "1", "minimal", False),
         (postgresql.BIT(3), "010", "full", False),
         (postgresql.DOMAIN("code", postgresql.BIT(3)), "010", "full", False),
+        (STATUS, "done", "minimal", True),
+        (STATUS, "done", "full", True),
+        (postgresql.DOMAIN("state", STATUS), "done", "full", True),
+        (postgresql.CITEXT(), "a", "full", True),
     ],
 )
 def test_text_is_a_cursor_only_where_it_sorts_alike(
@@ -1021,6 +1026,32 @@ def test_text_is_a_cursor_only_where_it_sorts_alike(
     else:
         assert load("val") == 1
     assert load("id") == 1
+
+
+@pytest.mark.parametrize("level", ["minimal", "full"])
+@pytest.mark.parametrize(
+    ("family", "sql_type"),
+    [
+        ("mssql", mssql.UNIQUEIDENTIFIER()),
+        ("mysql", sa.UUID()),
+        ("mysql", mysql.ENUM("pending", "active", "done")),
+        ("mysql", mysql.SET("pending", "active")),
+    ],
+)
+def test_a_type_with_an_order_of_its_own_is_no_cursor(driver, family, sql_type, level):
+    """SQL Server and MariaDB compare the last group of a UUID first."""
+    driver(pa.record_batch({"val": ["active"], "id": [1]}))
+    columns = {"val": sql_type, "id": sa.Integer}
+
+    def load(cursor):
+        incremental = dlt.sources.incremental(cursor)
+        return list(
+            loader(columns, family, level=level, incremental=incremental).load_rows()
+        )
+
+    with pytest.raises(ValidationError, match="'val' loads as text"):
+        load("val")
+    assert len(load("id")) == 1
 
 
 def test_a_cursor_that_is_no_time_may_have_any_value(driver):

@@ -149,11 +149,13 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
   38 digits, and a time with an offset are text. An unsigned integer of up to 32 bits,
   such as SQL Server's `tinyint`, takes the next wider signed type; a 64-bit one keeps
   its type.
-- A column of another type that loads as text is refused as the `--incremental-key`,
-  since text has an order of its own: `9` comes after `100`. Among them are a
-  PostgreSQL `interval`, `money` and a `numeric` over a domain, and under
-  `--sql-reflection-level minimal` a `numeric` without a declared precision. A UUID, a
-  boolean and a PostgreSQL bit string sort as their text does, and are accepted.
+- A column that loads as text but sorts another way is refused as the
+  `--incremental-key`, since later runs would skip rows: as text, `9` comes after
+  `100`. Among them are a SQL Server `uniqueidentifier`, a PostgreSQL enum, `citext`,
+  `interval`, `money` and a `numeric` over a domain, and under
+  `--sql-reflection-level minimal` a `numeric` without a declared precision. A
+  PostgreSQL `uuid`, a boolean and a PostgreSQL bit string sort as their text does, and
+  are accepted.
 - `--mask` hashes the text of a value, so a value that loads in another form than with
   `pyarrow` masks to another hash.
 - `--page-size` sets the largest number of rows in an Arrow batch. Batches of a table

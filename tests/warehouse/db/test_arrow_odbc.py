@@ -296,6 +296,49 @@ def test_postgresql_a_number_that_loads_as_text_is_no_incremental_key(
 
 
 @needs_psqlodbc
+@pytest.mark.parametrize("level", ["minimal", "full"])
+@pytest.mark.parametrize("kind", ["progress", "citext"])
+def test_postgresql_text_of_another_order_is_no_incremental_key(
+    postgresql, kind, level
+):
+    """An enum sorts as it is declared, and `citext` without regard to case."""
+    execute(
+        postgresql,
+        "CREATE EXTENSION IF NOT EXISTS citext",
+        "DROP TABLE IF EXISTS ordered_keys",
+        "DROP TYPE IF EXISTS progress",
+        "CREATE TYPE progress AS ENUM ('pending', 'active')",
+        f"CREATE TABLE ordered_keys (id INTEGER PRIMARY KEY, val {kind})",
+        "INSERT INTO ordered_keys VALUES (1, 'pending'), (2, 'active')",
+    )
+    options = {"reflection_level": level}
+    assert batches(postgresql, "public", "ordered_keys", **options)[0].num_rows == 2
+    cursor = dlt.sources.incremental("val")
+    with pytest.raises(Exception, match="'val' loads as text"):
+        batches(postgresql, "public", "ordered_keys", incremental=cursor, **options)
+
+
+@needs_mssql
+@pytest.mark.parametrize("level", ["minimal", "full"])
+def test_mssql_a_uuid_is_no_incremental_key(mssql, level):
+    """SQL Server compares its last group first, and its text the first one."""
+    uri, schema = mssql
+    execute(
+        uri,
+        f"DROP TABLE IF EXISTS {schema}.uuid_keys",
+        f"CREATE TABLE {schema}.uuid_keys (id INT PRIMARY KEY, val UNIQUEIDENTIFIER)",
+        f"INSERT INTO {schema}.uuid_keys VALUES"
+        " (1, 'ffffffff-0000-4000-8000-000000000001'),"
+        " (2, '11111111-0000-4000-8000-000000000002')",
+    )
+    options = {"reflection_level": level}
+    assert batches(uri, schema, "uuid_keys", **options)[0].num_rows == 2
+    cursor = dlt.sources.incremental("val")
+    with pytest.raises(Exception, match="'val' loads as text"):
+        batches(uri, schema, "uuid_keys", incremental=cursor, **options)
+
+
+@needs_psqlodbc
 def test_postgresql_types_without_a_counterpart_load_as_its_text(postgresql):
     execute(
         postgresql,
