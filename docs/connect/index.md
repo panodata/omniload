@@ -20,17 +20,6 @@ Feel free to [create an issue][Issues] if you'd like to see support for another 
 :padding: 0
 
 ::::{grid-item-card}
-:link: connectors-api
-:link-type: ref
-:img-top: /_static/logo/category-api.svg
-:class-img-top: connector-logo
-:class-item: sd-fs-1 sd-text-center
-:class-footer: sd-fs-5 sd-font-weight-bold
-+++
-API
-::::
-
-::::{grid-item-card}
 :link: connectors-database
 :link-type: ref
 :img-top: /_static/logo/category-database.svg
@@ -61,6 +50,17 @@ Filesystem
 :class-footer: sd-fs-5 sd-font-weight-bold
 +++
 Stream
+::::
+
+::::{grid-item-card}
+:link: connectors-api
+:link-type: ref
+:img-top: /_static/logo/category-api.svg
+:class-img-top: connector-logo
+:class-item: sd-fs-1 sd-text-center
+:class-footer: sd-fs-5 sd-font-weight-bold
++++
+API
 ::::
 
 ::::{grid-item-card}
@@ -111,6 +111,51 @@ Each row links to the connector page. Formats are listed in the
 | {ref}`SQLite <sqlite>` | ✅ | ✅ |
 | {ref}`Trino <trino>` | ✅ | ✅ |
 | {ref}`Turso <turso>` | ✅ | ✅ |
+
+### Filesystem
+
+| Connector | Source | Destination |
+|:----------|:------:|:-----------:|
+| {ref}`Azure Storage <azure-storage>` | ✅ | ✅ |
+| {ref}`Databricks files <dbfs>` | ✅ | ❌ |
+| {ref}`Delta Lake <deltalake>` | ✅ | ✅ |
+| {ref}`Dropbox <dropbox>` | ✅ | ❌ |
+| {ref}`File <file>` | ✅ | ✅ |
+| {ref}`FTP <ftp>` | ✅ | ❌ |
+| {ref}`Google Storage <gcs>` | ✅ | ✅ |
+| {ref}`Google Drive <gdrive>` | ✅ | ❌ |
+| {ref}`HDFS <hdfs>` | ✅ | ❌ |
+| {ref}`HTTP <http>` | ✅ | ❌ |
+| {ref}`Nextcloud <nextcloud>` | ✅ | ❌ |
+| {ref}`OneDrive <onedrive>` | ✅ | ❌ |
+| {ref}`Oracle Cloud <oracle-oci>` | ✅ | ❌ |
+| {ref}`Alibaba OSS <oss>` | ✅ | ❌ |
+| {ref}`Cloudflare R2 <r2>` | ✅ | ❌ |
+| {ref}`rsync <rsync>` | ✅ | ❌ |
+| {ref}`Amazon S3 <s3>` | ✅ | ✅ |
+| {ref}`SFTP <sftp>` | ✅ | ❌ |
+| {ref}`SharePoint <sharepoint>` | ✅ | ❌ |
+| {ref}`SMB <smb>` | ✅ | ❌ |
+| {ref}`WebDAV <webdav>` | ✅ | ❌ |
+| {ref}`WebHDFS <webhdfs>` | ✅ | ❌ |
+
+### Stream
+
+| Connector | Source | Destination |
+|:----------|:------:|:-----------:|
+| {ref}`AMQP <amqp>` | ✅ | - |
+| {ref}`IBM MQ <ibm-mq>` | ✅ | - |
+| {ref}`Apache Kafka <kafka>` | ✅ | - |
+| {ref}`Amazon Kinesis <kinesis>` | ✅ | - |
+| {ref}`mq-bridge <mq-bridge>` | ✅ | - |
+| {ref}`MQTT <mqtt>` | ✅ | - |
+| {ref}`NATS <nats>` | ✅ | - |
+| {ref}`Apache Pulsar <pulsar>` | ✅ | - |
+| {ref}`RabbitMQ <rabbitmq>` | ✅ | - |
+| {ref}`Redis Streams <redis-streams>` | ✅ | - |
+| {ref}`Amazon SQS <sqs>` | ✅ | - |
+| {ref}`WebSocket <websocket>` | ✅ | - |
+| {ref}`ZeroMQ <zeromq>` | ✅ | - |
 
 ### API
 
@@ -185,56 +230,12 @@ Each row links to the connector page. Formats are listed in the
 | {ref}`Zendesk <zendesk>` | ✅ | - |
 | {ref}`Zoom <zoom>` | ✅ | - |
 
-### Filesystem
-
-| Connector | Source | Destination |
-|:----------|:------:|:-----------:|
-| {ref}`Azure Storage <azure-storage>` | ✅ | ✅ |
-| {ref}`Databricks files <dbfs>` | ✅ | ❌ |
-| {ref}`Delta Lake <deltalake>` | ✅ | ✅ |
-| {ref}`Dropbox <dropbox>` | ✅ | ❌ |
-| {ref}`File <file>` | ✅ | ✅ |
-| {ref}`FTP <ftp>` | ✅ | ❌ |
-| {ref}`Google Storage <gcs>` | ✅ | ✅ |
-| {ref}`Google Drive <gdrive>` | ✅ | ❌ |
-| {ref}`HDFS <hdfs>` | ✅ | ❌ |
-| {ref}`HTTP <http>` | ✅ | ❌ |
-| {ref}`Nextcloud <nextcloud>` | ✅ | ❌ |
-| {ref}`OneDrive <onedrive>` | ✅ | ❌ |
-| {ref}`Oracle Cloud <oracle-oci>` | ✅ | ❌ |
-| {ref}`Alibaba OSS <oss>` | ✅ | ❌ |
-| {ref}`Cloudflare R2 <r2>` | ✅ | ❌ |
-| {ref}`rsync <rsync>` | ✅ | ❌ |
-| {ref}`Amazon S3 <s3>` | ✅ | ✅ |
-| {ref}`SFTP <sftp>` | ✅ | ❌ |
-| {ref}`SharePoint <sharepoint>` | ✅ | ❌ |
-| {ref}`SMB <smb>` | ✅ | ❌ |
-| {ref}`WebDAV <webdav>` | ✅ | ❌ |
-| {ref}`WebHDFS <webhdfs>` | ✅ | ❌ |
-
-### Stream
-
-| Connector | Source | Destination |
-|:----------|:------:|:-----------:|
-| {ref}`AMQP <amqp>` | ✅ | - |
-| {ref}`IBM MQ <ibm-mq>` | ✅ | - |
-| {ref}`Apache Kafka <kafka>` | ✅ | - |
-| {ref}`Amazon Kinesis <kinesis>` | ✅ | - |
-| {ref}`mq-bridge <mq-bridge>` | ✅ | - |
-| {ref}`MQTT <mqtt>` | ✅ | - |
-| {ref}`NATS <nats>` | ✅ | - |
-| {ref}`Apache Pulsar <pulsar>` | ✅ | - |
-| {ref}`RabbitMQ <rabbitmq>` | ✅ | - |
-| {ref}`Redis Streams <redis-streams>` | ✅ | - |
-| {ref}`Amazon SQS <sqs>` | ✅ | - |
-| {ref}`WebSocket <websocket>` | ✅ | - |
-| {ref}`ZeroMQ <zeromq>` | ✅ | - |
 
 ```{toctree}
 :maxdepth: 1
 :hidden:
-filesystem/index
 database/index
+filesystem/index
 stream/index
 api/index
 format/index

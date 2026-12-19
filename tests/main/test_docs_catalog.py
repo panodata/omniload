@@ -11,8 +11,8 @@ import pytest
 
 DOCS_ROOT = Path(__file__).resolve().parents[2] / "docs"
 CONNECT_ROOT = DOCS_ROOT / "connect"
-CATEGORIES = ("api", "database", "filesystem", "format", "stream")
-MATRIX_CATEGORIES = ("api", "database", "filesystem", "stream")
+CATEGORIES = ("database", "filesystem", "stream", "api", "format")
+MATRIX_CATEGORIES = ("database", "filesystem", "stream", "api")
 ANCHOR_RE = re.compile(r"^\(([^()\n]+)\)=\s*$", re.MULTILINE)
 CARD_LINK_RE = re.compile(r"^:link:\s*(\S+)\s*$", re.MULTILINE)
 REF_RE = re.compile(r"\{ref\}`([^`]+)`")
