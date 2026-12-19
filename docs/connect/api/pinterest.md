@@ -26,7 +26,6 @@ Pinterest source allows ingesting the following sources into separate tables:
 | Table           | PK | Inc Key | Inc Strategy | Details                                                                                                                                        |
 | --------------- | ----------- | --------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | [pins](https://developers.pinterest.com/docs/api/v5/pins-list)          | id | created_at     | merge             | Retrieves a list of pins.|
-| [boards](https://developers.pinterest.com/docs/api/v5/boards-list)      | id | created_at     | merge               | Retrieves a list of boards.
- |
+| [boards](https://developers.pinterest.com/docs/api/v5/boards-list)      | id | created_at     | merge               | Retrieves a list of boards. |
 
 Use these as `--source-table` parameter in the `omniload ingest` command.
