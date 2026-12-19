@@ -26,6 +26,7 @@ from dlt.sources.sql_database.helpers import (
 from sqlalchemy.engine import URL, make_url
 
 from omniload.error import ValidationError
+from omniload.util.network import host_for_url
 
 BACKEND_NAME = "adbcbridge"
 
@@ -104,7 +105,9 @@ def odbc_uri_from_url(url: URL | str) -> str:
     parts = ["Driver={" + driver + "};"]
     if family == "mssql":
         port = url.port or 1433
-        parts.append(_keyword("Server", f"{host},{port}"))
+        # The SQL Server ODBC driver expects an IPv6 literal in brackets
+        # before the comma-separated port.
+        parts.append(_keyword("Server", f"{host_for_url(host)},{port}"))
         if url.database:
             parts.append(_keyword("Database", url.database))
         if url.username:

@@ -36,5 +36,30 @@ A URI usually carries credentials. Pass it as an environment variable or
 secret in automated jobs rather than committing it to a repository.
 :::
 
+## IPv6 addresses
+
+Hostnames that resolve to IPv6 need no special syntax. When the host is an IPv6
+literal, enclose it in square brackets as required by RFC 3986, and place the
+port after the closing bracket:
+
+```text
+postgresql://admin:admin@[::1]:8837/web?sslmode=disable
+```
+
+Without a port, write the bracketed literal directly after the scheme's
+`://`, for example `redis://[2001:db8::1]`.
+
+The same syntax applies to connectors that take a host or broker address as a
+query parameter value, such as Kafka's `bootstrap_servers` and the `endpoint_url`
+of S3-compatible storage:
+
+```text
+kafka://?bootstrap_servers=[::1]:9092&group_id=test
+s3://?endpoint_url=http://[::1]:9000
+```
+
+If a client requires it, percent-encode the brackets in a query value as `%5B`
+and `%5D`.
+
 [dlt]: https://github.com/dlt-hub/dlt
 [SQLAlchemy]: https://www.sqlalchemy.org/

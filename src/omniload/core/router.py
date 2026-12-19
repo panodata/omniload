@@ -29,6 +29,7 @@ from dlt.sources.sql_database import BaseTableLoader
 from omniload.core.registry import SOURCE_CAPABILITIES
 from omniload.core.tablename import Defaults, TableName
 from omniload.error import ValidationError
+from omniload.util.network import host_for_url
 
 EXASOL_SESSION_SETUP = "ALTER SESSION SET TIME_ZONE = 'UTC'"
 # The backends Exasol is read with, the two the integration tests run. They read
@@ -541,7 +542,7 @@ class SqlSourceRouter:
                     "DRIVER": params.get("driver", ["ODBC Driver 18 for SQL Server"])[
                         0
                     ],
-                    "SERVER": f"{parsed_uri.hostname},{parsed_uri.port or 1433}",
+                    "SERVER": f"{host_for_url(parsed_uri.hostname or '')},{parsed_uri.port or 1433}",
                     "DATABASE": parsed_uri.path.lstrip("/"),
                 }
                 for k, v in params.items():

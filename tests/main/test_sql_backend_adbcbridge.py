@@ -62,6 +62,24 @@ def test_backend_is_a_cli_choice():
             "Driver={MySQL ODBC 9.4 Unicode Driver};Server=localhost;Port=3307;"
             "Database=shop;User=root;Password=pw;",
         ),
+        # IPv6 literals are unbracketed for PostgreSQL and MySQL, whose Server
+        # fields take the bare address, and bracketed before SQL Server's port.
+        (
+            "postgresql://user:secret@[2001:db8::1]:5433/shop",
+            "Driver={PostgreSQL Unicode};Server=2001:db8::1;Port=5433;"
+            "Database=shop;Uid=user;Pwd=secret;",
+        ),
+        (
+            "mssql://sa:pw@[2001:db8::1]:1433/master"
+            "?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes",
+            "Driver={ODBC Driver 18 for SQL Server};Server=[2001:db8::1],1433;"
+            "Database=master;Uid=sa;Pwd=pw;TrustServerCertificate=yes;",
+        ),
+        (
+            "mysql+pymysql://root:pw@[2001:db8::1]:3307/shop",
+            "Driver={MySQL ODBC 9.4 Unicode Driver};Server=2001:db8::1;Port=3307;"
+            "Database=shop;User=root;Password=pw;",
+        ),
     ],
 )
 def test_odbc_uri_is_derived_from_the_source_uri(uri, expected):

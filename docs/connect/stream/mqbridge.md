@@ -61,6 +61,10 @@ query parameters.
 The `--source-table` value supplies the topic-like field for the transport. An explicit
 `?topic=` / `?subject=` / `?queue=` / `?queue_url=` query parameter overrides it.
 
+Bracket an IPv6 literal in the authority, including in comma-separated broker lists such as
+`kafka+mqb://[2001:db8::1]:9092,[2001:db8::2]:9092?group_id=g` or a WebSocket listen address
+such as `websocket+mqb://[::]:8080`.
+
 The authority (the part before `?`) becomes the broker URL; the query string becomes the
 endpoint's config fields. **Kafka and NATS** accept a comma-separated host list in the
 authority for clusters/replicas (e.g. `kafka+mqb://b1:9092,b2:9092?group_id=g`). **MQTT and
