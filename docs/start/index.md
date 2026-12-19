@@ -11,7 +11,7 @@ that matches how you want to use it.
 :::{grid-item-card} Installation
 :link: installation
 :link-type: ref
-Install omniload with `uv` or `pip`, or run it on demand.
+Install the PyPI package or run the published container image.
 :::
 
 :::{grid-item-card} Quickstart
@@ -30,7 +30,6 @@ Call `run_ingest` from your own application.
 ```{toctree}
 :maxdepth: 1
 :hidden:
-install
 quickstart
 python-api
 ```

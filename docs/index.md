@@ -146,6 +146,7 @@ the way down. Kudos.
 :maxdepth: 1
 :hidden:
 start/index
+install/index
 concept/index
 feature/index
 connect/index
