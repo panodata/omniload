@@ -338,6 +338,21 @@ def test_mssql_a_uuid_is_no_incremental_key(mssql, level):
         batches(uri, schema, "uuid_keys", incremental=cursor, **options)
 
 
+@needs_mssql
+def test_mssql_a_rowversion_is_no_incremental_key(mssql):
+    """Refused in the first run, as the second could not send the stored bytes."""
+    uri, schema = mssql
+    execute(
+        uri,
+        f"CREATE TABLE {schema}.versions (id INT PRIMARY KEY, val ROWVERSION)",
+        f"INSERT INTO {schema}.versions (id) VALUES (1), (2)",
+    )
+    assert batches(uri, schema, "versions")[0].num_rows == 2
+    cursor = dlt.sources.incremental("val")
+    with pytest.raises(Exception, match="'val' is binary"):
+        batches(uri, schema, "versions", incremental=cursor)
+
+
 @needs_psqlodbc
 def test_postgresql_types_without_a_counterpart_load_as_its_text(postgresql):
     execute(
@@ -438,6 +453,13 @@ POSTGRESQL_CURSORS = {
         "2022-01-02 12:00:00+02:00",
         "2022-01-02 06:00:00-05:00",
         "2022-01-02 18:00:00+09:00",
+    ),
+    "uuid": (
+        "UUID",
+        "11111111-0000-4000-8000-00000000000a",
+        "aaaaaaaa-0000-4000-8000-00000000000a",
+        "ffffffff-0000-4000-8000-00000000000a",
+        "22222222-0000-4000-8000-00000000000a",
     ),
 }
 MSSQL_CURSORS = {

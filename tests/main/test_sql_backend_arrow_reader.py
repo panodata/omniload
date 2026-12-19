@@ -1034,12 +1034,14 @@ def test_text_is_a_cursor_only_where_it_sorts_alike(
     [
         ("mssql", mssql.UNIQUEIDENTIFIER()),
         ("mysql", sa.UUID()),
+        ("crate", sa.UUID()),
+        ("sqlite", sa.UUID()),
         ("mysql", mysql.ENUM("pending", "active", "done")),
         ("mysql", mysql.SET("pending", "active")),
     ],
 )
 def test_a_type_with_an_order_of_its_own_is_no_cursor(driver, family, sql_type, level):
-    """SQL Server and MariaDB compare the last group of a UUID first."""
+    """Only PostgreSQL is known to sort a UUID as its text."""
     driver(pa.record_batch({"val": ["active"], "id": [1]}))
     columns = {"val": sql_type, "id": sa.Integer}
 
@@ -1050,6 +1052,31 @@ def test_a_type_with_an_order_of_its_own_is_no_cursor(driver, family, sql_type, 
         )
 
     with pytest.raises(ValidationError, match="'val' loads as text"):
+        load("val")
+    assert len(load("id")) == 1
+
+
+@pytest.mark.parametrize("level", ["minimal", "full"])
+@pytest.mark.parametrize(
+    ("family", "sql_type", "arrow_type"),
+    [
+        ("mssql", mssql.ROWVERSION(), pa.binary(8)),
+        ("mssql", mssql.VARBINARY(8), pa.binary()),
+        ("postgresql", postgresql.BYTEA(), pa.large_binary()),
+    ],
+)
+def test_binary_is_no_cursor(driver, family, sql_type, arrow_type, level):
+    """The next run could not pass the stored bytes to the database."""
+    driver(pa.record_batch({"val": pa.array([b"12345678"], arrow_type), "id": [1]}))
+    columns = {"val": sql_type, "id": sa.Integer}
+
+    def load(cursor):
+        incremental = dlt.sources.incremental(cursor)
+        return list(
+            loader(columns, family, level=level, incremental=incremental).load_rows()
+        )
+
+    with pytest.raises(ValidationError, match="'val' is binary"):
         load("val")
     assert len(load("id")) == 1
 

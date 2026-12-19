@@ -269,6 +269,7 @@ class ArrowOdbcTableLoader(BaseTableLoader):
                     array, field = cast.column(0), cast.schema.field(0)
                 if self.cursor_column is not None and name == self.cursor_column.name:
                     _refuse_end_of_day(array, name)
+                    _refuse_binary_cursor(array, name)
                     _refuse_text_cursor(array, column, family)
             except (PyToArrowConversionException, pa.ArrowException, ValueError) as exc:
                 if isinstance(exc, ValidationError):
@@ -330,6 +331,25 @@ def _refuse_end_of_day(array: pa.Array, name: str) -> None:
         raise ValidationError(
             f"Column '{name}' holds a time of 24:00:00, which cannot be kept as the "
             "position of an incremental load. Use another incremental key."
+        )
+
+
+def _refuse_binary_cursor(array: pa.Array, name: str) -> None:
+    """Refuse a binary cursor column, such as a SQL Server ``rowversion``.
+
+    arrow-odbc binds every parameter as text, so the next run could not compare the
+    column with the bytes dlt stores.
+    """
+    arrow_type = array.type
+    if (
+        pa.types.is_binary(arrow_type)
+        or pa.types.is_large_binary(arrow_type)
+        or pa.types.is_fixed_size_binary(arrow_type)
+    ):
+        raise ValidationError(
+            f"Column '{name}' is binary, which the 'arrow_odbc' SQL backend cannot "
+            "resume an incremental load from. Use another incremental key, or "
+            "'--sql-backend pyarrow'."
         )
 
 

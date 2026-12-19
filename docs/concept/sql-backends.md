@@ -17,7 +17,8 @@ rows through one of dlt's table-loader backends, selected with
 Whatever the backend, SQLAlchemy still builds the query, so `--incremental-key`,
 `--interval-start`/`--interval-end`, `--sql-limit` and `--sql-exclude-columns`
 work the same way for all of them, and the `append` and `merge` strategies keep
-their cursor state as usual.
+their cursor state as usual. `arrow_odbc` refuses some types of column as the
+`--incremental-key`, as its section says.
 
 ## `adbcbridge`: ADBC over ODBC
 
@@ -154,8 +155,10 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
   `100`. Among them are a SQL Server `uniqueidentifier`, a PostgreSQL enum, `citext`,
   `interval`, `money` and a `numeric` over a domain, and under
   `--sql-reflection-level minimal` a `numeric` without a declared precision. A
-  PostgreSQL `uuid`, a boolean and a PostgreSQL bit string sort as their text does, and
-  are accepted.
+  PostgreSQL `uuid` or bit string sorts as its text does, and is accepted.
+- A binary column, such as a SQL Server `rowversion` or a PostgreSQL `bytea`, is
+  refused as the `--incremental-key`, since the backend cannot pass the stored position
+  back to the database. The `pyarrow` backend can.
 - A text column is accepted as the `--incremental-key` whatever its collation, and
   needs {ref}`one that sorts by code point <incremental-loading-text-key>`, as with the
   other backends.
