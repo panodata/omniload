@@ -226,20 +226,21 @@ tests/stream/              Stream connector tests
 tests/rsync/               Rsync connector tests
 ```
 
-Most source packages have an `api.py` entry class implementing
-`SourceProtocol.dlt_source()`, plus optional `adapter.py`, `helpers.py`,
-`model.py`, or `settings.py` modules. Register new sources in `sources` in
-`src/omniload/core/registry.py`; SQL source schemes go in `SQL_SOURCE_SCHEMES`
-and `SOURCE_CAPABILITIES` in the same module, so the factory routes them through
-`SqlSourceRouter`. SQL destinations subclass `GenericSqlDestination` from
-`src/omniload/target/model.py`, and other destinations implement
-`DestinationProtocol`. Register new destinations in `destinations` in
-`src/omniload/core/registry.py`. The filesystem family (`file://`, `s3://`,
-`gs://`, ...) comes from [dlt-filesystem] and is registered in the same
-registry; use its shared readers instead of adding a parallel file-format
-implementation.
-
-When adding a source or destination, read the closest existing connector first.
+- Most source packages have an `api.py` entry class implementing
+  `SourceProtocol.dlt_source()`, plus optional `adapter.py`, `helpers.py`,
+  `model.py`, or `settings.py` modules.
+- Register new sources in `sources` in `src/omniload/core/registry.py`. SQL source
+  schemes go in `SQL_SOURCE_SCHEMES` and `SOURCE_CAPABILITIES` in the same
+  module, so the factory routes them through `SqlSourceRouter`.
+- SQL destinations subclass `GenericSqlDestination` from
+  `src/omniload/target/model.py`; other destinations implement
+  `DestinationProtocol`. Register new destinations in `destinations` in
+  `src/omniload/core/registry.py`.
+- The filesystem family (`file://`, `s3://`, `gs://`, ...) comes from
+  [dlt-filesystem] and is registered in the same registry; use its shared
+  readers instead of adding a parallel file-format implementation.
+- When adding a source or destination, read the closest existing connector
+  first.
 
 ### Guidelines
 
