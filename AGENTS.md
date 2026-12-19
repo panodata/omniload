@@ -72,7 +72,8 @@ Useful for all projects.
   ## Solution
   How the problem gets solved.
   ## Details
-  Any other details.
+  Any other details. For example, inline a summary of findings from the
+  conversation that led to this PR.
   ## References
   - GH-xxx
   ```
@@ -81,7 +82,8 @@ Useful for all projects.
   ## About
   A short description of the feature.
   ## Details
-  Any other details.
+  Any other details. For example, inline a summary of findings from the
+  conversation that led to this PR.
   ## References
   - GH-xxx
   ```
