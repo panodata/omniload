@@ -31,7 +31,8 @@ time.
 
 Loading only changed rows cannot detect rows that disappeared from the source,
 so their existing destination rows remain. Use CDC when deletions must reach
-the destination.
+the destination. `scd2` is the exception: it reads the whole table on every run
+and also closes the records of deleted rows.
 
 See {ref}`Incremental loading <incremental-loading>` for the settings and each
 strategy's behaviour.
