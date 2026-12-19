@@ -10,6 +10,12 @@ omniload is a polyglot data loader built on [dlt]. It turns a source URI, a
 source table, and a destination URI into one repeatable load, from the command
 line or from Python.
 
+omniload provides the loading strategies built on [dlt]:
+{ref}`incremental loading <incremental-loading>`, which updates a destination
+from new or changed rows, and {ref}`change data capture (CDC)
+<change-data-capture>`, which mirrors a SQL source table including deletions.
+See {ref}`Loading strategies <loading-strategies>` to choose between them.
+
 [![Patchwork of omniload connector grids for API, database, filesystem, stream, and format connectors](media/connector-patchwork.webp){.landing-hero}](connect/index.md)
 
 ## Why omniload
@@ -29,8 +35,8 @@ options from your own application.
 
 :::{grid-item-card} Incremental by default when you need it
 Select new rows with an incremental key and choose how each run updates the
-destination: `replace`, `append`, `merge`, `delete+insert`, `scd2`, `upsert`,
-or `cdc`.
+destination: `replace`, `append`, `merge`, `delete+insert`, `scd2`, or `upsert`.
+Or mirror a SQL source table, including deletions, with `cdc`.
 :::
 
 :::{grid-item-card} Transforms on the way
@@ -67,8 +73,11 @@ omniload also includes these features:
 - **SQL backends.** Read SQL sources with SQLAlchemy, PyArrow, ConnectorX, or
   adbcbridge over ODBC. See [SQL backends](concept/sql-backends.md).
 - **Incremental loading.** Update the destination with `replace`, `append`,
-  `merge`, `delete+insert`, `scd2`, `upsert`, or `cdc`. See
+  `merge`, `delete+insert`, `scd2`, or `upsert`. See
   [Incremental loading](concept/incremental-loading.md).
+- **Change data capture.** Mirror a SQL source table exactly, including
+  deletions, with `cdc`. See
+  [Change data capture](concept/change-data-capture.md).
 - **Data masking and reshaping.** Mask sensitive columns with `--mask`. Reshape
   documents with `--reshape` using Python, jq, or Polars. See
   [Data masking](feature/mask/index.md) and
