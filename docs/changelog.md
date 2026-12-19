@@ -7,31 +7,33 @@
   and yields Arrow record batches, without Python rows in between. It is tested
   with CrateDB, Microsoft SQL Server, and PostgreSQL, and loads the values and
   types the `pyarrow` backend does, except for the differences the handbook lists.
-  Incremental keys, `append`, and `merge` work as with the other backends; `scd2`
-  is rejected. Use `--sql-odbc-uri` for other databases. Install the `arrow-odbc`
-  extra, part of `full`.
+  Incremental keys, `append`, and `merge` work as with the other backends, except
+  that some types of column are refused as the key. `scd2` is rejected. Use
+  `--sql-odbc-uri` for other databases. Install the `arrow-odbc` extra, part of
+  `full`.
 - SQL: Fixed the ODBC connection string `--sql-backend adbcbridge` derives for a
   password with a `}`, or with a `{` at its start, and for a user or database name
   with a `}`. For PostgreSQL and CrateDB, a password with a `%` or a `+` is no
   longer URL-decoded a second time.
 - SQL: Fixed `query:` sources with `--sql-backend adbcbridge` to no longer need
   the adbcBridge package, as they are read through SQLAlchemy.
-- SQL: Fixed the ODBC connection string derived from a PostgreSQL or CrateDB URI
-  to ask for TLS as libpq does. The driver's own default never asked for it, so
-  the session went unencrypted, and so did the password under cleartext
-  authentication. The string follows the URI's `sslmode`, that of a `cratedb://`
-  URI included, then `PGSSLMODE`, then `prefer`. CrateDB's `ssl=true` is at least
-  `require` and keeps a `PGSSLMODE` of `verify-ca` or `verify-full`.
+- SQL: Fixed the ODBC connection string `--sql-backend adbcbridge` derives from a
+  PostgreSQL or CrateDB URI to ask for TLS as libpq does; `arrow_odbc` derives the
+  same one. The driver's own default never asked for it, so the session went
+  unencrypted, and so did the password under cleartext authentication. The string
+  follows the URI's `sslmode`, that of a `cratedb://` URI included, then
+  `PGSSLMODE`, then `prefer`. CrateDB's `ssl=true` is at least `require` and keeps
+  a `PGSSLMODE` of `verify-ca` or `verify-full`.
 
   A mode in another case, such as `Require`, is sent in lower case. A mode outside
-  libpq's list now stops a CrateDB run, where psqlodbc before 18.00.0007 read most
-  such values as `disable` and connected without TLS; a PostgreSQL source already
-  failed on it in reflection.
-- SQL: Fixed the ODBC connection string derived from a PostgreSQL URI to honour a
-  host and port in the query string. Several hosts are refused and need
-  `--sql-odbc-uri`. For PostgreSQL and CrateDB, the driver on Windows no longer
-  changes newlines in text, and a user or database name the driver would read as
-  another is refused.
+  libpq's list now stops a CrateDB run with either ODBC backend, where psqlodbc
+  before 18.00.0007 read most such values as `disable` and connected without TLS; a
+  PostgreSQL source already failed on it in reflection.
+- SQL: Fixed the ODBC connection string `--sql-backend adbcbridge` derives from a
+  PostgreSQL URI to honour a host and port in the query string. Several hosts are
+  refused and need `--sql-odbc-uri`. For PostgreSQL and CrateDB, the driver on
+  Windows no longer changes newlines in text, and a user or database name the driver
+  would read as another is refused.
 - SQL: Fixed reading from a `postgres://` source URI, which failed with
   `NoSuchModuleError` because SQLAlchemy only knows the `postgresql` name.
 
