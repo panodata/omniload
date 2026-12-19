@@ -4,6 +4,12 @@
 
 - SQL: Fixed reading from a `postgres://` source URI, which failed with
   `NoSuchModuleError` because SQLAlchemy only knows the `postgresql` name.
+- ClickUp: Fixed `lists` and `tasks` leaving out every list inside a folder.
+  Existing `tasks` loads continue from their last `date_updated`, so run once
+  with `--interval-start` and `--interval-end` to load the older tasks from
+  folders.
+- ClickUp: Fixed a possible endless loop when a workspace has 100 spaces or more,
+  or a space has 100 lists or more outside folders.
 
 ## 2026/12/18 v0.27.0
 
