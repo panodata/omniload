@@ -43,6 +43,7 @@ podman run --rm -v "$PWD:/work" -w /work ghcr.io/panodata/omniload:latest \
 ::::
 
 The image also includes unixODBC with the PostgreSQL and Microsoft SQL Server
-ODBC drivers.
+ODBC drivers, and the `oracledb` driver for Oracle. The Oracle driver runs in
+thin mode, so it needs no Oracle client libraries.
 
 For managed compute services, see the {ref}`deployment guide <deploy>`.
