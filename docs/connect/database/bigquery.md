@@ -42,8 +42,13 @@ The same URI structure can be used both for sources and destinations. You can re
 
 ### Using the BigQuery emulator
 
-For local testing, set `BIGQUERY_EMULATOR_HOST` to the REST endpoint of a
-[goccy/bigquery-emulator](https://github.com/goccy/bigquery-emulator) server:
+Start a [goccy/bigquery-emulator](https://github.com/goccy/bigquery-emulator) server with `docker run`:
+
+```bash
+docker run -d --rm -p 9050:9050 ghcr.io/goccy/bigquery-emulator:latest --project=test
+```
+
+For local testing, set `BIGQUERY_EMULATOR_HOST` to the REST endpoint:
 
 ```bash
 export BIGQUERY_EMULATOR_HOST=http://localhost:9050
