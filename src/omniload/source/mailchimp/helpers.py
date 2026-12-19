@@ -9,6 +9,8 @@ import dlt
 
 from omniload.util.time import ensure_datetime_utc
 
+EARLY_START = "1970-01-01T00:00:00+00:00"
+
 
 def fetch_paginated(
     session,
@@ -105,6 +107,26 @@ def create_merge_resource(
 
     start_value = _interval_bound(start_date)
     end_value = _interval_bound(end_date, end=True)
+    if end_value is not None and start_value is None:
+        start_value = EARLY_START
+    interval_load = start_value is not None or end_value is not None
+
+    def fetch_items() -> Iterator[dict[str, Any]]:
+        url = f"{base_url}/{path}"
+        yield from fetch_paginated(session, url, auth, data_key=key)
+
+    if not interval_load:
+        # Without an interval, merge every row so records whose cursor is a
+        # creation or send time are still updated.
+        @dlt.resource(
+            name=name,
+            write_disposition="merge",
+            primary_key=pk,
+        )
+        def fetch_all() -> Iterator[dict[str, Any]]:
+            yield from fetch_items()
+
+        return fetch_all
 
     @dlt.resource(
         name=name,
@@ -122,8 +144,7 @@ def create_merge_resource(
     ) -> Iterator[dict[str, Any]]:
         # dlt applies the interval to every item and keeps the cursor stable for the
         # whole load, so unsorted API responses cannot drop older rows mid-run.
-        url = f"{base_url}/{path}"
-        yield from fetch_paginated(session, url, auth, data_key=key)
+        yield from fetch_items()
 
     return fetch_data
 
