@@ -328,41 +328,24 @@ class MondayClient:
             for webhook in webhooks:
                 yield normalize_dict(webhook)
 
-    def get_updates(
-        self,
-        limit: int = MAX_PAGE_SIZE,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-    ) -> Iterator[Dict[str, Any]]:
+    def get_updates(self, limit: int = MAX_PAGE_SIZE) -> Iterator[Dict[str, Any]]:
         """
         Fetch updates from Monday.com API with pagination.
 
-        The API date filters apply to creation date and must be used together.
-        Callers that need update-time filtering should omit both and filter the
-        returned rows themselves.
+        The API date filters apply to creation date, while the resource uses
+        ``updated_at`` as its cursor, so the source reads every page and lets dlt
+        apply the interval.
 
         Args:
             limit: Number of results per page (max 100)
-            start_date: Optional creation-date lower bound in YYYY-MM-DD format
-            end_date: Optional creation-date upper bound in YYYY-MM-DD format
 
         Yields:
             Dict containing update data
         """
-        if bool(start_date) != bool(end_date):
-            raise ValueError(
-                "Monday updates require both start_date and end_date, or neither"
-            )
-
         page = 1
         page_limit = min(limit, MAX_PAGE_SIZE)
         while True:
             variables: Dict[str, Any] = {"limit": page_limit, "page": page}
-            if start_date:
-                variables["from_date"] = start_date
-            if end_date:
-                variables["to_date"] = end_date
-
             data = self._execute_query(UPDATES_QUERY, variables)
             updates = data.get("updates", [])
 

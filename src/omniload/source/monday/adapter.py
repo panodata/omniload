@@ -11,6 +11,8 @@ from dlt.sources import DltResource
 
 from .helpers import MondayClient, date_bound, normalize_dict
 
+EARLY_START = "1970-01-01T00:00:00Z"
+
 
 @dlt.source(max_table_nesting=0, name="monday_source")
 def monday_source(
@@ -34,6 +36,8 @@ def monday_source(
     monday_client = MondayClient(api_token)
     start_bound = date_bound(start_date)
     end_bound = date_bound(end_date, end=True)
+    if end_bound is not None and start_bound is None:
+        start_bound = EARLY_START
 
     @dlt.resource(
         name="account",

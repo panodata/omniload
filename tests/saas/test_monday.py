@@ -179,7 +179,7 @@ def test_updates_merge_two_runs_keeps_edited_older_updates(tmp_path, monkeypatch
     assert FakeMondayClient.instances[-1].calls == [{}]
 
 
-def test_updates_client_paginates_and_pairs_date_bounds():
+def test_updates_client_paginates():
     client = MondayClient.__new__(MondayClient)
     calls = []
 
@@ -193,17 +193,13 @@ def test_updates_client_paginates_and_pairs_date_bounds():
         return {"updates": []}
 
     client._execute_query = fake_execute
-    rows = list(
-        client.get_updates(limit=1, start_date="2024-02-01", end_date="2024-02-29")
-    )
+    rows = list(client.get_updates(limit=1))
     assert [row["id"] for row in rows] == ["1", "2"]
     assert calls == [
-        {"limit": 1, "page": 1, "from_date": "2024-02-01", "to_date": "2024-02-29"},
-        {"limit": 1, "page": 2, "from_date": "2024-02-01", "to_date": "2024-02-29"},
-        {"limit": 1, "page": 3, "from_date": "2024-02-01", "to_date": "2024-02-29"},
+        {"limit": 1, "page": 1},
+        {"limit": 1, "page": 2},
+        {"limit": 1, "page": 3},
     ]
-    with pytest.raises(ValueError, match="both start_date and end_date"):
-        list(client.get_updates(start_date="2024-02-01"))
 
 
 def test_replace_table_refuses_interval():
@@ -213,3 +209,23 @@ def test_replace_table_refuses_interval():
             "account",
             interval_start=datetime(2024, 2, 1),
         )
+
+
+@pytest.mark.parametrize("resource", ["boards", "updates"])
+def test_end_only_interval_loads_up_to_end(tmp_path, monkeypatch, resource):
+    rows = [
+        {"id": "1", "updated_at": "2024-01-15T00:00:00Z"},
+        {"id": "2", "updated_at": "2024-02-15T00:00:00Z"},
+        {"id": "3", "updated_at": "2024-03-15T00:00:00Z"},
+    ]
+    FakeMondayClient.boards = rows
+    FakeMondayClient.updates = rows
+
+    _, loaded = _run_monday(
+        tmp_path,
+        monkeypatch,
+        resource,
+        end_date="2024-02-29",
+    )
+
+    assert sorted(row[0] for row in loaded) == ["1", "2"]

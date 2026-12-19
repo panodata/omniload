@@ -235,8 +235,8 @@ query ($board_id: ID!) {
 
 # GraphQL query for fetching updates
 UPDATES_QUERY = """
-query ($limit: Int!, $page: Int!, $from_date: String, $to_date: String) {
-    updates(limit: $limit, page: $page, from_date: $from_date, to_date: $to_date) {
+query ($limit: Int!, $page: Int!) {
+    updates(limit: $limit, page: $page) {
         id
         body
         text_body

@@ -60,7 +60,9 @@ Use these as `--source-table` parameter in the `omniload ingest` command.
 
 `boards` and `updates` use `updated_at` as their incremental cursor and honour
 `--interval-start` and `--interval-end`. A date-only interval end covers the
-whole day.
+whole day. Without an interval they merge by default, so
+`--incremental-strategy replace` is ignored and boards deleted in Monday stay in
+the destination until `--full-refresh`.
 
 The Monday `updates` API filters on creation date when given `from_date` and
 `to_date`, which cannot detect an older update edited since the previous run.
