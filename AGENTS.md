@@ -15,17 +15,19 @@ Useful for all projects.
 - Prefer small, focused changes. Leave touched code better than you found it.
 - Keep this file current when project conventions change.
 
-## Gathering Context
+### Gathering Context
 
-Code alone is not enough. After reading it, either in a `src/` directory, or
-sometimes on the root folder, also take the documentation into consideration,
-mostly stored into a folder called `docs/` or `doc/`.
+- Code alone is not enough. After reading it, either in a `src/` directory, or
+  sometimes on the root folder, also take the documentation into consideration,
+  mostly stored into a folder called `docs/` or `doc/`.
+- When applicable, to gather more information, also read the project's
+  issue tracker, pending and historic pull requests, or other resources.
 
 ### Human Communications
 
 - Identify yourself as an author. If the file `$HOME/.config/agent-name`
   exists, read the author name from it. From now on, interpolate it into
-  the [author] placeholder variable.
+  the `[author]` placeholder variable.
 - Write any prose in concise language and active voice; avoid yapping
   and filler. Dial down temperature and verboseness.
 - Write so the reader can quickly understand the matter or issue without
