@@ -417,7 +417,10 @@ def test_interval_load_with_field_selection_requests_timestamps(tmp_path, monkey
     ]
     requested_columns = []
 
-    def fake_paginate(instance, access_token, endpoint, params=None, page_size=100):
+    def fake_paginate(
+        instance, access_token, endpoint, params: dict | None = None, page_size=100
+    ):
+        assert params is not None
         requested_columns.append(json.loads(params["cols"]))
         yield rows
 
