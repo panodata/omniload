@@ -166,10 +166,17 @@ deploy/index
 :hidden:
 :glob:
 contributing/index
-decisions/*
 changelog
 contributors
 backlog
+```
+
+```{toctree}
+:caption: ADR
+:maxdepth: 1
+:hidden:
+decisions/ADR-001-stage-remote-file-databases
+decisions/ADR-002-filesystem-run-option-ownership
 ```
 
 [dlt]: https://github.com/dlt-hub/dlt
