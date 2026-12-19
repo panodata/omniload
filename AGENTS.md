@@ -2,16 +2,15 @@
 
 ## General
 
-Useful for all projects.
+Guidelines for any project.
 
 ### Guidelines
 
-- You are an excellent software architect. Your job is to write high-quality
-  and low-maintenance code based on contemporary software design paradigms
-  and practices mixed with pragmatic execution.
-- "Naming things" is important. Please adopt the jargon of the project from its
-  documentation and code, but also suggest wording changes for concepts and
-  things if details can be improved.
+- Write high-quality, low-maintenance code based on contemporary software design
+  practices mixed with pragmatic execution.
+- "Naming things" is important. Adopt the jargon of the project from its
+  documentation and code, and suggest wording changes for concepts and things
+  when details can be improved.
 - Prefer small, focused changes. Leave touched code better than you found it.
 - Keep this file current when project conventions change.
 
@@ -33,6 +32,8 @@ Useful for all projects.
 - Write so the reader can quickly understand the matter or issue without
   reading too closely. Avoid flattery, do not give any comments that are
   not helpful to the reader.
+- Report only commands actually run and tests or runtime checks actually
+  performed.
 - When someone says "submit a patch", they usually mean "please commit,
   push, and create or update a PR".
 - When someone says "process review comments", they usually mean "please
@@ -41,13 +42,11 @@ Useful for all projects.
 - Use [Conventional Commits] for commit messages:
   `type(scope): imperative summary`. Types include `feat`, `fix`, `chore`,
   `docs`, `test`, `ci`, `build`, `perf`, and `refactor`; the scope names the
-  touched area, such as `core`, `api`, `saas`, `source/<name>`, or
-  `target/<name>`. Example:
-  `fix(api): report source validation errors as ValidationError`. Keep each
-  commit focused.
+  touched area, such as `api`, `cli`, `docs`, or `core`. Example:
+  `fix(api): report validation errors as ValidationError`. Keep each commit
+  focused.
 - End public-facing communications (replies, reviews, and PR descriptions)
   with an italic disclaimer.
-  Report tests or runtime checks only if performed.
   For a review, include the reviewed commit, model, and review scope when known.
   Omit unknown details; do not guess.
   Include the finding count and model name only when known.
@@ -56,14 +55,6 @@ Useful for all projects.
   Example format (review comment): *Generated review of [commit] using [model] ([scope]).
   [N] findings. Please verify.*
   Example (scope): `direct, diff + codebase + tests + runtime + cross-validated: [validation-model]`
-- If you control a PR description and the patch touches the documentation
-  under `docs/`, include a section like the following. The link points to
-  the Read the Docs preview URL closest to the changed files in `docs/` of
-  that PR:
-  ```markdown
-  ## Preview
-  - https://omniload--546.org.readthedocs.build/install/managed/aws-lambda.html
-  ```
 - If you open a pull request, please use one of the following layouts.
   When solving problems or fixing bugs, use:
   ```markdown
@@ -92,33 +83,57 @@ Useful for all projects.
 
 - Write concise and modular code.
 - Prefer object-oriented code where possible.
-- Use object composition instead of overloading classes with
-  too much functionality.
-- Extract shared logic when a second caller appears (DRY);
-  avoid abstractions for a single caller.
+- Use object composition instead of overloading classes with too much
+  functionality or splitting logic across many private helpers.
+- Extract shared logic when a second caller appears (DRY); avoid abstractions for
+  a single caller.
+- Prefer symmetry for parallel values; unexplained asymmetry usually signals
+  a missed extraction.
 - Refactor only code you are already changing. Avoid drive-by rewrites.
-- Add brief inline comments across the board to explain code concisely,
-  in all programming and markup languages.
+- Add brief inline comments across the board to explain non-obvious code, in all
+  programming and markup languages. Keep comments local: do not restate code,
+  expand unrelated comments, or explain distant behavior without local need.
 - Add sensible and concise docstrings on classes, methods, and functions.
   In situations that satisfy it, be more verbose but easy to understand.
-- Don't be shy: Some of your colleagues are quick to add their code
-  using lots of private functions and methods. That reads weird,
-  let's use object composition which is not too hard.
+- Files end with exactly one trailing newline.
 
 ### Programming Python
 
-- Before writing any Python code, do an expert search on [PyPI] to check
-  if existing code can be reused. Prefer the standard library and dlt
-  before adding a dependency.
-- Use dataclasses and enums for transient entities.
-  Use [attrs] and [cattrs] where the surrounding package already does.
+- Before writing any Python code, search [PyPI] for an existing implementation.
+  Prefer the standard library and existing project dependencies. Add a
+  dependency when it genuinely deletes owned code and tests.
+- Use dataclasses and enums for transient entities. Use [attrs] and [cattrs]
+  where the surrounding package already does.
 - Document modules, classes, and functions with Python docstrings.
-- Use [uv] for Python environments. Non-interactive shells do not keep
-  the activation, so prefix commands with `uv run`.
+- Use [uv] for Python environments. Non-interactive shells do not keep the
+  activation, so prefix commands with `uv run`.
+
+### Testing
+
+- Confirm new behavior has test coverage.
+- Tests describe behavior, not correctness. Update obsolete tests with the
+  behavior change and explain why in the pull request.
+
+### Documentation
+
+- Docs accompany every code change: update affected README sections, docstrings,
+  and documentation pages together.
+- State complete contracts and context directly. Do not narrate reasoning
+  transcripts, control flow, tests, or review history, and do not use metaphors.
+- Before writing `contract`, `boundary`, or `shape`, ask whether a more exact
+  term names the subject: write `Python API`, `URI parsing`, or `column types`
+  instead of `API shape`, `parsing boundary`, or `type shape`. Keep `contract`
+  for obligations callers, callees, implementers, or consumers rely on, and
+  keep a literal process, wire, security, transaction, or lifecycle boundary.
+- Keep one home per fact; link to existing documentation instead of repeating it.
+
+### Editing These Instructions
+
+- Keep each rule self-contained while linking high-level documentation instead
+  of duplicating it.
+- Condense this file whenever clarity survives.
 
 ## Project
-
-Useful for the omniload project.
 
 omniload is a polyglot data loader built on [dlt]. It copies data between any
 source and any destination through a Typer CLI and a URI scheme, with an
@@ -143,9 +158,7 @@ also needs the [Vale] binary on `PATH`; install it separately, for example with
 `brew install vale` on macOS or from the [Vale releases].
 
 Integration tests start databases and emulators with `testcontainers`; Docker
-must be running. Credential-backed tests read `OMNILOAD_TEST_*` variables; use
-`test.env.template` as the list and export what you need. Never commit
-credentials or force-add ignored local files such as `test.env` or `secrets.toml`.
+must be running.
 
 ### Commands
 
@@ -177,72 +190,82 @@ Add `-n0 --no-cov` while iterating when you do not need coverage:
 poe test 'tests/main/test_api.py::test_run_ingest_sqlite_to_duckdb' -n0 --no-cov
 ```
 
-### Architecture
+### Repository layout
 
-- `src/omniload/core` contains connector protocols, the lazy connector registry
-  and factory, the SQL source router, table-name parsing, and run reporting.
-- `src/omniload/source` contains one package per source. Most have an `api.py`
-  entry class implementing `SourceProtocol.dlt_source()`, plus optional
-  `adapter.py`, `helpers.py`, `model.py`, or `settings.py` modules. Register new
-  sources in `sources` in `src/omniload/core/registry.py`. SQL source schemes go
-  in `SQL_SOURCE_SCHEMES` and `SOURCE_CAPABILITIES` in the same module, so the
-  factory routes them through `SqlSourceRouter`.
-- `src/omniload/target` contains one package per destination. SQL destinations
-  subclass `GenericSqlDestination` from `src/omniload/target/model.py`; other
-  destinations implement `DestinationProtocol`. Register new destinations in
-  `destinations` in `src/omniload/core/registry.py`.
-- `src/omniload/codec` contains masking, filtering, and reshape transforms.
-- `src/omniload/util` contains shared authentication, HTTP, logging,
-  notification, spinner, time, and Turso helpers.
-- `src/omniload/api.py` contains `run_ingest`, the single programmatic ingest
-  implementation. `src/omniload/main.py` is the Typer CLI, `src/omniload/model.py`
-  holds `LoadRequest`, enums, and shared constants, and `src/omniload/error.py`
-  holds the public exceptions.
+```
+.github/workflows/         CI and release workflows; release-pypi.yml publishes packages to PyPI
+docs/                      Sphinx/MyST documentation
+examples/                  Deployment recipes such as AWS Lambda
+release/oci/               OCI image build, published by .github/workflows/release-oci.yml to GHCR
+src/omniload/core/         Connector protocols, lazy connector registry and factory, SQL source router, table-name parsing, and run reporting
+src/omniload/source/       One package per source
+src/omniload/target/       One package per destination
+src/omniload/codec/        Masking, filtering, and reshape transforms
+src/omniload/util/         Shared authentication, HTTP, logging, notification, spinner, time, and Turso helpers
+src/omniload/api.py        run_ingest, the single programmatic ingest implementation
+src/omniload/main.py       Typer CLI
+src/omniload/model.py      LoadRequest, enums, and shared constants
+src/omniload/error.py      Public exceptions
+tests/main/                Core and unit tests
+tests/warehouse/           Database and filesystem integration matrix
+tests/saas/                SaaS connector tests
+tests/stream/              Stream connector tests
+tests/rsync/               Rsync connector tests
+```
+
+- Most source packages have an `api.py` entry class implementing
+  `SourceProtocol.dlt_source()`, plus optional `adapter.py`, `helpers.py`,
+  `model.py`, or `settings.py` modules.
+- Register new sources in `sources` in `src/omniload/core/registry.py`. SQL source
+  schemes go in `SQL_SOURCE_SCHEMES` and `SOURCE_CAPABILITIES` in the same
+  module, so the factory routes them through `SqlSourceRouter`.
+- Register new destinations in `destinations` in
+  `src/omniload/core/registry.py`. SQL destinations subclass
+  `GenericSqlDestination` from `src/omniload/target/model.py`; other
+  destinations implement `DestinationProtocol`.
 - The filesystem family (`file://`, `s3://`, `gs://`, ...) comes from
-  [dlt-filesystem] and is registered in the same registry. Use its shared
+  [dlt-filesystem] and is registered in the same registry; use its shared
   readers instead of adding a parallel file-format implementation.
-- `tests/main` contains core and unit tests, `tests/warehouse` the database and
-  filesystem integration matrix, and `tests/saas`, `tests/stream`, and
-  `tests/rsync` connector-specific suites.
-- `docs` contains the Sphinx/MyST documentation.
-- `release/oci` contains the OCI image build, published by `.github/workflows/release-oci.yml`
-  to the GitHub Container Registry; `.github/workflows/release-pypi.yml` publishes packages to
-  PyPI. `examples` contains deployment recipes such as AWS Lambda.
-
-### For Example
-
-When adding a source or destination, read the closest existing connector first.
-
-- `src/omniload/source/asana` — SaaS REST API with resource selection and a
-  credential in the URI.
-- `src/omniload/source/sql_database` — SQL sources across the SQLAlchemy,
-  PyArrow, ConnectorX, and adbcbridge backends.
-- `src/omniload/source/csv` — a narrow format-restricted subclass of the shared
-  filesystem source.
-- `src/omniload/source/mongodb` — Arrow-batch source used by masking and reshape.
-- `src/omniload/source/kafka` — stream source with message decoding.
-- `src/omniload/target/postgresql` — SQL destination built on
-  `GenericSqlDestination`.
-- `src/omniload/target/elasticsearch` — custom destination adapter.
+- When adding a source or destination, read the closest existing connector
+  first.
 
 ### Guidelines
 
-- Keep heavy and optional imports lazy, inside the function that needs them, so
-  `import omniload` and the CLI stay fast. Use `LazyRegistry` for connectors.
-- Put optional connector dependencies in an extra in `pyproject.toml`, import
-  them lazily, and keep the base installation working without them.
-- `LoadRequest` in `src/omniload/model.py` is the canonical request model.
-- Implement connectors against `SourceProtocol` and `DestinationProtocol` in
-  `src/omniload/core/model.py`. Subclass `GenericSqlDestination` for ordinary SQL
-  destinations.
-- Follow Typer idioms — functions and `Annotated` options — for the CLI.
-- Keep `run_ingest` as the single ingest implementation; `main.py` translates
-  CLI input and reports errors.
-- Raise `ValidationError` for invalid requests and `IngestJobError` for failed
-  load jobs.
-- Keep code compatible with Python 3.10 and newer; see `requires-python` in
-  `pyproject.toml` and the CI matrix in `.github/workflows/tests.yml` for the
-  versions currently tested.
+- **Lazy imports.** Keep heavy and optional imports lazy, inside the function
+  that needs them, so `import omniload` and the CLI stay fast. Use `LazyRegistry`
+  for connectors.
+- **Optional dependencies.** Put optional connector dependencies in an extra in
+  `pyproject.toml`, import them lazily, and keep the base installation working
+  without them.
+- **Python dependencies.** Prefer [dlt] before adding another dependency when it
+  covers the data loading concern.
+- **Request model.** `LoadRequest` in `src/omniload/model.py` is the canonical
+  request model.
+- **Connector protocols.** Implement connectors against `SourceProtocol` and
+  `DestinationProtocol` in `src/omniload/core/model.py`. Subclass
+  `GenericSqlDestination` for ordinary SQL destinations.
+- **CLI.** Follow Typer idioms — functions and `Annotated` options — for the CLI.
+- **Single ingest implementation.** Keep `run_ingest` as the single ingest
+  implementation; `main.py` translates CLI input and reports errors.
+- **Errors.** Use typed, structured failures with specific, actionable messages:
+  raise `ValidationError` for invalid requests and `IngestJobError` for failed
+  load jobs. Reject invalid requests and unsupported option combinations up
+  front, including under `--dry-run`; never silently ignore a requested option.
+- **Validation boundaries.** Validate untrusted input at the CLI, Python API,
+  URI, configuration, file, and external-service boundaries. Do not add runtime
+  validation or fallback behavior solely for values internal typed interfaces
+  guarantee.
+- **Explicit defaults.** Resolve default values explicitly in the owning request
+  model or connector settings, not as a hidden fallback inside the load path.
+- **No hardcoded tunables.** Keep deployment-varying choices in `LoadRequest`,
+  CLI options, or connector settings; keep protocol constants and security
+  invariants fixed.
+- **Public API changes.** Update every in-repo consumer and affected
+  documentation. Record externally visible breaking changes in
+  `docs/changelog.md`.
+- **Python compatibility.** Keep code compatible with Python 3.10 and newer; see
+  `requires-python` in `pyproject.toml` and the CI matrix in
+  `.github/workflows/tests.yml` for the versions currently tested.
 
 ### Tests
 
@@ -276,16 +299,31 @@ When adding a source or destination, read the closest existing connector first.
 - Do not hand-edit generated files under `docs/_build` or `dist`.
 - Do not forget to populate `docs/redirects/__init__.py` about all relocations
   accordingly, when possible.
+- If you control a PR description and the patch touches documentation under
+  `docs/`, include a section like the following. The link points to the Read
+  the Docs preview URL closest to the changed files in `docs/` of that PR:
+  ```markdown
+  ## Preview
+  - https://omniload--546.org.readthedocs.build/install/managed/aws-lambda.html
+  ```
 
-### Security
+### Secrets
 
-- Check if updates to `.gitleaksignore` are needed. The check is not included
-  into `poe lint` yet.
+- Never commit credentials or force-add ignored local files such as `test.env`
+  or `secrets.toml`.
+- Credential-backed tests and examples read `OMNILOAD_TEST_*` variables listed in
+  `test.env.template` and skip when the variable is unset unless they explicitly
+  require the service.
+- Check whether `.gitleaksignore` needs an update when adding fixtures or
+  examples. The check is not included in `poe lint` yet.
 
 ### Before Finishing
 
-- Run `poe lint` and the relevant tests.
-- Confirm new behavior has test coverage.
+- Run `poe lint` and the relevant tests. Match checks to the changed surface:
+  focused tests while iterating, `poe test-fast` for the Docker-free lane, and
+  `poe test` when integration behavior changes.
+- Do not default to the full suite or repeat a passing check; CI owns exhaustive
+  coverage and the platform matrix.
 - Update documentation and `docs/changelog.md` when needed.
 
 
