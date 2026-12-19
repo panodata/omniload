@@ -8,6 +8,7 @@ import dlt
 from omniload.core.tablename import three_level
 from omniload.target.model import GenericSqlDestination
 from omniload.util.bigquery import (
+    configure_emulator_destination,
     emulator_credentials,
     emulator_enabled,
     ensure_emulator_compatibility,
@@ -72,6 +73,7 @@ class BigQueryDestination(GenericSqlDestination):
 
         if emulator_enabled():
             ensure_emulator_compatibility()
+            configure_emulator_destination(True)
             credentials = emulator_credentials(project_id)
             # The emulator does not support sessions or multi-statement transactions.
             kwargs.setdefault("use_transactions_for_sql_jobs", False)

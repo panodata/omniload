@@ -56,11 +56,14 @@ def dbengine(uri: str, **kwargs: Any) -> sa.Engine:
     # CrateDB does not support transaction control and rejects ROLLBACK.
     if str(uri).startswith("cratedb://"):
         kwargs.setdefault("isolation_level", "AUTOCOMMIT")
-    engine = sa.create_engine(uri, **kwargs)
     from omniload.util.bigquery import emulator_enabled, ensure_emulator_compatibility
 
-    if str(uri).startswith("bigquery://") and emulator_enabled():
+    is_bigquery_emulator = str(uri).startswith("bigquery://") and emulator_enabled()
+    if is_bigquery_emulator:
+        # create_engine calls sqlalchemy-bigquery's client builder immediately.
         ensure_emulator_compatibility()
+    engine = sa.create_engine(uri, **kwargs)
+    if is_bigquery_emulator:
         _adapt_bigquery_emulator_engine(
             engine, sa.engine.make_url(str(uri)).host or "test"
         )

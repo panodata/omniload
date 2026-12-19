@@ -194,6 +194,35 @@ def test_athena_refuses_jsonl_with_staging_format_suggestions(source_db, dry_run
     )
 
 
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_bigquery_emulator_refuses_other_loader_formats(
+    source_db, monkeypatch, dry_run
+):
+    monkeypatch.setenv("BIGQUERY_EMULATOR_HOST", "http://127.0.0.1:9")
+    with pytest.raises(
+        ValidationError, match="BigQuery emulator loads JSONL files only"
+    ):
+        _ingest(
+            source_db,
+            "bigquery://test",
+            dest_table="dataset.people",
+            loader_file_format="parquet",
+            dry_run=dry_run,
+        )
+
+
+@pytest.mark.parametrize("loader_file_format", [None, "jsonl"])
+def test_bigquery_emulator_accepts_jsonl(source_db, monkeypatch, loader_file_format):
+    monkeypatch.setenv("BIGQUERY_EMULATOR_HOST", "http://127.0.0.1:9")
+    _ingest(
+        source_db,
+        "bigquery://test",
+        dest_table="dataset.people",
+        loader_file_format=loader_file_format,
+        dry_run=True,
+    )
+
+
 def test_direct_loading_does_not_use_staging_formats(source_db, tmp_path, monkeypatch):
     _capabilities(monkeypatch, supported_staging_file_formats=["insert_values"])
     with pytest.raises(ValidationError) as exc:

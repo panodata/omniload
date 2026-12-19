@@ -768,6 +768,12 @@ def custom_query_tests():
             if source_connection_url.startswith("bigquery://")
             else ":interval_start"
         )
+        # The emulator cannot parse year 1 from datetime.min as a query parameter.
+        initial_interval_start = (
+            {"interval_start": "2000-01-01"}
+            if source_connection_url.startswith("bigquery://")
+            else {}
+        )
 
         def run():
             result = invoke_ingest_command(
@@ -779,6 +785,7 @@ def custom_query_tests():
                 inc_key="updated_at",
                 primary_key="id",
                 run_in_subprocess=True,
+                **initial_interval_start,
             )
             assert result.exit_code == 0, result.stderr
 

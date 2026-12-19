@@ -38,7 +38,7 @@ from omniload.model import (
     SqlBackend,
     SqlReflectionLevel,
 )
-from omniload.util.bigquery import emulator_enabled
+from omniload.util.bigquery import configure_emulator_destination, emulator_enabled
 
 if TYPE_CHECKING:
     from dlt.common.pipeline import LoadInfo
@@ -641,6 +641,7 @@ def _assemble_and_run(
         raise
     except (NotImplementedError, ValueError) as exc:
         raise ValidationError(str(exc)) from exc
+    configure_emulator_destination(factory.destination_scheme == "bigquery")
     on_destination(destination)
 
     if dest_table_was_defaulted and getattr(
@@ -825,6 +826,15 @@ def _assemble_and_run(
         refresh="drop_resources" if jr.full_refresh else None,  # ty: ignore[invalid-argument-type]
     )
     validate_loader_file_format(pipeline, loader_file_format)
+
+    if factory.destination_scheme == "bigquery" and emulator_enabled():
+        if loader_file_format not in (None, LoaderFileFormat.jsonl):
+            raise ValidationError(
+                "The BigQuery emulator loads JSONL files only; omit "
+                "'--loader-file-format' or pass 'jsonl', or unset "
+                "BIGQUERY_EMULATOR_HOST."
+            )
+        loader_file_format = LoaderFileFormat.jsonl
 
     if jr.filesystem_incremental and is_pipelines_dir_temp:
         from dlt.common.destination.client import WithStateSync
@@ -1306,10 +1316,6 @@ def _assemble_and_run(
             and factory.source_scheme in JSON_RETURNING_SOURCES
         ):
             loader_file_format = None
-
-        # The BigQuery emulator's parquet upload fails; newline JSON loads reliably.
-        if factory.destination_scheme == "bigquery" and emulator_enabled():
-            loader_file_format = LoaderFileFormat.jsonl
 
     if not supports_merge:
         merging = _first_merging_resource(dlt_source, write_disposition)

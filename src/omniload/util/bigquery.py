@@ -25,11 +25,18 @@ EMULATOR_HOST_ENV = "BIGQUERY_EMULATOR_HOST"
 _DEFAULT_PROJECT = "test"
 _EMULATOR_CREDENTIAL_PLACEHOLDER = "emulator"  # noqa: S105
 _configured = False
+_emulator_destination = False
 
 
 def emulator_enabled() -> bool:
     """Return whether the BigQuery emulator endpoint is configured."""
     return bool(os.environ.get(EMULATOR_HOST_ENV))
+
+
+def configure_emulator_destination(enabled: bool) -> None:
+    """Set whether this run writes to the emulator, for destination-only shims."""
+    global _emulator_destination
+    _emulator_destination = enabled and emulator_enabled()
 
 
 def emulator_endpoint() -> str:
@@ -244,7 +251,7 @@ def _patch_dlt_compression() -> None:
         file_name_template: str,
         **kwargs: Any,
     ) -> None:
-        if emulator_enabled():
+        if emulator_enabled() and _emulator_destination:
             kwargs["disable_compression"] = True
         original_init(self, writer_spec, file_name_template, **kwargs)
 

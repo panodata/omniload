@@ -22,8 +22,8 @@ AZURITE_IMAGE = "mcr.microsoft.com/azure-storage/azurite:3.36.0"
 #: default, which naming a command replaces.
 #: Reachable from the host only when the in-container service binds every
 #: interface, which is what the image default does.
-# Upstream publishes only the rolling `latest` tag for the emulator image.
-BIGQUERY_EMULATOR_IMAGE = "ghcr.io/goccy/bigquery-emulator:latest"
+# Pin the emulator: its compatibility behavior is not stable across releases.
+BIGQUERY_EMULATOR_IMAGE = "ghcr.io/goccy/bigquery-emulator:0.8.1"
 AZURITE_HOST = "0.0.0.0"  # noqa: S104
 AZURITE_COMMAND = [
     "azurite",

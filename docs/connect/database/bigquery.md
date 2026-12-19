@@ -58,7 +58,7 @@ omniload ingest
 Start a [goccy/bigquery-emulator](https://github.com/goccy/bigquery-emulator) server with `docker run`:
 
 ```bash
-docker run -d --rm -p 9050:9050 ghcr.io/goccy/bigquery-emulator:latest --project=test
+docker run -d --rm -p 9050:9050 ghcr.io/goccy/bigquery-emulator:0.8.1 --project=test
 ```
 
 For local testing, set `BIGQUERY_EMULATOR_HOST` to the REST endpoint:
@@ -74,4 +74,8 @@ omniload ingest \
 
 When this variable is set, omniload connects with anonymous credentials, uses
 JSONL loader files, and does not require `credentials_path` or
-`credentials_base64`.
+`credentials_base64`. Other loader file formats are refused.
+
+The emulator's `DELETE ... WHERE EXISTS` deletes every row, so the `merge` and
+`delete+insert` incremental strategies can lose rows there. Use `append` or
+`replace` with the emulator; real BigQuery is not affected.
