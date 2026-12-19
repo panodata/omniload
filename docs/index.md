@@ -24,6 +24,11 @@ line or from Python.
 ::::{grid} 1 2 2 3
 :gutter: 3
 
+:::{grid-item-card} ETL in a box
+Get connectors, incremental loading, transforms, and notifications in one
+install and one container image, without assembling a pipeline stack.
+:::
+
 :::{grid-item-card} One request, any connector
 Address sources and destinations by URI. Databases, SaaS APIs, filesystems,
 file formats, and streams all share the same ingest interface.
@@ -43,11 +48,6 @@ or `cdc`.
 :::{grid-item-card} Transforms on the way
 Mask sensitive columns, reshape nested documents, and send run reports to
 your alerting targets without writing a pipeline.
-:::
-
-:::{grid-item-card} ETL in a box
-Get connectors, incremental loading, transforms, and notifications in one
-install and one container image, without assembling a pipeline stack.
 :::
 ::::
 
