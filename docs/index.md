@@ -87,51 +87,15 @@ authors and contributors to [SQLAlchemy], [dlt], and [ingestr], turtles all
 the way down. Kudos.
 
 ```{toctree}
-:caption: Get started
+:caption: Handbook
 :maxdepth: 1
 :hidden:
 start/index
-```
-
-```{toctree}
-:caption: Concepts
-:maxdepth: 1
-:hidden:
 concept/index
-```
-
-```{toctree}
-:caption: Features
-:maxdepth: 1
-:hidden:
 feature/index
-```
-
-```{toctree}
-:caption: Connectors
-:maxdepth: 1
-:hidden:
 connect/index
-```
-
-```{toctree}
-:caption: Tutorials
-:maxdepth: 1
-:hidden:
 tutorials/index
-```
-
-```{toctree}
-:caption: Reference
-:maxdepth: 1
-:hidden:
 commands/index
-```
-
-```{toctree}
-:caption: Deployment
-:maxdepth: 1
-:hidden:
 deploy/index
 ```
 
