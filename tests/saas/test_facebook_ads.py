@@ -222,12 +222,14 @@ class _FakeAdAccount:
         self.ads = []
         self.leads = []
         self.campaign_calls = []
+        self.ads_calls = []
 
     def get_campaigns(self, fields=None, params=None):
         self.campaign_calls.append({"fields": fields, "params": dict(params or {})})
         return [_FakeFbObject(row) for row in self.campaigns]
 
     def get_ads(self, fields=None, params=None):
+        self.ads_calls.append({"fields": fields, "params": dict(params or {})})
         return [_FakeFbObject(row) for row in self.ads]
 
     def get_ad_sets(self, fields=None, params=None):
@@ -391,3 +393,79 @@ def test_leads_honour_interval_start_and_end(tmp_path, monkeypatch):
     with pipeline.sql_client() as client:
         rows = client.execute_sql("select id from leads order by id")
     assert [row[0] for row in rows] == ["lead2", "lead3", "lead4"]
+
+
+def test_campaigns_interval_end_without_start_loads_up_to_end(tmp_path, monkeypatch):
+    account = _FakeAdAccount()
+    account.campaigns = [
+        {"id": "1", "name": "january", "updated_time": "2024-01-15T00:00:00+0000"},
+        {"id": "2", "name": "february", "updated_time": "2024-02-15T00:00:00+0000"},
+        {"id": "3", "name": "march", "updated_time": "2024-03-15T00:00:00+0000"},
+    ]
+    source = _facebook_source(
+        monkeypatch,
+        account,
+        interval_end="2024-02-29",
+    ).with_resources("campaigns")
+    pipeline = _facebook_pipeline(tmp_path)
+    info = pipeline.run(source)
+    assert not info.has_failed_jobs
+    with pipeline.sql_client() as client:
+        rows = client.execute_sql("select id from campaigns order by id")
+    assert [row[0] for row in rows] == ["1", "2"]
+
+
+def test_leads_interval_end_without_start_loads_up_to_end(tmp_path, monkeypatch):
+    import omniload.source.facebook_ads.adapter as adapter
+
+    _FakeAd.leads_by_id = {
+        "ad1": [
+            {"id": "lead1", "created_time": "2024-01-15T00:00:00+0000"},
+            {"id": "lead2", "created_time": "2024-02-15T00:00:00+0000"},
+            {"id": "lead3", "created_time": "2024-03-15T00:00:00+0000"},
+        ]
+    }
+    monkeypatch.setattr(adapter, "Ad", _FakeAd)
+    account = _FakeAdAccount()
+    account.ads = [{"id": "ad1", "updated_time": "2024-02-15T00:00:00+0000"}]
+    source = _facebook_source(
+        monkeypatch,
+        account,
+        interval_end="2024-02-29",
+    ).with_resources("leads")
+    pipeline = _facebook_pipeline(tmp_path)
+    info = pipeline.run(source)
+    assert not info.has_failed_jobs
+    with pipeline.sql_client() as client:
+        rows = client.execute_sql("select id from leads order by id")
+    assert [row[0] for row in rows] == ["lead1", "lead2"]
+
+
+def test_leads_read_ads_without_date_bounds(tmp_path, monkeypatch):
+    import omniload.source.facebook_ads.adapter as adapter
+
+    _FakeAd.leads_by_id = {
+        "ad1": [{"id": "lead1", "created_time": "2024-02-10T00:00:00+0000"}],
+        "ad2": [{"id": "lead2", "created_time": "2024-02-10T00:00:00+0000"}],
+        "ad3": [{"id": "lead3", "created_time": "2024-02-10T00:00:00+0000"}],
+    }
+    monkeypatch.setattr(adapter, "Ad", _FakeAd)
+    account = _FakeAdAccount()
+    account.ads = [
+        {"id": "ad1", "updated_time": "2024-01-15T00:00:00+0000"},
+        {"id": "ad2", "updated_time": "2024-02-15T00:00:00+0000"},
+        {"id": "ad3", "updated_time": "2024-03-15T00:00:00+0000"},
+    ]
+    source = _facebook_source(
+        monkeypatch,
+        account,
+        interval_start="2024-02-01",
+        interval_end="2024-02-29",
+    ).with_resources("leads")
+    pipeline = _facebook_pipeline(tmp_path)
+    info = pipeline.run(source)
+    assert not info.has_failed_jobs
+    with pipeline.sql_client() as client:
+        rows = client.execute_sql("select id from leads order by id")
+    assert [row[0] for row in rows] == ["lead1", "lead2", "lead3"]
+    assert all("updated_since" not in call["params"] for call in account.ads_calls)
