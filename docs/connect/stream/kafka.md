@@ -33,22 +33,28 @@ These drive the consume loop and are not forwarded to Kafka:
 Delivery is commit-after-load: offsets are acknowledged only after the load commits, and the
 resource merges on `_mqb_id`, so redelivered messages are deduplicated.
 
-### Kafka event layouts
+### Migrating from `kafka://`
 
-For jobs migrating from the previous native Kafka source, the mq-bridge connector also accepts
-its decoding options:
+The native `kafka://` source is still available, including its `standard_v1`,
+`standard_v2` and `flexible` event layouts. Use it when a job needs the Kafka
+record key, broker timestamp, or those layouts. `kafka+mqb://` accepts only
+`format=json` and `format=text`; the old `key_type`, `value_type`, `include`,
+`select` and layout format options are rejected with a validation error.
 
-- `value_type=json` decodes the Kafka payload as JSON; `key_type=json` decodes the message key
-  when the transport exposes it.
-- `select` picks one event field, with `select=value` relaying the decoded payload only.
-- `include` keeps a comma-separated list of event fields: `partition`, `topic`, `key`, `offset`,
-  `ts`, `data` (or `value`).
-- `format=standard_v1` / `standard_v2` / `flexible` selects the legacy event layout.
-  `include` and `select` automatically select `flexible`.
+| Native `kafka://` option | `kafka+mqb://` equivalent |
+|---|---|
+| `bootstrap_servers=host:port,...` | broker list in the URI authority, e.g. `kafka+mqb://host:port,...`, or `?url=host:port,...` |
+| `group_id` | `group_id` (same name) |
+| `security_protocol=SASL_SSL` | `tls.required=true` together with `username` and `password` for SASL; use `kafka://` for explicit librdkafka protocol settings |
+| `sasl_username` | `username` |
+| `sasl_password` | `password` |
+| `sasl_mechanisms` | mq-bridge selects SASL from its auth settings; use `kafka://` when you need an explicit mechanism |
+| `batch_size` | `batch_size` (messages per poll; mq-bridge default is 500 instead of 3000) |
+| `batch_timeout` (seconds) | `idle_timeout_ms` (milliseconds; default is 2000) |
+| `key_type`, `value_type`, `include`, `select`, `format=standard_v1`/`standard_v2`/`flexible` | not supported with mq-bridge; keep using `kafka://` |
 
-These layouts use the authoritative `topic`, `partition`, and `offset` from mq-bridge, which
-the connector enables automatically. mq-bridge does not expose the Kafka record key or broker
-timestamp, so `key` and `ts` are null unless the transport provides them through metadata.
+`consumer_options` accepts extra librdkafka settings when mq-bridge's native
+options do not cover a configuration.
 
 ## Examples
 
@@ -80,7 +86,7 @@ echo '{"sensor_id":1,"ts":"2025-06-01 10:00","reading":42.42}' | kcat -P -b loca
 
 ```sh
 omniload ingest \
-  --source-uri 'kafka+mqb://localhost:9092?group_id=omniload&value_type=json&select=value' \
+  --source-uri 'kafka+mqb://localhost:9092?group_id=omniload' \
   --source-table 'demo' \
   --dest-uri 'postgres://postgres:postgres@localhost:5432/?sslmode=disable' \
   --dest-table 'public.kafka_demo'
@@ -109,6 +115,7 @@ psql "postgresql://postgres:postgres@localhost:5432/" \
 ```
 
 :::{note}
-The previous native Kafka source (`kafka://`) remains available for existing jobs, but the
-mq-bridge flow above is the canonical Kafka connector.
+The previous native Kafka source (`kafka://`) remains available for existing jobs that need
+event layouts or the Kafka key and timestamp, but the mq-bridge flow above is the canonical
+Kafka connector.
 :::

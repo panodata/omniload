@@ -137,12 +137,14 @@ These drive the consume loop and are **not** forwarded to the broker config:
 - `idle_timeout_ms`: how long to wait for new messages before stopping, defaults to 2000.
 - `batch_size`: messages fetched per poll, defaults to 500.
 - `format`: `json` (default) decodes the payload as JSON; `text` stores the raw text under
-  a `value` column. Any other value is rejected, except for Kafka where the legacy
-  `standard_v1`, `standard_v2`, and `flexible` event layouts are also accepted; see
-  {ref}`Apache Kafka <kafka>`.
+  a `value` column. Any other value is rejected. See {ref}`Apache Kafka <kafka>` for
+  migrating from the native Kafka event layouts.
 
 ## Output format
-Each message is stored as a row. The decoded payload becomes the top-level columns, plus:
+Each message is stored as a row. The decoded payload becomes the top-level columns. For
+`format=json`, an empty payload (such as a Kafka tombstone) is stored as `{"value": null}`,
+and a payload that is not valid JSON is stored as raw text under `value`, so neither stalls
+consumption. The row also contains:
 
 | Column | Type | Description |
 |--------|------|-------------|

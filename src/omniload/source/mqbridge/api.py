@@ -55,24 +55,11 @@ class MqBridgeSource:
         max_messages = _param("max_messages", 100_000, int)
         idle_timeout_ms = _param("idle_timeout_ms", 2_000, int)
         batch_size = _param("batch_size", 500, int)
-        record_processor = None
-        if transport == "kafka":
-            # Canonical Kafka consumes through mq-bridge but keeps the legacy decoding
-            # options and output layouts for jobs migrating from the native source.
-            from omniload.source.mqbridge.kafka import (
-                KafkaDecodingOptions,
-                KafkaRecordProcessor,
+        fmt = _param("format", "json", str)
+        if fmt not in ("json", "text"):
+            raise ValueError(
+                f"Unsupported mq-bridge format {fmt!r}; expected 'json' or 'text'"
             )
-
-            options = KafkaDecodingOptions.from_uri(uri)
-            fmt = options.format
-            record_processor = KafkaRecordProcessor(options, topic=table).process
-        else:
-            fmt = _param("format", "json", str)
-            if fmt not in ("json", "text"):
-                raise ValueError(
-                    f"Unsupported mq-bridge format {fmt!r}; expected 'json' or 'text'"
-                )
 
         # Imported lazily (and after the cheap input validation above) so a bad URI or flag fails
         # fast without requiring the native mq-bridge wheel to be importable.
@@ -101,7 +88,6 @@ class MqBridgeSource:
             batch_size=batch_size,
             fmt=fmt,
             record_batch=self._pending_batches.append,
-            record_processor=record_processor,
         )
 
     def post_load(self) -> None:

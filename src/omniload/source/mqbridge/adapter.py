@@ -16,10 +16,6 @@ RESOURCE_PARAMS = frozenset(
         "idle_timeout_ms",
         "batch_size",
         "format",
-        "key_type",
-        "value_type",
-        "include",
-        "select",
     }
 )
 
@@ -224,6 +220,14 @@ def endpoint_from_uri(uri: str, table: str) -> Tuple[str, Dict[str, Dict[str, An
         )
 
     params = parse_qs(parsed.query)
+    if transport == "kafka":
+        legacy = sorted({"key_type", "value_type", "include", "select"} & params.keys())
+        if legacy:
+            raise ValueError(
+                "kafka+mqb:// does not support legacy Kafka options: "
+                f"{', '.join(legacy)}. Use format=json or format=text; use kafka:// "
+                "for the event layouts and Kafka key or timestamp."
+            )
     config: Dict[str, Any] = {}
     for key, values in params.items():
         if key in RESOURCE_PARAMS or not values:
@@ -239,17 +243,6 @@ def endpoint_from_uri(uri: str, table: str) -> Tuple[str, Dict[str, Dict[str, An
     if table and spec.table_field not in config:
         config[spec.table_field] = table
 
-    # Kafka event layouts need the topic/partition/offset provenance that mq-bridge only
-    # attaches when source_metadata is enabled. The default payload layout stays untouched.
-    if transport == "kafka":
-        requested_format = (params.get("format") or [None])[-1]
-        if (
-            requested_format in ("standard_v1", "standard_v2", "flexible")
-            or params.get("include")
-            or params.get("select")
-        ):
-            config["source_metadata"] = True
-
     return transport, {spec.config_key or transport: config}
 
 
@@ -262,7 +255,6 @@ def mqbridge_resource(
     batch_size: int,
     fmt: str,
     record_batch: Callable[[Any], None],
-    record_processor: Optional[Callable[[Any], Dict[str, Any]]] = None,
 ):
     """Bounded merge-mode resource draining a consumer for one pipeline run.
 
@@ -284,16 +276,23 @@ def mqbridge_resource(
             if not messages:
                 break  # idle or end-of-stream
             for message in messages:
-                if record_processor is not None:
-                    # Kafka can choose its legacy event layout or the default payload row.
-                    yield record_processor(message)
-                    continue
                 if fmt == "text":
                     payload: Any = {"value": message.text()}
                 else:
-                    payload = message.json()
-                    if not isinstance(payload, dict):
-                        payload = {"value": payload}
+                    raw_payload = getattr(message, "payload", None)
+                    if raw_payload is not None and len(raw_payload) == 0:
+                        # Tombstone messages have an empty payload; keep them as a null value
+                        # so a compacted topic cannot stall consumption.
+                        payload = {"value": None}
+                    else:
+                        try:
+                            payload = message.json()
+                        except ValueError:
+                            # A non-JSON payload is kept as text instead of blocking the
+                            # partition at the same message on every run.
+                            payload = {"value": message.text()}
+                        if not isinstance(payload, dict):
+                            payload = {"value": payload}
                 yield {
                     "_mqb_id": message.id,
                     "_mqb_metadata": dict(message.metadata),
