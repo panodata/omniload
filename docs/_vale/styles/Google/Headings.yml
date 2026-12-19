@@ -9,6 +9,7 @@ indicators:
 exceptions:
   - Azure
   - CLI
+  - ClickUp
   - Cosmos
   - Docker
   - Emmet
