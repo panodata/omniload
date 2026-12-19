@@ -40,6 +40,19 @@ omniload supports multiple authentication methods for BigQuery:
 
 The same URI structure can be used both for sources and destinations. You can read more about SQLAlchemy's BigQuery dialect [here](https://github.com/googleapis/python-bigquery-sqlalchemy/#connection-string-parameters).
 
+### Using GCS as a staging area
+
+omniload can use GCS as a staging area for BigQuery. To do this, you need to set the `--staging-bucket` flag when you are running the command.
+
+```bash
+omniload ingest
+    --source-uri $SOURCE_URI
+    --dest-uri $BIGQUERY_URI
+    --source-table raw.input
+    --dest-table raw.output
+    --staging-bucket "gs://your-bucket-name" # [!code focus]
+```
+
 ### Using the BigQuery emulator
 
 Start a [goccy/bigquery-emulator](https://github.com/goccy/bigquery-emulator) server with `docker run`:
@@ -62,17 +75,3 @@ omniload ingest \
 When this variable is set, omniload connects with anonymous credentials, uses
 JSONL loader files, and does not require `credentials_path` or
 `credentials_base64`.
-
-### Using GCS as a staging area
-
-omniload can use GCS as a staging area for BigQuery. To do this, you need to set the `--staging-bucket` flag when you are running the command.
-
-```bash
-omniload ingest 
-    --source-uri $SOURCE_URI
-    --dest-uri $BIGQUERY_URI
-    --source-table raw.input 
-    --dest-table raw.output
-    --staging-bucket "gs://your-bucket-name" # [!code focus]
-```
-
