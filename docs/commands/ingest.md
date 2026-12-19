@@ -27,7 +27,7 @@ omniload ingest \
 
 - `--dest-table TEXT`: Designates the destination table to save the data. If not specified, defaults to the value of `--source-table`.
 - `--incremental-key TEXT`: Identifies the key used for incremental data strategies. Defaults to `None`.
-- `--incremental-strategy TEXT`: Defines the strategy for incremental updates. Options include `replace`, `append`, `delete+insert`, `merge`, `scd2`, `upsert`, or `cdc`. When omitted, the default is `append` for filesystem-family sources (`file://`, `s3://`, `gs://`, `az://`, `sftp://`, ...) and `replace` for ordinary sources; sources that manage their own incrementality (many SaaS/streaming sources) keep their own per-resource disposition instead of applying a run-level one. Filesystem-family sources honour an explicit `append` or `replace`, but reject the key-based strategies (`delete+insert`, `merge`, `upsert`), which need an incremental or merge key they can't supply. `scd2` and `cdc` are accepted for SQL database sources only, and are rejected for every other source, including those that manage their own incrementality. See {ref}`Filesystem sources <incremental-loading-filesystem>`.
+- `--incremental-strategy TEXT`: Determines the strategy for incremental updates and change data capture. Options include `replace`, `append`, `delete+insert`, `merge`, `scd2`, `upsert`, or `cdc`. When omitted, the default is `append` for filesystem-family sources (`file://`, `s3://`, `gs://`, `az://`, `sftp://`, ...) and `replace` for ordinary sources; sources that manage their own incrementality (many SaaS/streaming sources) keep their own per-resource disposition instead of applying a run-level one. Filesystem-family sources honour an explicit `append` or `replace`, but reject the key-based strategies (`delete+insert`, `merge`, `upsert`), which need an incremental or merge key they can't supply. `scd2` and `cdc` are accepted for SQL database sources only, and are rejected for every other source, including those that manage their own incrementality. See {ref}`Filesystem sources <incremental-loading-filesystem>`.
 - `--filesystem-incremental`: For filesystem-family sources, filters the metadata-only file listing by modification time and appends rows only from files not recorded by the previous run. This opt-in mode is append-only. With the default temporary pipeline directory, the destination must support dlt state sync; otherwise, reuse an explicit persistent `--pipelines-dir`. Equal-boundary files are deduplicated by file URL, while an older-mtime backfill needs `--full-refresh`. Can also be set via the `FILESYSTEM_INCREMENTAL` / `OMNILOAD_FILESYSTEM_INCREMENTAL` environment variables. Defaults to `False`. See {ref}`Filesystem sources <incremental-loading-filesystem>`.
 - `--interval-start`: Sets the start of the interval for the incremental key. Defaults to `None`.
 - `--interval-end`: Sets the end of the interval for the incremental key. Defaults to `None`.
@@ -49,7 +49,8 @@ The `interval-start` and `interval-end` options support various datetime formats
 - `%Y-%m-%dT%H:%M:%S.%f%z`: `2023-01-31T15:00:00.000123+00:00`
 
 :::{note}
-For the details around the incremental key and the various strategies, please refer to the {ref}`Incremental Loading <incremental-loading>` section.
+For details around the incremental key, the write strategies, and change data
+capture, refer to the {ref}`Loading strategies <loading-strategies>` section.
 :::
 
 ## General flags

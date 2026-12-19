@@ -7,6 +7,10 @@
   sections, and a refreshed tutorial set.
 - SQL: Fixed reading from a `postgres://` source URI, which failed with
   `NoSuchModuleError` because SQLAlchemy only knows the `postgresql` name.
+- Documentation: Split change data capture out of the incremental loading page,
+  added a loading strategies overview comparing incremental loading and CDC,
+  and updated the documentation, README, CLI reference, and Python API links to
+  present both modes as peers.
 
 ## 2026/12/18 v0.27.0
 
