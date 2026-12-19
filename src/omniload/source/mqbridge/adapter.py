@@ -10,7 +10,14 @@ from dlt.common.typing import TDataItem
 # memory+mqb://?topic=orders. --source-table supplies the topic/subject/queue.
 
 # Query params for the resource loop, not the endpoint config.
-RESOURCE_PARAMS = frozenset({"max_messages", "idle_timeout_ms", "batch_size", "format"})
+RESOURCE_PARAMS = frozenset(
+    {
+        "max_messages",
+        "idle_timeout_ms",
+        "batch_size",
+        "format",
+    }
+)
 
 # Endpoint fields that parse_qs returns as strings but mq-bridge expects typed.
 _INT_FIELDS = frozenset(
@@ -56,6 +63,7 @@ _BOOL_FIELDS = frozenset(
         "approx_trim",  # redis-streams
         "required",  # tls.required
         "accept_invalid_certs",  # tls.accept_invalid_certs
+        "source_metadata",  # kafka (mq-bridge provenance metadata)
     }
 )
 
@@ -211,8 +219,17 @@ def endpoint_from_uri(uri: str, table: str) -> Tuple[str, Dict[str, Dict[str, An
             f"Unsupported mq-bridge transport: {transport!r}. Supported: {supported}"
         )
 
+    params = parse_qs(parsed.query)
+    if transport == "kafka":
+        legacy = sorted({"key_type", "value_type", "include", "select"} & params.keys())
+        if legacy:
+            raise ValueError(
+                "kafka+mqb:// does not support legacy Kafka options: "
+                f"{', '.join(legacy)}. Use format=json or format=text; use kafka:// "
+                "for the event layouts and Kafka key or timestamp."
+            )
     config: Dict[str, Any] = {}
-    for key, values in parse_qs(parsed.query).items():
+    for key, values in params.items():
         if key in RESOURCE_PARAMS or not values:
             continue
         _assign(config, key, values[-1])
@@ -262,9 +279,20 @@ def mqbridge_resource(
                 if fmt == "text":
                     payload: Any = {"value": message.text()}
                 else:
-                    payload = message.json()
-                    if not isinstance(payload, dict):
-                        payload = {"value": payload}
+                    raw_payload = getattr(message, "payload", None)
+                    if raw_payload is not None and len(raw_payload) == 0:
+                        # Tombstone messages have an empty payload; keep them as a null value
+                        # so a compacted topic cannot stall consumption.
+                        payload = {"value": None}
+                    else:
+                        try:
+                            payload = message.json()
+                        except ValueError:
+                            # A non-JSON payload is kept as text instead of blocking the
+                            # partition at the same message on every run.
+                            payload = {"value": message.text()}
+                        if not isinstance(payload, dict):
+                            payload = {"value": payload}
                 yield {
                     "_mqb_id": message.id,
                     "_mqb_metadata": dict(message.metadata),

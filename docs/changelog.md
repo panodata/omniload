@@ -2,6 +2,12 @@
 
 ## in progress
 
+- Kafka: Made the mq-bridge Kafka source (`kafka+mqb://`) canonical with its
+  `format=json` and `format=text` payload layouts, replacing the native source as
+  the recommended connector. Empty payloads and non-JSON messages no longer stall
+  consumption, and the Kafka page maps the native options to mq-bridge
+  equivalents. The native `kafka://` source remains available for jobs that need
+  its event layouts or the Kafka key and timestamp.
 - Documentation: Restructured the handbook around section landing pages, a new
   "How omniload works" concept page, separate installation and deployment
   sections, and a refreshed tutorial set.
