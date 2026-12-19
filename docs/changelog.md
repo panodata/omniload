@@ -2,6 +2,11 @@
 
 ## in progress
 
+- Kafka: Made the mq-bridge Kafka source (`kafka+mqb://`) canonical. It now accepts
+  the legacy decoding options (`key_type`, `value_type`, `include`, `select`, and
+  `format=standard_v1`/`standard_v2`/`flexible`) and enables mq-bridge source
+  metadata automatically when they need topic, partition, or offset. The native
+  `kafka://` source remains available for existing jobs.
 - Documentation: Restructured the handbook around section landing pages, a new
   "How omniload works" concept page, separate installation and deployment
   sections, and a refreshed tutorial set.

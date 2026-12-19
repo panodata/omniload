@@ -82,6 +82,37 @@ def test_endpoint_from_uri_kafka_multiple_brokers_kept_verbatim():
     assert config["kafka"]["url"] == "b1:9092,b2:9092,b3:9092"
 
 
+def test_endpoint_from_uri_kafka_event_layout_enables_source_metadata():
+    # Kafka event layouts need mq-bridge's topic/partition/offset provenance.
+    _, config = endpoint_from_uri(
+        "kafka+mqb://localhost:9092?group_id=g&format=standard_v2", "events"
+    )
+    assert config["kafka"] == {
+        "group_id": "g",
+        "url": "localhost:9092",
+        "topic": "events",
+        "source_metadata": True,
+    }
+    # Decoding-only query params are consumed by omniload, not forwarded to mq-bridge.
+    assert "format" not in config["kafka"]
+
+
+def test_endpoint_from_uri_kafka_include_enables_source_metadata():
+    _, config = endpoint_from_uri(
+        "kafka+mqb://localhost:9092?group_id=g&include=partition,topic,offset",
+        "events",
+    )
+    assert config["kafka"]["source_metadata"] is True
+    assert "include" not in config["kafka"]
+
+
+def test_endpoint_from_uri_source_metadata_boolean_is_coerced():
+    _, config = endpoint_from_uri(
+        "kafka+mqb://localhost:9092?group_id=g&source_metadata=true", "events"
+    )
+    assert config["kafka"]["source_metadata"] is True
+
+
 def test_endpoint_from_uri_dotted_keys_expand_into_nested_tls_block():
     _, config = endpoint_from_uri(
         "kafka+mqb://b:9092?group_id=g"
@@ -297,9 +328,10 @@ def test_dlt_source_rejects_unknown_format():
 
 
 class _FakeMessage:
-    def __init__(self, id_: str, value: int) -> None:
+    def __init__(self, id_: str, value: int, metadata: dict | None = None) -> None:
         self._id = id_
         self._value = value
+        self._metadata = metadata or {}
 
     @property
     def id(self) -> str:
@@ -307,7 +339,7 @@ class _FakeMessage:
 
     @property
     def metadata(self) -> dict:
-        return {}
+        return self._metadata
 
     def json(self) -> dict:
         return {"value": self._value}
@@ -433,6 +465,135 @@ def test_post_load_closes_even_when_the_broker_rejects_the_nack(monkeypatch):
     src.post_load()
     assert fake.acked == [0]  # the loaded batch is still acked
     assert fake.closed
+
+
+def test_kafka_default_layout_remains_payload_row(monkeypatch):
+    # The canonical Kafka source's default is still the mq-bridge payload row.
+    src, _ = _wire_fake_consumer(monkeypatch, [[_FakeMessage("a", 1)]])
+    resource = src.dlt_source("kafka+mqb://localhost:9092?group_id=g", "events")
+    items = list(resource)
+    assert items == [
+        {"_mqb_id": "a", "_mqb_metadata": {}, "value": 1},
+    ]
+
+
+def test_kafka_standard_v2_uses_source_metadata_or_fallback_id(monkeypatch):
+    # partition and offset come from mq-bridge source metadata when available, and from
+    # the fallback partition<<64|offset id otherwise.
+    message_id = str((2 << 64) | 7)
+    src, _ = _wire_fake_consumer(
+        monkeypatch,
+        [
+            [
+                _FakeMessage(
+                    message_id,
+                    42,
+                    metadata={
+                        "mqb.src.kafka_topic": "events",
+                        "mqb.src.kafka_partition": "2",
+                        "mqb.src.kafka_offset": "7",
+                        "mqb.src.kafka_key": '"k"',
+                    },
+                )
+            ]
+        ],
+    )
+    resource = src.dlt_source(
+        "kafka+mqb://localhost:9092?group_id=g&format=standard_v2"
+        "&key_type=json&value_type=json",
+        "events",
+    )
+    item = list(resource)[0]
+    assert item["_kafka"]["topic"] == "events"
+    assert item["_kafka"]["partition"] == 2
+    assert item["_kafka"]["offset"] == 7
+    assert item["_kafka"]["key"] == "k"
+    assert item["_kafka"]["data"] == {"value": 42}
+    assert item["_kafka"]["msg_id"] == message_id
+    assert item["_mqb_id"] == message_id
+    assert item["_mqb_metadata"]["mqb.src.kafka_offset"] == "7"
+
+
+def test_kafka_position_falls_back_to_packed_message_id(monkeypatch):
+    message_id = str((3 << 64) | 9)
+    src, _ = _wire_fake_consumer(monkeypatch, [[_FakeMessage(message_id, 42)]])
+    resource = src.dlt_source(
+        "kafka+mqb://localhost:9092?group_id=g&format=standard_v2&value_type=json",
+        "events",
+    )
+    payload = list(resource)[0]["_kafka"]
+    assert payload["topic"] == "events"
+    assert payload["partition"] == 3
+    assert payload["offset"] == 9
+    assert payload["key"] is None
+    assert payload["ts"] == {"type": 0, "value": None}
+
+
+def test_kafka_standard_v1_keeps_legacy_wrapper_and_warns(monkeypatch):
+    src, _ = _wire_fake_consumer(monkeypatch, [[_FakeMessage("a", 7)]])
+    resource = src.dlt_source(
+        "kafka+mqb://localhost:9092?group_id=g&format=standard_v1", "events"
+    )
+    with pytest.warns(UserWarning, match="standard_v2"):
+        item = list(resource)[0]
+    assert item["_kafka"]["data"] == "7"  # text unless value_type=json
+    assert item["_kafka_msg_id"] == "a"
+    assert item["_mqb_id"] == "a"
+
+
+def test_kafka_include_projects_legacy_event_fields(monkeypatch):
+    src, _ = _wire_fake_consumer(
+        monkeypatch,
+        [
+            [
+                _FakeMessage(
+                    "a",
+                    7,
+                    metadata={
+                        "mqb.src.kafka_topic": "events",
+                        "mqb.src.kafka_partition": "1",
+                        "mqb.src.kafka_offset": "4",
+                    },
+                )
+            ]
+        ],
+    )
+    resource = src.dlt_source(
+        "kafka+mqb://localhost:9092?group_id=g&include=partition,topic,offset",
+        "events",
+    )
+    item = list(resource)[0]
+    assert item["partition"] == 1
+    assert item["topic"] == "events"
+    assert item["offset"] == 4
+    assert item["_mqb_id"] == "a"
+
+
+def test_kafka_select_value_projects_decoded_payload(monkeypatch):
+    src, _ = _wire_fake_consumer(monkeypatch, [[_FakeMessage("a", 7)]])
+    resource = src.dlt_source(
+        "kafka+mqb://localhost:9092?group_id=g&value_type=json&select=value",
+        "events",
+    )
+    item = list(resource)[0]
+    assert item == {"value": 7, "_mqb_id": "a", "_mqb_metadata": {}}
+
+
+@pytest.mark.parametrize(
+    ("query", "match"),
+    [
+        ("key_type=xml", "key_type"),
+        ("value_type=xml", "value_type"),
+        ("format=xml", "format"),
+    ],
+)
+def test_kafka_decoding_rejects_unsupported_options(monkeypatch, query, match):
+    from omniload.source.mqbridge.api import MqBridgeSource
+
+    with pytest.raises(ValueError, match=match):
+        MqBridgeSource().dlt_source(
+            f"kafka+mqb://localhost:9092?group_id=g&{query}", "events"
+        )
 
 
 def test_release_nacks_instead_of_acking_after_a_full_batch(monkeypatch):

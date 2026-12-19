@@ -10,7 +10,18 @@ from dlt.common.typing import TDataItem
 # memory+mqb://?topic=orders. --source-table supplies the topic/subject/queue.
 
 # Query params for the resource loop, not the endpoint config.
-RESOURCE_PARAMS = frozenset({"max_messages", "idle_timeout_ms", "batch_size", "format"})
+RESOURCE_PARAMS = frozenset(
+    {
+        "max_messages",
+        "idle_timeout_ms",
+        "batch_size",
+        "format",
+        "key_type",
+        "value_type",
+        "include",
+        "select",
+    }
+)
 
 # Endpoint fields that parse_qs returns as strings but mq-bridge expects typed.
 _INT_FIELDS = frozenset(
@@ -56,6 +67,7 @@ _BOOL_FIELDS = frozenset(
         "approx_trim",  # redis-streams
         "required",  # tls.required
         "accept_invalid_certs",  # tls.accept_invalid_certs
+        "source_metadata",  # kafka (mq-bridge provenance metadata)
     }
 )
 
@@ -211,8 +223,9 @@ def endpoint_from_uri(uri: str, table: str) -> Tuple[str, Dict[str, Dict[str, An
             f"Unsupported mq-bridge transport: {transport!r}. Supported: {supported}"
         )
 
+    params = parse_qs(parsed.query)
     config: Dict[str, Any] = {}
-    for key, values in parse_qs(parsed.query).items():
+    for key, values in params.items():
         if key in RESOURCE_PARAMS or not values:
             continue
         _assign(config, key, values[-1])
@@ -226,6 +239,17 @@ def endpoint_from_uri(uri: str, table: str) -> Tuple[str, Dict[str, Dict[str, An
     if table and spec.table_field not in config:
         config[spec.table_field] = table
 
+    # Kafka event layouts need the topic/partition/offset provenance that mq-bridge only
+    # attaches when source_metadata is enabled. The default payload layout stays untouched.
+    if transport == "kafka":
+        requested_format = (params.get("format") or [None])[-1]
+        if (
+            requested_format in ("standard_v1", "standard_v2", "flexible")
+            or params.get("include")
+            or params.get("select")
+        ):
+            config["source_metadata"] = True
+
     return transport, {spec.config_key or transport: config}
 
 
@@ -238,6 +262,7 @@ def mqbridge_resource(
     batch_size: int,
     fmt: str,
     record_batch: Callable[[Any], None],
+    record_processor: Optional[Callable[[Any], Dict[str, Any]]] = None,
 ):
     """Bounded merge-mode resource draining a consumer for one pipeline run.
 
@@ -259,6 +284,10 @@ def mqbridge_resource(
             if not messages:
                 break  # idle or end-of-stream
             for message in messages:
+                if record_processor is not None:
+                    # Kafka can choose its legacy event layout or the default payload row.
+                    yield record_processor(message)
+                    continue
                 if fmt == "text":
                     payload: Any = {"value": message.text()}
                 else:
