@@ -2,6 +2,9 @@
 
 ## in progress
 
+- Documentation: Restructured the handbook around section landing pages, a new
+  "How omniload works" concept page, separate installation and deployment
+  sections, and a refreshed tutorial set.
 - SQL: Fixed reading from a `postgres://` source URI, which failed with
   `NoSuchModuleError` because SQLAlchemy only knows the `postgresql` name.
 

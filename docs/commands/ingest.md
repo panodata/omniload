@@ -1,6 +1,10 @@
+(ingest-command)=
+
 # `omniload ingest`
 
-The `ingest` command is a core feature of the `omniload` tool, allowing users to transfer data from a source to a destination with optional support for incremental updates.
+The `ingest` command loads data from a source URI and table into a destination
+URI and table, with optional incremental updates and transforms. It accepts the
+same options as {ref}`run_ingest <python-api>`.
 
 ## Synopsis
 

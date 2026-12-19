@@ -2,46 +2,20 @@
 
 # Quickstart
 
-omniload is a polyglot data loader framework based on dlt.
-It allows you to load data from any source into any destination,
-either using a concise CLI from your shell,
-or the {ref}`Python API <python-api>` from your own applications.
+This walkthrough loads public Chess.com player profiles into a local DuckDB
+database. It needs no accounts or credentials, so you can see a complete run
+before configuring your own connectors.
 
-(installation)=
+## Before you begin
 
-## Installation
+1. {ref}`Install omniload <installation>`.
+2. Optionally install the [DuckDB CLI](https://duckdb.org/install/) to inspect
+   the result from your shell.
 
-We recommend using [uv] to install or run `omniload`.
+## Run an ingestion
 
-```
-pip install uv
-uvx omniload
-```
-
-Alternatively, if you'd like to install it globally:
-```
-uv pip install --system omniload
-```
-
-While installation with vanilla `pip` is possible, it's an order of magnitude slower.
-
-## Usage
-
-The next command instructs omniload to read the table `public.some_data` from
-the PostgreSQL instance, and to write the data to your BigQuery warehouse
-under the schema `omniload` and table `some_data`.
-
-```shell
-omniload ingest \
-    --source-uri 'postgresql://admin:admin@localhost:8837/web?sslmode=disable' \
-    --source-table 'public.some_data' \
-    --dest-uri 'bigquery://<your-project-name>?credentials_path=/path/to/service/account.json' \
-    --dest-table 'omniload.some_data'
-```
-
-The next command instructs omniload to fetch the `profiles` table for the
-requested chess players, and to write the data into the DuckDB database at
-`./chess.duckdb` under `raw.profiles`.
+Ask omniload to read the `profiles` table for two players from the Chess.com
+API and write it to `raw.profiles` in `./chess.duckdb`:
 
 ```shell
 omniload ingest \
@@ -51,24 +25,48 @@ omniload ingest \
     --dest-table 'raw.profiles'
 ```
 
-:::{note}
-The steps here assume you have [DuckDB](https://duckdb.org/install/) installed.
-DuckDB runs locally with zero setup and keeps the quickstart easy and fast.
-:::
+The run uses the {ref}`Chess.com connector <chess>` as the source and
+{ref}`DuckDB <duckdb>` as the destination. The source URI carries the
+connection details, `--source-table` selects the resource to read, and
+`--dest-uri` plus `--dest-table` choose where the rows land.
 
-If you'd like a quick check, you can query the table directly:
+## Inspect the result
+
+Query the loaded table with DuckDB:
+
 ```shell
 duckdb ./chess.duckdb "select * from raw.profiles"
 ```
 
-Or alternatively explore the table in the DuckDB UI:
+Or explore it in the DuckDB UI:
+
 ```shell
 duckdb -ui ./chess.duckdb
 ```
 
-## Connectors
+## Copy between databases
 
-See the {ref}`Connectors <connectors>` page for a list of all supported sources and destinations.
+The same shape works for databases and warehouses. This command copies
+`public.some_data` from PostgreSQL to BigQuery:
 
+```shell
+omniload ingest \
+    --source-uri 'postgresql://admin:admin@localhost:8837/web?sslmode=disable' \
+    --source-table 'public.some_data' \
+    --dest-uri 'bigquery://<your-project-name>?credentials_path=/path/to/service/account.json' \
+    --dest-table 'omniload.some_data'
+```
 
-[uv]: https://docs.astral.sh/uv/
+Add `--dry-run` to validate the request and print the plan without moving
+data.
+
+## Next steps
+
+- Understand the request and the pipeline in {ref}`How omniload works
+  <how-it-works>`.
+- Learn how {ref}`source and destination URIs <source-destination-uris>` and
+  {ref}`table names <source-destination-tables>` are parsed.
+- Choose a write strategy in {ref}`Incremental loading <incremental-loading>`.
+- Use the same options from Python with the {ref}`Python API <python-api>`.
+- Find your source or destination in the {ref}`connector catalog
+  <connectors>`.
