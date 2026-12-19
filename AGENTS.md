@@ -239,16 +239,7 @@ and `SOURCE_CAPABILITIES` in the same module, so the factory routes them through
 registry; use its shared readers instead of adding a parallel file-format
 implementation.
 
-When adding a source or destination, read the closest existing connector first:
-`src/omniload/source/asana` for a SaaS REST API with resource selection and a
-credential in the URI; `src/omniload/source/sql_database` for SQL sources across
-the SQLAlchemy, PyArrow, ConnectorX, and adbcbridge backends;
-`src/omniload/source/csv` for a narrow format-restricted subclass of the shared
-filesystem source; `src/omniload/source/mongodb` for an Arrow-batch source used
-by masking and reshape; `src/omniload/source/kafka` for a stream source with
-message decoding; `src/omniload/target/postgresql` for a SQL destination built
-on `GenericSqlDestination`; and `src/omniload/target/elasticsearch` for a custom
-destination adapter.
+When adding a source or destination, read the closest existing connector first.
 
 ### Guidelines
 
