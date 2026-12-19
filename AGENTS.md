@@ -39,6 +39,9 @@ Guidelines for any project.
 - When someone says "process review comments", they usually mean "please
   check all new comments on a PR, act on them when actionable, and respond
   about the outcome".
+- When someone says "check+ a ticket (GH-xxx)", they usually mean "please
+  process GH-xxx, submit a patch when applicable, and respond briefly on
+  the original conversation".
 - Use [Conventional Commits] for commit messages:
   `type(scope): imperative summary`. Types include `feat`, `fix`, `chore`,
   `docs`, `test`, `ci`, `build`, `perf`, and `refactor`; the scope names the
