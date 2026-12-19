@@ -27,6 +27,9 @@
   projections, which added the cursor and primary key and dropped every field
   they did not name. Only `0` and `false` now count as exclusions, and the
   cursor and primary key paths are added only to inclusion projections.
+- CLI: Rendered `example-uris` output with Rich in terminal colors instead of
+  raw markup, corrected the DuckDB and SQLite example URIs, and listed the
+  current streaming source schemes.
 
 ## 2026/12/18 v0.27.0
 
