@@ -44,7 +44,11 @@ ClickUp source allows ingesting the following resources into separate tables:
 Use these as `--source-table` parameter in the `omniload ingest` command.
 
 omniload does not request archived folders and lists, or folders and lists that are
-only shared with you.
+only shared with you. The `tasks` table does not include closed tasks or subtasks.
+
+:::{warning}
+ClickUp does not support incremental loading for many endpoints, which means omniload will load endpoints incrementally if they support it, and do a full-refresh if not.
+:::
 
 ### Load older tasks
 
@@ -54,8 +58,10 @@ loaded. This also applies to tasks in folders when upgrading from omniload 0.27.
 or earlier, which did not read folders.
 
 To load the older tasks, run once with both `--interval-start` and
-`--interval-end`, for example from before your first task until today. The next load
-without them continues where it left off:
+`--interval-end`. Start before your oldest task, and end in the future: tasks
+updated between the end and the previous load would be left out for good. A date
+without a time means the start of that day in UTC, so today is too early. The next
+load without these options continues where it left off.
 
 ```sh
 omniload ingest \
@@ -63,10 +69,6 @@ omniload ingest \
   --source-table "tasks" \
   --dest-uri duckdb:///clickup.duckdb \
   --dest-table "public.tasks" \
-  --interval-start 2020-01-01 \
-  --interval-end 2026-12-31
+  --interval-start 2000-01-01 \
+  --interval-end 2099-12-31
 ```
-
-:::{warning}
-ClickUp does not support incremental loading for many endpoints, which means omniload will load endpoints incrementally if they support it, and do a full-refresh if not.
-:::

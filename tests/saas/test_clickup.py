@@ -48,6 +48,7 @@ def test_tasks_incremental_has_no_end_without_interval_end():
 class FakeClickup:
     """One workspace, answering as the ClickUp v2 reference documents it.
 
+    Only the last space has folders and lists, the others are empty.
     `/space/{id}/list` returns only the lists outside folders, `/space/{id}/folder`
     returns subfolders next to their parents, and only tasks know about pages.
     """
@@ -56,6 +57,8 @@ class FakeClickup:
     folderless: list[str] = field(default_factory=list)
     # Folder ID to the IDs of its lists.
     folders: dict[str, list[str]] = field(default_factory=dict)
+    # Subfolder ID to the ID of its parent folder.
+    parents: dict[str, str] = field(default_factory=dict)
     # Task ID to its list ID and last update.
     tasks: dict[str, tuple[str, str]] = field(default_factory=dict)
     requested: list[str] = field(default_factory=list)
@@ -83,10 +86,19 @@ class FakeClickup:
                 return {"teams": [{"id": "team"}]}
             case ["team", _, "space"]:
                 return {"spaces": [{"id": space} for space in self.spaces]}
+            case ["space", space, _] if space != self.spaces[-1]:
+                return {"lists": [], "folders": []}
             case ["space", _, "list"]:
                 return {"lists": [{"id": item} for item in self.folderless]}
             case ["space", _, "folder"]:
-                return {"folders": [{"id": folder} for folder in self.folders]}
+                return {
+                    "folders": [
+                        {"id": folder, "parent_folder": self.parents[folder]}
+                        if folder in self.parents
+                        else {"id": folder}
+                        for folder in self.folders
+                    ]
+                }
             case ["folder", folder, "list"]:
                 return {"lists": [{"id": item} for item in self.folders[folder]]}
             case ["list", list_id, "task"]:
@@ -129,10 +141,12 @@ def load(monkeypatch, tmp_path):
 
 
 def test_lists_and_tasks_cover_folders(load):
-    """Lists in folders and subfolders load, and so do their tasks."""
+    """Lists in folders and subfolders of every space load, and so do their tasks."""
     clickup = FakeClickup(
+        spaces=["empty", "space"],
         folderless=["list-loose"],
         folders={"folder": ["list-folder"], "subfolder": ["list-subfolder"]},
+        parents={"subfolder": "folder"},
         tasks={
             "task-folder": ("list-folder", "2024-01-01"),
             "task-loose": ("list-loose", "2024-01-02"),
