@@ -1,7 +1,3 @@
----
-outline: deep
----
-
 # Introduction
 
 omniload is a polyglot data loader framework based on dlt.
@@ -11,6 +7,8 @@ or the Python API from your own applications.
 
 omniload provides the same efficient incremental data loading modes
 inherited by [dlt]: `append`, `merge`, and `delete+insert`.
+
+[![Patchwork of omniload connector grids for API, database, filesystem, stream, and format connectors](media/connector-patchwork.webp){.landing-hero}](connect/index.md)
 
 ## Installation
 
@@ -46,7 +44,7 @@ authors and contributors to [SQLAlchemy], [dlt], and [ingestr], turtles all
 the way down. Kudos.
 
 ```{toctree}
-:caption: Commands and adapters
+:caption: Commands
 :maxdepth: 1
 :hidden:
 :glob:
@@ -59,14 +57,10 @@ commands/*
 :maxdepth: 1
 :hidden:
 :glob:
-getting-started/core-concepts
-getting-started/quickstart
-getting-started/python-api
-getting-started/incremental-loading
-getting-started/sql-backends
-getting-started/data-masking
-getting-started/reshape-transforms
-getting-started/notifications
+start/quickstart
+start/python-api
+concept/index
+feature/index
 connect/index
 ```
 
