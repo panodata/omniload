@@ -349,7 +349,8 @@ def _refuse_text_cursor(
         return
     sql_type = _declared_type(column.type)
     if isinstance(sql_type, sa.Uuid):
-        # SQL Server and MariaDB compare the last group of digits first.
+        # SQL Server and MariaDB compare the last group of digits first, and CrateDB
+        # sorts one that starts with `8` to `f` before the others.
         sorts_alike = family == "postgresql"
     else:
         sorts_alike = isinstance(sql_type, SORTED_AS_TEXT) and not isinstance(
