@@ -303,12 +303,13 @@ tests/rsync/               Rsync connector tests
 - Do not forget to populate `docs/redirects/__init__.py` about all relocations
   accordingly, when possible.
 - If you control a PR description and the patch touches documentation under
-  `docs/`, include a section like the following. The link points to the Read
-  the Docs preview URL closest to the changed files in `docs/` of that PR:
+  `docs/`, include a section like the following:
   ```markdown
   ## Preview
   - https://omniload--546.org.readthedocs.build/install/managed/aws-lambda.html
   ```
+  The link points to the Read the Docs preview URL closest to the changed files
+  in `docs/` of that PR. Do not announce changes to `docs/changelog.md`.
 
 ### Secrets
 
