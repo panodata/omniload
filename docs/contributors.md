@@ -1,9 +1,24 @@
 # Contributors
 
+- Alberto J. Gomez
+- Andreas Motl
+- Arya Hassibi
+- Bahar Okuyucu
+- Baris Terzioglu
+- Brian Munkholm
 - Burak Karakan
+- David Alarcón
+- Djamila Baroudi
+- Emmanuel Ferdman
 - İrem Çağın Yurttürk
 - Johannes Brandis
+- Kakkireni Ravi Teja
+- Marco Mengelkoch
 - Mustafa Ersan
+- Prateek Singh
+- Sabri Karagönen
 - Sanju Shah Gupta
 - Saravjeet 'Aman' Singh
 - Tanay Bensu Yurttürk
+- TiM
+- Yuvraj Yadav
