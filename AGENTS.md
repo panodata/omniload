@@ -1,10 +1,5 @@
 # Agent Guidelines
 
-Guidelines for working on omniload: a polyglot data loader built on [dlt] that
-copies data between any source and any destination through a Typer CLI, a URI
-scheme, and an embeddable Python API. These guidelines apply to the whole
-repository.
-
 ## General
 
 Guidelines for any project.
@@ -140,7 +135,9 @@ Guidelines for any project.
 
 ## Project
 
-Guidelines specific to the omniload repository.
+omniload is a polyglot data loader built on [dlt]. It copies data between any
+source and any destination through a Typer CLI and a URI scheme, with an
+embeddable Python API. These guidelines apply to the whole repository.
 
 ### Setup
 
