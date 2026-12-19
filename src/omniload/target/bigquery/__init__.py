@@ -23,10 +23,14 @@ def _credentials_from_uri(uri: str):
     return None
 
 
-def _staging_destination(uri: str, staging_bucket: str):
-    """Build a filesystem staging destination without mutating os.environ."""
+def _validate_staging_bucket(staging_bucket: str) -> None:
     if not staging_bucket.startswith("gs://"):
         raise ValueError("Staging bucket must start with gs://")
+
+
+def _staging_destination(uri: str, staging_bucket: str):
+    """Build a filesystem staging destination without mutating os.environ."""
+    _validate_staging_bucket(staging_bucket)
 
     kwargs: dict[str, Any] = {"bucket_url": staging_bucket}
     credentials = _credentials_from_uri(uri)
@@ -41,6 +45,10 @@ class BigQueryDestination(GenericSqlDestination):
     )
 
     def dlt_dest(self, uri: str, **kwargs):
+        staging_bucket = kwargs.get("staging_bucket", None)
+        if staging_bucket:
+            _validate_staging_bucket(staging_bucket)
+
         source_fields = urlparse(uri)
         source_params = parse_qs(source_fields.query)
 

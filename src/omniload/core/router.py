@@ -324,7 +324,10 @@ class SqlSourceRouter:
                 credentials_path = cred_path[0]
 
                 def spanner_credentials():
-                    return credentials_path
+                    from google.auth import load_credentials_from_file
+
+                    credentials, _ = load_credentials_from_file(credentials_path)
+                    return credentials
 
             else:
                 credentials_info = json.loads(
@@ -332,9 +335,10 @@ class SqlSourceRouter:
                 )
 
                 def spanner_credentials():
-                    from google.oauth2.service_account import Credentials
+                    from google.auth import load_credentials_from_dict
 
-                    return Credentials.from_service_account_info(credentials_info)
+                    credentials, _ = load_credentials_from_dict(credentials_info)
+                    return credentials
 
             uri = f"spanner+spanner:///projects/{project_id}/instances/{instance_id}/databases/{database}"
 
@@ -342,8 +346,8 @@ class SqlSourceRouter:
                 """Mark the Spanner SQLAlchemy engine as read-only for extraction."""
                 from sqlalchemy import event
 
-                # Provide the service-account credentials on each connection rather
-                # than through process-global GOOGLE_APPLICATION_CREDENTIALS.
+                # Provide the configured credentials on each connection rather than
+                # through process-global GOOGLE_APPLICATION_CREDENTIALS.
                 def do_connect(dialect, conn_rec, cargs, cparams):
                     cparams["credentials"] = spanner_credentials()
 

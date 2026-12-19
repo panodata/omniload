@@ -20,8 +20,10 @@ URI parameters:
 - `project_id`: Your Google Cloud project ID (e.g., "my-project-123")
 - `instance_id`: The Spanner instance ID (e.g., "my-instance")
 - `database`: The database name (e.g., "my-database")
-- `credentials_path`: Path to your Google Cloud service account JSON file
-- `credentials_base64`: Base64-encoded service account credentials (alternative to credentials_path)
+- `credentials_path`: Path to a Google Cloud credentials file accepted by `google-auth`, such as a service account, authorized user, external account, or impersonated service account configuration.
+- `credentials_base64`: Base64-encoded credentials JSON (alternative to `credentials_path`).
+
+Credentials are loaded per connection without changing `GOOGLE_APPLICATION_CREDENTIALS`. Treat credential JSON as a secret and validate credentials from untrusted sources.
 
 Let's say we have the above credentials. Here's a sample command that will copy the data from Spanner (GoogleSQL) to DuckDB.
 

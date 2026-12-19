@@ -112,6 +112,12 @@ class BigQueryDestinationTest(unittest.TestCase):
                 "dataset.sometable",
                 staging_bucket="s3://loads",
             )
+        with pytest.raises(ValueError, match="gs://"):
+            self.destination.dlt_dest(
+                "bigquery://my-project",
+                dest_table="dataset.sometable",
+                staging_bucket="s3://loads",
+            )
 
 
 class GenericSqlDestinationFixture:
@@ -432,6 +438,31 @@ def test_athena_routes_catalog_and_uses_schema_for_staging():
         result.config_params["query_result_bucket"]
         == "s3://loads/analytics_staging/metadata"
     )
+
+
+def test_athena_run_params_return_filesystem_staging_with_credentials(monkeypatch):
+    for key in (
+        "DESTINATION__BUCKET_URL",
+        "DESTINATION__CREDENTIALS__AWS_ACCESS_KEY_ID",
+        "DESTINATION__CREDENTIALS__AWS_SECRET_ACCESS_KEY",
+        "DESTINATION__CREDENTIALS__AWS_SESSION_TOKEN",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    uri = (
+        "athena://?bucket=loads&access_key_id=key&secret_access_key=secret"
+        "&session_token=token&region_name=us-east-1"
+    )
+    result = AthenaDestination().dlt_run_params(uri, "analytics.events")
+
+    staging = result["staging"]
+    assert staging.config_params["bucket_url"] == "s3://loads"
+    credentials = staging.config_params["credentials"]
+    assert credentials.aws_access_key_id == "key"
+    assert credentials.aws_secret_access_key == "se" + "cret"
+    assert credentials.aws_session_token == "to" + "ken"
+    assert credentials.region_name == "us-east-1"
+    assert "DESTINATION__BUCKET_URL" not in os.environ
 
 
 def test_athena_destination_does_not_mutate_environ(monkeypatch):
