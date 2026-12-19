@@ -303,7 +303,7 @@ tests/rsync/               Rsync connector tests
 - Do not forget to populate `docs/redirects/__init__.py` about all relocations
   accordingly, when possible.
 - If you control a PR description and the patch touches documentation under
-  `docs/`, include a section like the following:
+  `docs/`, include a section like the following above `## References`:
   ```markdown
   ## Preview
   - https://omniload--546.org.readthedocs.build/install/managed/aws-lambda.html
