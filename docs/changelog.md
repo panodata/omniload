@@ -2,6 +2,11 @@
 
 ## in progress
 
+- Fluxx: Honour `--interval-start`/`--interval-end` by filtering items on
+  `updated_at` (falling back to `created_at`) and loading the interval as a
+  merge by `id`, so a windowed load keeps rows outside the interval instead of
+  replacing the table with only the selected window. Full loads without an
+  interval keep replace semantics.
 - Documentation: Restructured the handbook around section landing pages, a new
   "How omniload works" concept page, separate installation and deployment
   sections, and a refreshed tutorial set.
