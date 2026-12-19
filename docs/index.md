@@ -142,14 +142,20 @@ authors and contributors to [SQLAlchemy], [dlt], and [ingestr], turtles all
 the way down. Kudos.
 
 ```{toctree}
-:caption: Handbook
+:caption: Start
 :maxdepth: 1
 :hidden:
 start/index
 concept/index
 feature/index
-connect/index
 tutorials/index
+```
+
+```{toctree}
+:caption: Handbook
+:maxdepth: 1
+:hidden:
+connect/index
 commands/index
 deploy/index
 ```
