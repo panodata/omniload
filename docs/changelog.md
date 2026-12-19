@@ -2,6 +2,14 @@
 
 ## in progress
 
+- Snapchat Ads: Honour `--interval-start` and `--interval-end` through the
+  `updated_at` dlt incremental, including end-only and older intervals, and
+  merge interval loads of `transactions` by `id` instead of replacing the
+  table. Keep accounts outside the invoice interval when fetching invoices for
+  all ad accounts, and request a single ad account's invoices with its ID
+  rather than the ID list in the path. Paginated endpoints no longer send
+  `limit` unless the API documents it, while still following the next-page
+  cursor; `members` and `roles` refuse an interval instead of ignoring it.
 - Documentation: Restructured the handbook around section landing pages, a new
   "How omniload works" concept page, separate installation and deployment
   sections, and a refreshed tutorial set.

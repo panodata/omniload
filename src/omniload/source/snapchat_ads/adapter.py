@@ -6,6 +6,8 @@ import dlt
 from dlt.common.schema.typing import TColumnSchema
 from dlt.common.typing import TDataItems
 
+from omniload.util.time import ensure_datetime_utc
+
 from .client import SnapchatAdsAPI, create_client
 from .helpers import (
     fetch_account_id_resource,
@@ -13,11 +15,35 @@ from .helpers import (
     fetch_snapchat_data,
     fetch_snapchat_data_with_params,
     fetch_with_paginate_account_id,
+    get_account_ids,
     paginate,
 )
 from .settings import STATS_METRICS_COLUMNS, STATS_PRIMARY_KEY
 
 BASE_URL = "https://adsapi.snapchat.com/v1"
+EARLY_START = "1970-01-01T00:00:00Z"
+
+
+def _interval_bound(value, end: bool = False) -> str | None:
+    """Normalize an interval boundary to the ISO timestamp shape Snapchat returns.
+
+    A date-only end bound covers the whole day instead of stopping at midnight.
+    """
+    if value in (None, ""):
+        return None
+    moment = ensure_datetime_utc(value)
+    if end and moment.time().isoformat() == "00:00:00":
+        moment = moment.end_of("day")
+    return moment.in_timezone("UTC").to_iso8601_string()
+
+
+def _incremental_bounds(start_date, end_date) -> tuple[str | None, str | None]:
+    """Return the dlt incremental bounds for a run's optional interval."""
+    start = _interval_bound(start_date)
+    end = _interval_bound(end_date, end=True)
+    if end is not None and start is None:
+        start = EARLY_START
+    return start, end
 
 
 @dlt.source(name="snapchat_ads", max_table_nesting=0)
@@ -39,8 +65,8 @@ def snapchat_ads_source(
         client_secret (str): OAuth client secret
         organization_id (str): Organization ID (optional for organizations table, required for others)
         ad_account_id (list[str]): Ad Account IDs (optional, used to filter resources by ad accounts)
-        start_date (str): Optional start date for filtering data
-        end_date (str): Optional end date for filtering data
+        start_date (str): Optional lower bound for incremental and stats ranges
+        end_date (str): Optional upper bound for incremental and stats ranges
 
     Returns:
         tuple: A tuple of three DltResource objects (organizations, fundingsources, billingcenters)
@@ -48,107 +74,108 @@ def snapchat_ads_source(
     api = SnapchatAdsAPI(
         refresh_token=refresh_token, client_id=client_id, client_secret=client_secret
     )
+    start_value, end_value = _incremental_bounds(start_date, end_date)
+    interval_load = bool(start_date or end_date)
 
     @dlt.resource(primary_key="id", write_disposition="merge")
     def organizations(
-        updated_at=dlt.sources.incremental("updated_at"),
+        updated_at=dlt.sources.incremental(
+            "updated_at",
+            initial_value=start_value,
+            end_value=end_value,
+            range_start="closed",
+            range_end="closed",
+        ),
     ) -> Iterator[TDataItems]:
         """Fetch all organizations for the authenticated user."""
         url = f"{BASE_URL}/me/organizations"
-        yield from fetch_snapchat_data(
-            api, url, "organizations", "organization", start_date, end_date
-        )
+        yield from fetch_snapchat_data(api, url, "organizations", "organization")
 
     @dlt.resource(primary_key="id", write_disposition="merge")
     def fundingsources(
-        updated_at=dlt.sources.incremental("updated_at"),
+        updated_at=dlt.sources.incremental(
+            "updated_at",
+            initial_value=start_value,
+            end_value=end_value,
+            range_start="closed",
+            range_end="closed",
+        ),
     ) -> Iterator[TDataItems]:
         """Fetch all funding sources for the organization."""
         if not organization_id:
             raise ValueError("organization_id is required for fundingsources")
 
         url = f"{BASE_URL}/organizations/{organization_id}/fundingsources"
-        yield from fetch_snapchat_data(
-            api, url, "fundingsources", "fundingsource", start_date, end_date
-        )
+        yield from fetch_snapchat_data(api, url, "fundingsources", "fundingsource")
 
     @dlt.resource(primary_key="id", write_disposition="merge")
     def billingcenters(
-        updated_at=dlt.sources.incremental("updated_at"),
+        updated_at=dlt.sources.incremental(
+            "updated_at",
+            initial_value=start_value,
+            end_value=end_value,
+            range_start="closed",
+            range_end="closed",
+        ),
     ) -> Iterator[TDataItems]:
         """Fetch all billing centers for the organization."""
         if not organization_id:
             raise ValueError("organization_id is required for billingcenters")
 
         url = f"{BASE_URL}/organizations/{organization_id}/billingcenters"
-        yield from fetch_snapchat_data(
-            api, url, "billingcenters", "billingcenter", start_date, end_date
-        )
+        yield from fetch_snapchat_data(api, url, "billingcenters", "billingcenter")
 
     @dlt.resource(primary_key="id", write_disposition="merge")
     def adaccounts(
-        updated_at=dlt.sources.incremental("updated_at"),
+        updated_at=dlt.sources.incremental(
+            "updated_at",
+            initial_value=start_value,
+            end_value=end_value,
+            range_start="closed",
+            range_end="closed",
+        ),
     ) -> Iterator[TDataItems]:
         """Fetch all ad accounts for the organization."""
         if not organization_id:
             raise ValueError("organization_id is required for adaccounts")
 
         url = f"{BASE_URL}/organizations/{organization_id}/adaccounts"
-        yield from fetch_snapchat_data(
-            api, url, "adaccounts", "adaccount", start_date, end_date
-        )
+        yield from fetch_snapchat_data(api, url, "adaccounts", "adaccount")
 
     @dlt.resource(primary_key="id", write_disposition="merge")
     def invoices(
-        updated_at=dlt.sources.incremental("updated_at"),
+        updated_at=dlt.sources.incremental(
+            "updated_at",
+            initial_value=start_value,
+            end_value=end_value,
+            range_start="closed",
+            range_end="closed",
+        ),
     ) -> Iterator[TDataItems]:
         """Fetch all invoices for a specific ad account or all ad accounts.
 
         If ad_account_id is provided, fetch invoices only for that account.
         If ad_account_id is None, fetch all ad accounts first and then get invoices for each.
         """
-        # If specific ad_account_id provided, fetch only that account's invoices
-        if ad_account_id:
-            url = f"{BASE_URL}/adaccounts/{ad_account_id}/invoices"
-            yield from fetch_snapchat_data(
-                api, url, "invoices", "invoice", start_date, end_date
-            )
-        else:
-            # Otherwise, fetch all ad accounts first
-            if not organization_id:
-                raise ValueError(
-                    "organization_id is required to fetch invoices for all ad accounts"
-                )
+        # Accounts are selected without the invoice interval: an unchanged
+        # account can still have invoices in the requested range.
+        account_ids = get_account_ids(
+            api, ad_account_id, organization_id, BASE_URL, "invoices"
+        )
+        for account_id in account_ids:
+            invoices_url = f"{BASE_URL}/adaccounts/{account_id}/invoices"
+            yield from fetch_snapchat_data(api, invoices_url, "invoices", "invoice")
 
-            accounts_url = f"{BASE_URL}/organizations/{organization_id}/adaccounts"
-            accounts_data = list(
-                fetch_snapchat_data(
-                    api,
-                    accounts_url,
-                    "adaccounts",
-                    "adaccount",
-                    start_date,
-                    end_date,
-                )
-            )
-
-            # Then fetch invoices for each ad account
-            for account in accounts_data:
-                account_id = account.get("id")
-                if account_id:
-                    invoices_url = f"{BASE_URL}/adaccounts/{account_id}/invoices"
-                    yield from fetch_snapchat_data(
-                        api,
-                        invoices_url,
-                        "invoices",
-                        "invoice",
-                        start_date,
-                        end_date,
-                    )
-
-    @dlt.resource(write_disposition="replace")
+    @dlt.resource(
+        write_disposition="merge" if interval_load else "replace",
+        primary_key=["id"] if interval_load else [],
+    )
     def transactions() -> Iterator[TDataItems]:
-        """Fetch all transactions for the organization."""
+        """Fetch all transactions for the organization.
+
+        An interval filters the API response and merges by id, so rows outside
+        the interval stay in the table; a full load replaces the table.
+        """
         if not organization_id:
             raise ValueError("organization_id is required for transactions")
 
@@ -157,15 +184,11 @@ def snapchat_ads_source(
         # Build query parameters for API-side filtering
         params = {}
         if start_date:
-            from omniload.util.time import ensure_datetime_utc
-
             params["start_time"] = ensure_datetime_utc(start_date).format(
                 "YYYY-MM-DDTHH:mm:ss"
             )
 
         if end_date:
-            from omniload.util.time import ensure_datetime_utc
-
             params["end_time"] = ensure_datetime_utc(end_date).format(
                 "YYYY-MM-DDTHH:mm:ss"
             )
@@ -182,7 +205,7 @@ def snapchat_ads_source(
 
         url = f"{BASE_URL}/organizations/{organization_id}/members"
         # Members API doesn't return updated_at in response, so we can't filter by date
-        yield from fetch_snapchat_data(api, url, "members", "member", None, None)
+        yield from fetch_snapchat_data(api, url, "members", "member")
 
     @dlt.resource(write_disposition="replace")
     def roles() -> Iterator[TDataItems]:
@@ -205,7 +228,13 @@ def snapchat_ads_source(
 
     @dlt.resource(primary_key="id", write_disposition="merge", max_table_nesting=0)
     def campaigns(
-        updated_at=dlt.sources.incremental("updated_at"),
+        updated_at=dlt.sources.incremental(
+            "updated_at",
+            initial_value=start_value,
+            end_value=end_value,
+            range_start="closed",
+            range_end="closed",
+        ),
     ) -> Iterator[TDataItems]:
         """Fetch all campaigns for a specific ad account or all ad accounts.
 
@@ -219,13 +248,17 @@ def snapchat_ads_source(
             base_url=BASE_URL,
             resource_name="campaigns",
             item_key="campaign",
-            start_date=start_date,
-            end_date=end_date,
         )
 
     @dlt.resource(primary_key="id", write_disposition="merge", max_table_nesting=0)
     def adsquads(
-        updated_at=dlt.sources.incremental("updated_at"),
+        updated_at=dlt.sources.incremental(
+            "updated_at",
+            initial_value=start_value,
+            end_value=end_value,
+            range_start="closed",
+            range_end="closed",
+        ),
     ) -> Iterator[TDataItems]:
         """Fetch all ad squads for a specific ad account or all ad accounts.
 
@@ -239,13 +272,17 @@ def snapchat_ads_source(
             base_url=BASE_URL,
             resource_name="adsquads",
             item_key="adsquad",
-            start_date=start_date,
-            end_date=end_date,
         )
 
     @dlt.resource(primary_key="id", write_disposition="merge", max_table_nesting=0)
     def ads(
-        updated_at=dlt.sources.incremental("updated_at"),
+        updated_at=dlt.sources.incremental(
+            "updated_at",
+            initial_value=start_value,
+            end_value=end_value,
+            range_start="closed",
+            range_end="closed",
+        ),
     ) -> Iterator[TDataItems]:
         """Fetch all ads for a specific ad account or all ad accounts.
 
@@ -259,13 +296,17 @@ def snapchat_ads_source(
             base_url=BASE_URL,
             resource_name="ads",
             item_key="ad",
-            start_date=start_date,
-            end_date=end_date,
         )
 
     @dlt.resource(primary_key="id", write_disposition="merge")
     def event_details(
-        updated_at=dlt.sources.incremental("updated_at"),
+        updated_at=dlt.sources.incremental(
+            "updated_at",
+            initial_value=start_value,
+            end_value=end_value,
+            range_start="closed",
+            range_end="closed",
+        ),
     ) -> Iterator[TDataItems]:
         """Fetch all event details for a specific ad account or all ad accounts.
 
@@ -279,13 +320,17 @@ def snapchat_ads_source(
             base_url=BASE_URL,
             resource_name="event_details",
             item_key="event_detail",
-            start_date=start_date,
-            end_date=end_date,
         )
 
     @dlt.resource(primary_key="id", write_disposition="merge", max_table_nesting=0)
     def creatives(
-        updated_at=dlt.sources.incremental("updated_at"),
+        updated_at=dlt.sources.incremental(
+            "updated_at",
+            initial_value=start_value,
+            end_value=end_value,
+            range_start="closed",
+            range_end="closed",
+        ),
     ) -> Iterator[TDataItems]:
         """Fetch all creatives for a specific ad account or all ad accounts.
 
@@ -299,13 +344,17 @@ def snapchat_ads_source(
             base_url=BASE_URL,
             resource_name="creatives",
             item_key="creative",
-            start_date=start_date,
-            end_date=end_date,
         )
 
     @dlt.resource(primary_key="id", write_disposition="merge", max_table_nesting=0)
     def segments(
-        updated_at=dlt.sources.incremental("updated_at"),
+        updated_at=dlt.sources.incremental(
+            "updated_at",
+            initial_value=start_value,
+            end_value=end_value,
+            range_start="closed",
+            range_end="closed",
+        ),
     ) -> Iterator[TDataItems]:
         """Fetch all audience segments for a specific ad account or all ad accounts.
 
@@ -319,8 +368,6 @@ def snapchat_ads_source(
             base_url=BASE_URL,
             resource_name="segments",
             item_key="segment",
-            start_date=start_date,
-            end_date=end_date,
         )
 
     def _build_stats_params(granularity: str, fields: str) -> dict:
@@ -401,8 +448,6 @@ def snapchat_ads_source(
                 base_url=BASE_URL,
                 params=params,
                 granularity=granularity,
-                start_date=start_date,
-                end_date=end_date,
             )
 
         stats_resource.__doc__ = docstring
