@@ -18,7 +18,7 @@ Whatever the backend, SQLAlchemy still builds the query, so `--incremental-key`,
 `--interval-start`/`--interval-end`, `--sql-limit` and `--sql-exclude-columns`
 work the same way for all of them, and the `append` and `merge` strategies keep
 their cursor state as usual. `arrow_odbc` refuses some types of column as the
-`--incremental-key`, as its section says.
+`--incremental-key`, whatever the strategy, as its section says.
 
 ## `adbcbridge`: ADBC over ODBC
 
