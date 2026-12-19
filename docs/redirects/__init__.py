@@ -171,12 +171,6 @@ redirects = {
     "getting-started/notifications": "/feature/notify/index.html",
     # Merged into category pages
     "connect/filesystem/filesystem": "/connect/filesystem/index.html",
-    # Earlier feature paths
-    "feature/incremental-loading/index": "/concept/incremental-loading.html",
-    "feature/data-masking/index": "/feature/mask/index.html",
-    "feature/reshape-transforms/index": "/feature/transform/index.html",
-    "feature/notifications/index": "/feature/notify/index.html",
-    "feature/batteries-included/index": "/index.html",
     # Pages moved to section folders
     "install/managed/index": "/deploy/managed/index.html",
     "install/managed/aws-lambda": "/deploy/managed/aws-lambda.html",
