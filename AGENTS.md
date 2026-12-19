@@ -160,16 +160,6 @@ also needs the [Vale] binary on `PATH`; install it separately, for example with
 Integration tests start databases and emulators with `testcontainers`; Docker
 must be running.
 
-### Secrets
-
-- Never commit credentials or force-add ignored local files such as `test.env`
-  or `secrets.toml`.
-- Credential-backed tests and examples read `OMNILOAD_TEST_*` variables listed in
-  `test.env.template` and skip when the variable is unset unless they explicitly
-  require the service.
-- Check whether `.gitleaksignore` needs an update when adding fixtures or
-  examples. The check is not included in `poe lint` yet.
-
 ### Commands
 
 Use the `poe` tasks instead of ad-hoc invocations:
@@ -316,6 +306,16 @@ tests/rsync/               Rsync connector tests
   ## Preview
   - https://omniload--546.org.readthedocs.build/install/managed/aws-lambda.html
   ```
+
+### Secrets
+
+- Never commit credentials or force-add ignored local files such as `test.env`
+  or `secrets.toml`.
+- Credential-backed tests and examples read `OMNILOAD_TEST_*` variables listed in
+  `test.env.template` and skip when the variable is unset unless they explicitly
+  require the service.
+- Check whether `.gitleaksignore` needs an update when adding fixtures or
+  examples. The check is not included in `poe lint` yet.
 
 ### Before Finishing
 
