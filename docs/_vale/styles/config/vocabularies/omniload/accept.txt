@@ -9,6 +9,8 @@ Avro
 adbcbridge
 jq
 Polars
+glibc
+sdist
 Hana
 Airtable
 Klaviyo

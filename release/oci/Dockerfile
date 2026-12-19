@@ -102,7 +102,7 @@ RUN \
     --mount=type=cache,id=uv-${TARGETARCH}${TARGETVARIANT},target=/root/.cache/uv \
     true \
     && WHEEL="$(ls /tmp/omniload-*.whl)" \
-    && uv pip install --upgrade --find-links /tmp "omniload[full] @ file://${WHEEL}"
+    && uv pip install --upgrade --find-links /tmp "omniload[full,pulsar] @ file://${WHEEL}"
 
 # Ready.
 ENTRYPOINT ["omniload"]

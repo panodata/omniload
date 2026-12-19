@@ -2,6 +2,11 @@
 
 ## in progress
 
+- Documentation: Documented the optional dependency policy that keeps
+  `omniload[full]` installable on every supported platform, and explained how
+  to combine `full` with platform-limited extras such as `pulsar`.
+- OCI: Included the Apache Pulsar mq-bridge plugin through `omniload[full,pulsar]`
+  on both image architectures.
 - Documentation: Restructured the handbook around section landing pages, a new
   "How omniload works" concept page, separate installation and deployment
   sections, and a refreshed tutorial set.
