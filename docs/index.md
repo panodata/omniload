@@ -175,8 +175,8 @@ backlog
 :caption: ADR
 :maxdepth: 1
 :hidden:
-decisions/ADR-001-stage-remote-file-databases
-decisions/ADR-002-filesystem-run-option-ownership
+:glob:
+decisions/*
 ```
 
 [dlt]: https://github.com/dlt-hub/dlt
