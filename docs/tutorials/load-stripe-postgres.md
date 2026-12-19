@@ -1,104 +1,61 @@
 # Load data from Stripe to PostgreSQL
 
-This guide will help you load data from `Stripe` into `PostgreSQL`
-using omniload — a simple yet powerful data loader tool.
+Load Stripe events into a PostgreSQL table with omniload.
 
-By the end of this guide, you'll have your Stripe data securely
-stored in PostgreSQL.
+## Prerequisites
 
-## Overview of `omniload`
-`omniload` is a polyglot data loader framework and command-line tool that simplifies data ingestion by allowing users to load data from a source to a destination.
+- {ref}`Install omniload <installation>`.
+- A Stripe account with access to its API secret key.
+- A PostgreSQL database and a user that can create or write tables.
 
-### `omniload` Command
-```bash
-omniload ingest \
-   --source-uri '<your-source-uri>' \
-   --source-table '<your-schema>.<your-table>' \
-   --dest-uri '<your-destination-uri>' \
-   --dest-table '<your-schema>.<your-table>'
-```
-- `omniload ingest`: Executes the data ingestion process.
-- `--source-uri TEXT`: Defines the source database URI.
-- `--dest-uri TEXT`: Defines the destination database URI.
-- `--source-table TEXT`: Specifies the table to fetch data from.
-- `--dest-table TEXT`: Defines where the data should be stored (defaults to `--source-table` if not specified).
+## Configure the source
 
-With this command, we connect to the source, retrieve the specified data, and load it into the destination database.
+In the [Stripe dashboard](https://dashboard.stripe.com), open **Developers →
+API keys** and reveal the secret key.
 
-## Step-by-step instructions
-
-Stripe is a popular payment processing platform used by e-commerce and SaaS applications. If you need to analyze Stripe data, you can load it into PostgreSQL, a reliable and widely used relational database.
-
-## Step 1: Install `omniload`
-Ensure `omniload` is installed on your system. If not, follow the {ref}`installation guide <installation>`.
-
-```bash
-pip install omniload
+```text
+stripe://?api_key=<YOUR_STRIPE_SECRET_KEY>
 ```
 
-## Step 2: Retrieve Stripe API Credentials
-Stripe will be our **data source**. To retrieve your API credentials:
+Request the `event` resource with `--source-table`. The
+{ref}`Stripe connector <stripe>` also supports other tables and table name
+suffixes for sync and incremental modes.
 
-1. Log in to your **Stripe Dashboard**: [dashboard.stripe.com](https://dashboard.stripe.com)
-2. Navigate to **Developers** → **API Keys**.
-3. Under **Standard Keys**, find:
-   - **Secret Key**: Required for server-to-server requests
-4. Click **Reveal Key** next to your **Secret Key** and copy it.
+## Configure the destination
 
-For detailed API documentation, visit the [Stripe API Docs](https://stripe.com/docs/api).
+PostgreSQL uses the standard connection URI:
 
-## Step 3: Retrieve PostgreSQL Credentials
-In this example, we are using a **cloud-hosted PostgreSQL instance**.
-1. Log in to your cloud provider (e.g., [Neon](https://neon.tech/)).
-2. Navigate to your **PostgreSQL instance** and retrieve:
-   - **Host**: Example - `your-db-instance.aws.com`
-   - **Port**: Default is `5432`
-   - **Database Name**: The database where Stripe data will be stored.
-   - **Username & Password**: Credentials used to connect to PostgreSQL.
-   - **sslmode**: Required depending on the security settings of your PostgreSQL instance
+```text
+postgresql://<username>:<password>@<host>:<port>/<database-name>?sslmode=<sslmode>
+```
 
-## Step 4: Run the `omniload` Command
-Execute the following command to load data from **Stripe to PostgreSQL**:
+Set `sslmode` to match your server's TLS configuration, for example `require`.
+`--dest-table 'dest.events'` writes the rows to the `events` table in the
+`dest` schema.
 
-```bash
+## Run the ingestion
+
+```shell
 omniload ingest \
     --source-uri 'stripe://?api_key=<YOUR_STRIPE_SECRET_KEY>' \
     --source-table 'event' \
-    --dest-uri 'postgresql://<username>:<password>@<host>:<port>/<database-name>?sslmode=<sslmode>' \
+    --dest-uri 'postgresql://<username>:<password>@<host>:<port>/<database-name>?sslmode=require' \
     --dest-table 'dest.events'
 ```
-- `--source-uri 'stripe://?api_key=<YOUR_STRIPE_SECRET_KEY>'`: Connects to Stripe using secret key .
-- `--source-table 'event'`: Specifies the data to fetch data from Stripe.
-- `--dest-uri 'postgresql://<username>:<password>@<host>:<port>/<database-name>?sslmode=<sslmode>'`: Connects to PostgreSQL as the destination database using the provided credentials.
-- `--dest-table 'dest.events'`: Defines where the data will be stored in Postgres.
 
-## Step 5: Verify Data in PostgreSQL via DBeaver
+## Verify the result
 
-Once the command runs successfully, let's verify that the Stripe data has been loaded into PostgreSQL.
+Query the table with `psql`, or connect with your preferred PostgreSQL client:
 
-### 1: Connect to PostgreSQL via DBeaver
-1. **Open DBeaver** and go to **Database** → **New Connection**.
-2. Select **PostgreSQL**.
-3. Enter your **PostgreSQL credentials**:
-   - **Host**: `<your-host>`
-   - **Port**: `5432` (default)
-   - **Database**: `<your-database>`
-   - **Username**: `<your-username>`
-   - **Password**: `<your-password>`
-4. Click **Test Connection** to verify.
-5. If successful, click **Finish**.
+```shell
+psql 'postgresql://<username>:<password>@<host>:<port>/<database-name>?sslmode=require' \
+    -c 'select * from dest.events limit 10'
+```
 
-### 2: Browse Tables
-1. Expand your **PostgreSQL connection** in the **Database Navigator**.
-2. Expand **Schemas** → **Public**.
-3. Expand **Tables** and find `events`.
+## Next steps
 
-### 3: View Data in DBeaver
-1. Right-click the `events` table.
-2. Click **View Data** → **All Rows**.
-3. Ensure that the retrieved data matches what was expected from Stripe.
-
-![Stripe to Postgresql](../media/stripe_postgres.png)
-
-### Congratulations
-Your Stripe data is now securely stored in PostgreSQL.
+- Read the {ref}`Stripe connector <stripe>` and {ref}`PostgreSQL connector
+  <postgresql>` pages for all options and supported tables.
+- Use `--dry-run` to validate the request before a scheduled run.
+- Learn about {ref}`incremental loading <incremental-loading>` to keep the
+  table up to date.

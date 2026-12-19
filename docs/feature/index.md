@@ -1,3 +1,5 @@
+(features)=
+
 # Features
 
 These pages describe the main features of omniload.

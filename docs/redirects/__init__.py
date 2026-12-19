@@ -171,4 +171,8 @@ redirects = {
     "getting-started/notifications": "/feature/notify/index.html",
     # Merged into category pages
     "connect/filesystem/filesystem": "/connect/filesystem/index.html",
+    # Pages moved to section folders
+    "install/managed/index": "/deploy/managed/index.html",
+    "install/managed/aws-lambda": "/deploy/managed/aws-lambda.html",
+    "sandbox": "/contributing/index.html",
 }
