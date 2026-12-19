@@ -45,11 +45,37 @@ The same URI structure can be used both for sources and destinations. You can re
 omniload can use GCS as a staging area for BigQuery. To do this, you need to set the `--staging-bucket` flag when you are running the command.
 
 ```bash
-omniload ingest 
+omniload ingest
     --source-uri $SOURCE_URI
     --dest-uri $BIGQUERY_URI
-    --source-table raw.input 
+    --source-table raw.input
     --dest-table raw.output
     --staging-bucket "gs://your-bucket-name" # [!code focus]
 ```
 
+### Using the BigQuery emulator
+
+Start a [goccy/bigquery-emulator](https://github.com/goccy/bigquery-emulator) server with `docker run`:
+
+```bash
+docker run -d --rm -p 9050:9050 ghcr.io/goccy/bigquery-emulator:0.8.1 --project=test
+```
+
+For local testing, set `BIGQUERY_EMULATOR_HOST` to the REST endpoint:
+
+```bash
+export BIGQUERY_EMULATOR_HOST=http://localhost:9050
+omniload ingest \
+    --source-uri duckdb:///path/to/source.duckdb \
+    --source-table raw.input \
+    --dest-uri bigquery://test \
+    --dest-table raw.output
+```
+
+When this variable is set, omniload connects with anonymous credentials, uses
+JSONL loader files, and does not require `credentials_path` or
+`credentials_base64`. Other loader file formats are refused.
+
+The emulator's `DELETE ... WHERE EXISTS` deletes every row, so the `merge` and
+`delete+insert` incremental strategies can lose rows there. Use `append` or
+`replace` with the emulator; real BigQuery is not affected.

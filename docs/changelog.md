@@ -2,6 +2,9 @@
 
 ## in progress
 
+- BigQuery: Connect to the BigQuery emulator when `BIGQUERY_EMULATOR_HOST` is
+  set, using anonymous credentials and JSONL loader files, and add integration
+  tests against the goccy/bigquery-emulator container.
 - Documentation: Restructured the handbook around section landing pages, a new
   "How omniload works" concept page, separate installation and deployment
   sections, and a refreshed tutorial set.
