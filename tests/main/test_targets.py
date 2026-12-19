@@ -55,6 +55,19 @@ class BigQueryDestinationTest(unittest.TestCase):
         self.assertEqual(result.config_params["credentials"], self.actual_credentials)
         self.assertEqual(result.config_params["location"], "EU")
 
+    def test_emulator_uses_anonymous_credentials(self):
+        from google.auth.credentials import AnonymousCredentials
+
+        with patch.dict(
+            "os.environ", {"BIGQUERY_EMULATOR_HOST": "http://0.0.0.0:9050"}
+        ):
+            result = self.destination.dlt_dest("bigquery://emulator-project")
+            credentials = result.config_params["credentials"]
+            self.assertEqual(credentials.project_id, "emulator-project")
+            self.assertIsInstance(
+                credentials.to_native_credentials(), AnonymousCredentials
+            )
+
     def test_table_project_overrides_uri_project(self):
         uri = f"bigquery://uri-project?credentials_path={self.abs_path_to_credentials}"
 

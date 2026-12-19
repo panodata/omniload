@@ -10,6 +10,7 @@ from tests.util.container.impl.clickhouse import ClickhouseService
 from tests.util.container.impl.duckdb import EphemeralDuckDb
 from tests.util.container.impl.mssql import get_mssql_service
 from tests.util.container.model import DockerService
+from tests.warehouse.bigquery import BigQueryEmulatorContainer
 from tests.warehouse.model import ServiceRegistry
 
 AZURITE_IMAGE = "mcr.microsoft.com/azure-storage/azurite:3.36.0"
@@ -21,6 +22,8 @@ AZURITE_IMAGE = "mcr.microsoft.com/azure-storage/azurite:3.36.0"
 #: default, which naming a command replaces.
 #: Reachable from the host only when the in-container service binds every
 #: interface, which is what the image default does.
+# Upstream publishes only the rolling `latest` tag for the emulator image.
+BIGQUERY_EMULATOR_IMAGE = "ghcr.io/goccy/bigquery-emulator:latest"
 AZURITE_HOST = "0.0.0.0"  # noqa: S104
 AZURITE_COMMAND = [
     "azurite",
@@ -97,7 +100,16 @@ def get_remote_filesystem_services() -> dict[str, DockerService]:
     return _REMOTE_FILESYSTEM_SERVICES
 
 
+def _bigquery_endpoint(container: Any) -> str:
+    return container.get_endpoint_url()
+
+
 registry = ServiceRegistry(
+    bigquery=DockerService(
+        "bigquery",
+        lambda: BigQueryEmulatorContainer(BIGQUERY_EMULATOR_IMAGE),
+        connection_getter=_bigquery_endpoint,
+    ),
     clickhouse=ClickhouseService(
         "clickhouse", lambda: ClickHouseContainer(CLICKHOUSE_IMAGE)
     ),

@@ -29,6 +29,7 @@ from dlt.sources.sql_database import BaseTableLoader
 from omniload.core.registry import SOURCE_CAPABILITIES
 from omniload.core.tablename import Defaults, TableName
 from omniload.error import ValidationError
+from omniload.util.bigquery import emulator_enabled, ensure_emulator_compatibility
 
 EXASOL_SESSION_SETUP = "ALTER SESSION SET TIME_ZONE = 'UTC'"
 # The backends Exasol is read with, the two the integration tests run. They read
@@ -523,6 +524,9 @@ class SqlSourceRouter:
                 "sets to UTC, which would load TIMESTAMP WITH LOCAL TIME ZONE values "
                 "shifted."
             )
+
+        if scheme == "bigquery" and emulator_enabled():
+            ensure_emulator_compatibility()
 
         credentials = ConnectionStringCredentials(uri)
         if uri.startswith("mssql://"):

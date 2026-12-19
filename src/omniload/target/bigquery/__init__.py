@@ -7,6 +7,11 @@ import dlt
 
 from omniload.core.tablename import three_level
 from omniload.target.model import GenericSqlDestination
+from omniload.util.bigquery import (
+    emulator_credentials,
+    emulator_enabled,
+    ensure_emulator_compatibility,
+)
 
 
 class BigQueryDestination(GenericSqlDestination):
@@ -64,6 +69,10 @@ class BigQueryDestination(GenericSqlDestination):
             if parsed_table and parsed_table.catalog
             else source_fields.hostname
         )
+
+        if emulator_enabled():
+            ensure_emulator_compatibility()
+            credentials = emulator_credentials(project_id)
 
         return dlt.destinations.bigquery(
             credentials=credentials,  # type: ignore

@@ -38,6 +38,7 @@ from omniload.model import (
     SqlBackend,
     SqlReflectionLevel,
 )
+from omniload.util.bigquery import emulator_enabled
 
 if TYPE_CHECKING:
     from dlt.common.pipeline import LoadInfo
@@ -1305,6 +1306,10 @@ def _assemble_and_run(
             and factory.source_scheme in JSON_RETURNING_SOURCES
         ):
             loader_file_format = None
+
+        # The BigQuery emulator's parquet upload fails; newline JSON loads reliably.
+        if factory.destination_scheme == "bigquery" and emulator_enabled():
+            loader_file_format = LoaderFileFormat.jsonl
 
     if not supports_merge:
         merging = _first_merging_resource(dlt_source, write_disposition)
