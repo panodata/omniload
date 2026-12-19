@@ -22,7 +22,7 @@ kafka://?bootstrap_servers=localhost:9092&group_id=test_group&security_protocol=
 ### URI parameters
 
 Connectivity options:
-- `bootstrap_servers`: Required, the Kafka server or servers to connect to, typically in the form of a host and port, e.g. `localhost:9092`
+- `bootstrap_servers`: Required, the Kafka server or servers to connect to, typically in the form of a host and port, e.g. `localhost:9092`. Bracket an IPv6 literal, e.g. `[2001:db8::1]:9092` (or `[::1]:9092`); separate multiple brokers with commas.
 - `group_id`: Required, the consumer group ID used for identifying the client when consuming messages.
 - `security_protocol`: The protocol used to communicate with brokers, e.g. `SASL_SSL` for secure communication.
 - `sasl_mechanisms`: The SASL mechanism to be used for authentication, e.g. `PLAIN`.

@@ -3,6 +3,8 @@ import struct
 
 import requests
 
+from omniload.util.network import host_for_url
+
 # The fields making up an Azure service-principal credential. All three must be
 # supplied together; a partial set is a configuration error, not a fall-through.
 
@@ -40,7 +42,7 @@ def get_databricks_oauth_token(
     if not client_secret:
         raise ValueError("client_secret is required for OAuth token exchange")
 
-    token_url = f"https://{server_hostname}/oidc/v1/token"
+    token_url = f"https://{host_for_url(server_hostname)}/oidc/v1/token"
 
     try:
         response = requests.post(

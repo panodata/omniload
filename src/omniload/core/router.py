@@ -29,6 +29,7 @@ from dlt.sources.sql_database import BaseTableLoader
 from omniload.core.registry import SOURCE_CAPABILITIES
 from omniload.core.tablename import Defaults, TableName
 from omniload.error import ValidationError
+from omniload.util.network import host_for_url
 
 EXASOL_SESSION_SETUP = "ALTER SESSION SET TIME_ZONE = 'UTC'"
 # The backends Exasol is read with, the two the integration tests run. They read
@@ -346,7 +347,7 @@ class SqlSourceRouter:
 
             engine_adapter_callback = eng_callback
 
-        if uri.startswith("cratedb://"):
+        if uri.startswith(("cratedb://", "crate://")):
             # CrateDB's SQLAlchemy dialect uses the `crate://` protocol scheme,
             # but we would like to harmonize on `cratedb://` across the board.
             # https://github.com/bruin-data/bruin/issues/1640
@@ -365,6 +366,14 @@ class SqlSourceRouter:
                 ]:
                     ssl = "true"
                 query_params["ssl"] = [ssl]
+
+            # The CrateDB dialect formats `host:port` itself without bracketing
+            # IPv6 literals, so pass it the bracketed server explicitly.
+            hostname = parsed_uri.hostname or ""
+            if ":" in hostname and "servers" not in query_params:
+                query_params["servers"] = [
+                    f"{host_for_url(hostname)}:{parsed_uri.port or 4200}"
+                ]
 
             # Rebuild URI
             uri = parsed_uri._replace(

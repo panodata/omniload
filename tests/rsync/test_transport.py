@@ -94,6 +94,17 @@ def test_ssh_requires_host():
         transport_for("rsync+ssh:///data", {})
 
 
+def test_ssh_ipv6_host_is_bracketed_in_remote_spec_and_namespace():
+    t = _transport("rsync+ssh://deploy@[2001:db8::1]:2222")
+    assert t.remote_spec("/srv/data") == "deploy@[2001:db8::1]:/srv/data/"
+    assert t.storage_namespace() == "rsync+ssh:[2001:db8::1]:2222:deploy"
+
+
+def test_ssh_ipv6_host_without_user_is_bracketed():
+    t = _transport("rsync+ssh://[2001:db8::1]")
+    assert t.remote_spec("data") == "[2001:db8::1]:data/"
+
+
 # --- daemon transport ------------------------------------------------------
 
 
@@ -150,3 +161,12 @@ def test_daemon_namespace_is_secret_free_and_stable():
 def test_daemon_requires_host():
     with pytest.raises(InvalidRsyncUriError):
         transport_for("rsync:///mod", {})
+
+
+def test_daemon_ipv6_host_is_bracketed_in_remote_spec_and_namespace():
+    t = _transport("rsync://user@[2001:db8::1]:8730/mod")
+    assert t.port == 8730
+    assert (
+        t.remote_spec("mod/exports") == "rsync://user@[2001:db8::1]:8730/mod/exports/"
+    )
+    assert t.storage_namespace() == "rsync:[2001:db8::1]:8730:user"
