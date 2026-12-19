@@ -39,6 +39,9 @@ Guidelines for any project.
 - When someone says "process review comments", they usually mean "please
   check all new comments on a PR, act on them when actionable, and respond
   about the outcome".
+- When someone says "check+ a ticket (GH-xxx)", they usually mean "please
+  process GH-xxx, submit a patch when applicable, and respond briefly on
+  the original conversation".
 - Use [Conventional Commits] for commit messages:
   `type(scope): imperative summary`. Types include `feat`, `fix`, `chore`,
   `docs`, `test`, `ci`, `build`, `perf`, and `refactor`; the scope names the
@@ -300,12 +303,13 @@ tests/rsync/               Rsync connector tests
 - Do not forget to populate `docs/redirects/__init__.py` about all relocations
   accordingly, when possible.
 - If you control a PR description and the patch touches documentation under
-  `docs/`, include a section like the following. The link points to the Read
-  the Docs preview URL closest to the changed files in `docs/` of that PR:
+  `docs/`, include a section like the following above `## References`:
   ```markdown
   ## Preview
   - https://omniload--546.org.readthedocs.build/install/managed/aws-lambda.html
   ```
+  The link points to the Read the Docs preview URL closest to the changed files
+  in `docs/` of that PR. Do not announce changes to `docs/changelog.md`.
 
 ### Secrets
 
