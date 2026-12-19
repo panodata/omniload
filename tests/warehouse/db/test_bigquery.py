@@ -11,14 +11,17 @@ from omniload.util.bigquery import ensure_emulator_compatibility
 from tests.util import invoke_ingest_command
 from tests.util.common import as_datetime, get_random_string
 from tests.util.db import get_query_result
+from tests.warehouse.bigquery import BigQueryEmulatorService
 from tests.warehouse.manager import registry
 
 
 @pytest.fixture(autouse=True)
 def bigquery_emulator(monkeypatch):
     """Point BigQuery clients at the shared emulator container."""
-    assert registry.bigquery is not None
-    endpoint = registry.bigquery.start()
+    service = registry.bigquery
+    assert isinstance(service, BigQueryEmulatorService)
+    service.start()
+    endpoint = service.endpoint()
     monkeypatch.setenv("BIGQUERY_EMULATOR_HOST", endpoint)
     ensure_emulator_compatibility()
     return endpoint

@@ -73,6 +73,8 @@ class BigQueryDestination(GenericSqlDestination):
         if emulator_enabled():
             ensure_emulator_compatibility()
             credentials = emulator_credentials(project_id)
+            # The emulator does not support sessions or multi-statement transactions.
+            kwargs.setdefault("use_transactions_for_sql_jobs", False)
 
         return dlt.destinations.bigquery(
             credentials=credentials,  # type: ignore

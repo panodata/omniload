@@ -1,9 +1,13 @@
-"""Container for the goccy BigQuery emulator."""
+"""Container and service for the goccy BigQuery emulator."""
 
+import os
 import socket
+from typing import Any
 
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import HttpWaitStrategy
+
+from tests.util.container.model import DockerService
 
 
 def _free_port() -> int:
@@ -37,3 +41,29 @@ class BigQueryEmulatorContainer(DockerContainer):
     def get_endpoint_url(self) -> str:
         """Return the REST endpoint the emulator advertises to upload clients."""
         return f"http://0.0.0.0:{self.service_port}"
+
+
+def _bigquery_endpoint(container: Any) -> str:
+    return container.get_endpoint_url()
+
+
+class BigQueryEmulatorService(DockerService):
+    """Expose the emulator as a BigQuery URI and configure the client env var."""
+
+    def __init__(self, image: str) -> None:
+        super().__init__(
+            "bigquery",
+            lambda: BigQueryEmulatorContainer(image),
+            connection_getter=_bigquery_endpoint,
+        )
+
+    def start(self) -> str:
+        endpoint = super().start()
+        os.environ["BIGQUERY_EMULATOR_HOST"] = endpoint
+        from omniload.util.bigquery import ensure_emulator_compatibility
+
+        ensure_emulator_compatibility()
+        return "bigquery://test"
+
+    def endpoint(self) -> str:
+        return super().start()

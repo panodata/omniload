@@ -98,15 +98,12 @@ def _patch_google_retry() -> None:
 
 
 def _is_emulator_analysis_error(exc: Exception) -> bool:
-    """Return whether exception is a failed-analysis job error from the emulator."""
+    """Return whether exception is a non-transient emulator job error."""
     errors = getattr(exc, "errors", None)
     if not errors:
         return False
     try:
-        error = errors[0]
-        return error.get(
-            "reason"
-        ) == "jobInternalError" and "failed to analyze" in error.get("message", "")
+        return errors[0].get("reason") == "jobInternalError"
     except (AttributeError, IndexError, KeyError, TypeError):
         return False
 
@@ -133,7 +130,10 @@ def _patch_google_load_job() -> None:
 
 def _patch_dlt() -> None:
     """Map emulator missing-table errors and empty information schema like BigQuery."""
-    from dlt.destinations.exceptions import DatabaseUndefinedRelation
+    from dlt.destinations.exceptions import (
+        DatabaseTerminalException,
+        DatabaseUndefinedRelation,
+    )
     from dlt.destinations.impl.bigquery.bigquery import BigQueryClient
     from dlt.destinations.impl.bigquery.sql_client import BigQuerySqlClient
 
@@ -145,10 +145,10 @@ def _patch_dlt() -> None:
             cloud_ex = ex.args[0]
             reason = cls._get_reason_from_errors(cloud_ex)
             message = str(cloud_ex)
-            if reason == "jobInternalError" and (
-                "Table not found" in message or "Dataset" in message
-            ):
-                return DatabaseUndefinedRelation(ex)
+            if reason == "jobInternalError":
+                if "Table not found" in message or "Dataset" in message:
+                    return DatabaseUndefinedRelation(ex)
+                return DatabaseTerminalException(ex)
         return original_make_exception(cls, ex)
 
     BigQuerySqlClient._make_database_exception = make_database_exception  # ty: ignore[invalid-assignment]
@@ -168,6 +168,20 @@ def _patch_dlt() -> None:
                 yield name, {}
 
     BigQueryClient.get_storage_tables = get_storage_tables
+
+    original_execute_many = BigQuerySqlClient.execute_many
+
+    def execute_many(self: Any, statements: Any, *args: Any, **kwargs: Any) -> Any:
+        if not emulator_enabled():
+            return original_execute_many(self, statements, *args, **kwargs)
+        results = []
+        for statement in statements:
+            result = self.execute_sql(statement, *args, **kwargs)
+            if result is not None:
+                results.append(result)
+        return results
+
+    BigQuerySqlClient.execute_many = execute_many
 
 
 def _patch_sqlalchemy_bigquery() -> None:

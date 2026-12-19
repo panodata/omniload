@@ -1,11 +1,54 @@
+import re
 from typing import Any, Sequence, Union
 
 import sqlalchemy as sa
+from sqlalchemy import event
 from sqlalchemy.dialects import registry
 
 # omniload standardizes on `cratedb://`, while the relaxed PostgreSQL dialect
 # (built for CrateDB's PostgreSQL wire protocol) is registered as PostgreSQL.
 registry.register("cratedb", "sqlalchemy_postgresql_relaxed.psycopg", "dialect")
+
+_BIGQUERY_SCHEMA_DDL = re.compile(r"^\s*(DROP|CREATE)\s+SCHEMA\b", re.IGNORECASE)
+_BIGQUERY_TABLE_DDL = re.compile(r"^\s*(CREATE|ALTER)\s+TABLE\b", re.IGNORECASE)
+_BIGQUERY_TYPE_ALIASES = (
+    (re.compile(r"\bVARCHAR\s*\(\s*\d+\s*\)", re.IGNORECASE), "STRING"),
+    (re.compile(r"\bVARCHAR\b", re.IGNORECASE), "STRING"),
+    (re.compile(r"\bINTEGER\b", re.IGNORECASE), "INT64"),
+    (re.compile(r"\bDATETIME\b", re.IGNORECASE), "TIMESTAMP"),
+)
+
+
+def _adapt_bigquery_emulator_engine(engine: sa.Engine, project: str) -> None:
+    """Translate generic test SQL into what the BigQuery emulator accepts."""
+    from google.auth.credentials import AnonymousCredentials
+    from google.cloud import bigquery
+
+    from omniload.util.bigquery import emulator_endpoint
+
+    client = bigquery.Client(
+        project,
+        credentials=AnonymousCredentials(),
+        location="US",
+        client_options={"api_endpoint": emulator_endpoint()},
+    )
+
+    @event.listens_for(engine, "before_cursor_execute", retval=True)
+    def translate(conn, cursor, statement, parameters, context, executemany):
+        schema_ddl = _BIGQUERY_SCHEMA_DDL.match(statement)
+        if schema_ddl:
+            action = schema_ddl.group(1).upper()
+            schema = statement.split()[-1].strip("`")
+            dataset = f"{project}.{schema}"
+            if action == "DROP":
+                client.delete_dataset(dataset, delete_contents=True, not_found_ok=True)
+            else:
+                client.create_dataset(bigquery.Dataset(dataset), exists_ok=True)
+            return "SELECT 1", parameters
+        if _BIGQUERY_TABLE_DDL.match(statement):
+            for pattern, replacement in _BIGQUERY_TYPE_ALIASES:
+                statement = pattern.sub(replacement, statement)
+        return statement, parameters
 
 
 def dbengine(uri: str, **kwargs: Any) -> sa.Engine:
@@ -13,7 +56,15 @@ def dbengine(uri: str, **kwargs: Any) -> sa.Engine:
     # CrateDB does not support transaction control and rejects ROLLBACK.
     if str(uri).startswith("cratedb://"):
         kwargs.setdefault("isolation_level", "AUTOCOMMIT")
-    return sa.create_engine(uri, **kwargs)
+    engine = sa.create_engine(uri, **kwargs)
+    from omniload.util.bigquery import emulator_enabled, ensure_emulator_compatibility
+
+    if str(uri).startswith("bigquery://") and emulator_enabled():
+        ensure_emulator_compatibility()
+        _adapt_bigquery_emulator_engine(
+            engine, sa.engine.make_url(str(uri)).host or "test"
+        )
+    return engine
 
 
 def dbquery(

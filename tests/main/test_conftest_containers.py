@@ -106,15 +106,9 @@ def test_bigquery_module_alone_boots_only_the_emulator():
         assert conftest._managed_containers(config(*args)) == {registry.bigquery}, args
 
 
-def test_bigquery_emulator_boots_when_the_module_can_be_collected():
+def test_bigquery_emulator_boots_with_the_matrix():
     for args in ([BIGQUERY, "tests/warehouse/db/test_mysql.py"], ["."], []):
         assert registry.bigquery in conftest._managed_containers(config(*args)), args
-
-
-def test_bigquery_emulator_stays_off_when_the_module_is_not_a_target():
-    assert registry.bigquery not in conftest._managed_containers(
-        config("tests/warehouse/db/test_mysql.py")
-    )
 
 
 def test_remote_emulators_boot_when_the_remote_module_can_be_collected():

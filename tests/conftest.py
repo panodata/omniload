@@ -249,6 +249,17 @@ def testdata_path() -> Path:
     return get_testdata_path()
 
 
+@pytest.fixture(autouse=True)
+def restore_bigquery_emulator_env():
+    """Keep a test's BigQuery emulator env var from leaking into later tests."""
+    previous = os.environ.get("BIGQUERY_EMULATOR_HOST")
+    yield
+    if previous is None:
+        os.environ.pop("BIGQUERY_EMULATOR_HOST", None)
+    else:
+        os.environ["BIGQUERY_EMULATOR_HOST"] = previous
+
+
 @pytest.fixture(scope="session", autouse=True)
 def manage_containers(request, shared_directory):
     # Set every lock directory on both controller and workers. Container boot is

@@ -1,5 +1,6 @@
 import traceback
 
+import pytest
 from sqlalchemy.pool import NullPool
 
 from tests.util import (
@@ -107,6 +108,12 @@ def db_to_db_append(source_connection_url: str, dest_connection_url: str):
 def db_to_db_merge_with_primary_key(
     source_connection_url: str, dest_connection_url: str
 ):
+    if dest_connection_url.startswith("bigquery://"):
+        pytest.skip("BigQuery emulator does not support MERGE semantics")
+    if source_connection_url.startswith(
+        "bigquery://"
+    ) and dest_connection_url.startswith("clickhouse"):
+        pytest.skip("BigQuery emulator does not report NOT NULL columns to ClickHouse")
     schema_rand_prefix = f"testschema_merge_{get_random_string(5)}"
 
     source_engine = dbengine(source_connection_url)
@@ -352,6 +359,8 @@ def db_to_db_scd2(source_connection_url: str, dest_connection_url: str):
 def db_to_db_delete_insert_without_primary_key(
     source_connection_url: str, dest_connection_url: str
 ):
+    if dest_connection_url.startswith("bigquery://"):
+        pytest.skip("BigQuery emulator does not support DELETE ... WHERE EXISTS")
     schema_rand_prefix = f"testschema_delete_insert_{get_random_string(5)}"
 
     source_engine = dbengine(source_connection_url)
@@ -471,6 +480,10 @@ def db_to_db_delete_insert_without_primary_key(
 def db_to_db_delete_insert_with_timerange(
     source_connection_url: str, dest_connection_url: str
 ):
+    if source_connection_url.startswith(
+        "bigquery://"
+    ) or dest_connection_url.startswith("bigquery://"):
+        pytest.skip("BigQuery emulator cannot compare DATE/DATETIME bounds")
     schema_rand_prefix = f"testschema_delete_insert_timerange_{get_random_string(5)}"
     source_engine = dbengine(source_connection_url)
     with source_engine.begin() as source_conn:
@@ -530,6 +543,7 @@ def db_to_db_delete_insert_with_timerange(
             if (
                 "clickhouse" not in dest_connection_url
                 and not dest_connection_url.startswith("cratedb://")
+                and not dest_connection_url.startswith("bigquery://")
             ):
                 dest_conn.exec_driver_sql("CHECKPOINT")
             rows = dest_conn.exec_driver_sql(
@@ -718,6 +732,8 @@ def custom_query_tests():
         assert res[3] == (4, 3, "Item 1 for Third Order", as_datetime("2024-01-01"))
 
     def merge(source_connection_url, dest_connection_url):
+        if dest_connection_url.startswith("bigquery://"):
+            pytest.skip("BigQuery emulator does not support MERGE semantics")
         schema = f"testschema_merge_cust_{get_random_string(5)}"
         source_engine = dbengine(source_connection_url, poolclass=NullPool)
         with source_engine.begin() as conn:
@@ -742,10 +758,21 @@ def custom_query_tests():
                 dest_connection_url, f"CREATE DATABASE IF NOT EXISTS {schema}"
             )
 
+        updated_at = (
+            "CAST(o.updated_at AS TIMESTAMP)"
+            if source_connection_url.startswith("bigquery://")
+            else "o.updated_at"
+        )
+        interval_start = (
+            "CAST(:interval_start AS TIMESTAMP)"
+            if source_connection_url.startswith("bigquery://")
+            else ":interval_start"
+        )
+
         def run():
             result = invoke_ingest_command(
                 source_connection_url,
-                f"query:select oi.*, o.updated_at from {schema}.order_items oi join {schema}.orders o on oi.order_id = o.id where o.updated_at > :interval_start",
+                f"query:select oi.*, o.updated_at from {schema}.order_items oi join {schema}.orders o on oi.order_id = o.id where {updated_at} > {interval_start}",
                 dest_connection_url,
                 f"{schema}.output",
                 inc_strategy="merge",
