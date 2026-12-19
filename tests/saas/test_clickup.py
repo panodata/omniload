@@ -159,7 +159,7 @@ def test_full_reply_is_not_requested_again(load, location):
 
 
 def test_tasks_backfill_of_a_list_that_appears_later(load):
-    """An interval with both bounds loads tasks older than the stored cursor."""
+    """An interval with both bounds loads older tasks and keeps the stored cursor."""
     clickup = FakeClickup(
         folderless=["list-loose"],
         tasks={
@@ -175,6 +175,11 @@ def test_tasks_backfill_of_a_list_that_appears_later(load):
 
     interval = {
         "interval_start": pendulum.datetime(2020, 1, 1),
-        "interval_end": pendulum.datetime(2025, 1, 1),
+        "interval_end": pendulum.datetime(2024, 2, 1),
     }
     assert load(clickup, "tasks", **interval) == ["loose", "new", "old"]
+
+    # The next load continues from "new", not from the end of the interval.
+    clickup.tasks["before-cursor"] = ("list-folder", "2024-03-01")
+    clickup.tasks["after-cursor"] = ("list-folder", "2024-08-01")
+    assert load(clickup, "tasks") == ["after-cursor", "loose", "new", "old"]
