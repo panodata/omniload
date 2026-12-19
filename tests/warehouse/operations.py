@@ -769,8 +769,9 @@ def custom_query_tests():
             else ":interval_start"
         )
         # The emulator cannot parse year 1 from datetime.min as a query parameter.
+        # The date hint also keeps the incremental cursor a date, like updated_at.
         initial_interval_start = (
-            {"interval_start": "2000-01-01"}
+            {"interval_start": "2000-01-01", "columns": "updated_at:date"}
             if source_connection_url.startswith("bigquery://")
             else {}
         )
