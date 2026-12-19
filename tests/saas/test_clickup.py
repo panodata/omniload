@@ -155,6 +155,7 @@ def test_lists_and_tasks_cover_folders(load):
     )
 
     assert load(clickup, "lists") == ["list-folder", "list-loose", "list-subfolder"]
+    assert "/api/v2/space/empty/folder" in clickup.requested
     assert load(clickup, "tasks") == ["task-folder", "task-loose", "task-subfolder"]
 
 
