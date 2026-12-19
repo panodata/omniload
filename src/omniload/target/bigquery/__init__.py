@@ -1,12 +1,38 @@
 import base64
 import json
-import os
+from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 import dlt
 
 from omniload.core.tablename import three_level
 from omniload.target.model import GenericSqlDestination
+
+
+def _credentials_from_uri(uri: str):
+    """Read service-account credentials named in a BigQuery URI, if any."""
+    source_params = parse_qs(urlparse(uri).query)
+    cred_path = source_params.get("credentials_path")
+    credentials_base64 = source_params.get("credentials_base64")
+
+    if cred_path:
+        with open(cred_path[0], "r") as f:
+            return json.load(f)
+    if credentials_base64:
+        return json.loads(base64.b64decode(credentials_base64[0]).decode("utf-8"))
+    return None
+
+
+def _staging_destination(uri: str, staging_bucket: str):
+    """Build a filesystem staging destination without mutating os.environ."""
+    if not staging_bucket.startswith("gs://"):
+        raise ValueError("Staging bucket must start with gs://")
+
+    kwargs: dict[str, Any] = {"bucket_url": staging_bucket}
+    credentials = _credentials_from_uri(uri)
+    if credentials is not None:
+        kwargs["credentials"] = credentials
+    return dlt.destinations.filesystem(**kwargs)
 
 
 class BigQueryDestination(GenericSqlDestination):
@@ -18,9 +44,6 @@ class BigQueryDestination(GenericSqlDestination):
         source_fields = urlparse(uri)
         source_params = parse_qs(source_fields.query)
 
-        cred_path = source_params.get("credentials_path")
-        credentials_base64 = source_params.get("credentials_base64")
-
         location = None
         if source_params.get("location"):
             loc_params = source_params.get("location", [])
@@ -31,31 +54,7 @@ class BigQueryDestination(GenericSqlDestination):
         # Following dlt's pattern (like google_analytics), we let dlt's credential resolution
         # handle defaults automatically. When credentials_path or credentials_base64 are not
         # provided, dlt will use Application Default Credentials via GcpServiceAccountCredentials.
-        credentials = None
-        if cred_path:
-            with open(cred_path[0], "r") as f:
-                credentials = json.load(f)
-        elif credentials_base64:
-            credentials = json.loads(
-                base64.b64decode(credentials_base64[0]).decode("utf-8")
-            )
-
-        staging_bucket = kwargs.get("staging_bucket", None)
-        if staging_bucket:
-            if not staging_bucket.startswith("gs://"):
-                raise ValueError("Staging bucket must start with gs://")
-
-            os.environ["DESTINATION__FILESYSTEM__BUCKET_URL"] = staging_bucket
-            if credentials:
-                os.environ["DESTINATION__FILESYSTEM__CREDENTIALS__PROJECT_ID"] = (
-                    credentials.get("project_id", None)
-                )
-                os.environ["DESTINATION__FILESYSTEM__CREDENTIALS__PRIVATE_KEY"] = (
-                    credentials.get("private_key", None)
-                )
-                os.environ["DESTINATION__FILESYSTEM__CREDENTIALS__CLIENT_EMAIL"] = (
-                    credentials.get("client_email", None)
-                )
+        credentials = _credentials_from_uri(uri)
 
         dest_table = kwargs.get("dest_table")
         parsed_table = self.parse_table(uri, dest_table) if dest_table else None
@@ -66,7 +65,7 @@ class BigQueryDestination(GenericSqlDestination):
         )
 
         return dlt.destinations.bigquery(
-            credentials=credentials,  # type: ignore
+            credentials=credentials,
             location=location,  # type: ignore
             project_id=project_id,
             **kwargs,
@@ -77,7 +76,7 @@ class BigQueryDestination(GenericSqlDestination):
 
         staging_bucket = kwargs.get("staging_bucket", None)
         if staging_bucket:
-            res["staging"] = "filesystem"
+            res["staging"] = _staging_destination(uri, staging_bucket)
 
         return res
 

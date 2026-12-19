@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import unittest
 from abc import abstractmethod
@@ -84,6 +85,33 @@ class BigQueryDestinationTest(unittest.TestCase):
 
         result = self.destination.dlt_run_params("", "project.dataset.sometable")
         self.assertEqual(result, {"dataset_name": "dataset", "table_name": "sometable"})
+
+    def test_bq_staging_uses_a_destination_without_mutating_environ(self):
+        uri = f"bigquery://my-project?credentials_path={self.abs_path_to_credentials}"
+        keys = (
+            "DESTINATION__FILESYSTEM__BUCKET_URL",
+            "DESTINATION__FILESYSTEM__CREDENTIALS__PROJECT_ID",
+            "DESTINATION__FILESYSTEM__CREDENTIALS__PRIVATE_KEY",
+            "DESTINATION__FILESYSTEM__CREDENTIALS__CLIENT_EMAIL",
+        )
+        before = {key: os.environ.get(key) for key in keys}
+
+        result = self.destination.dlt_run_params(
+            uri, "dataset.sometable", staging_bucket="gs://loads"
+        )
+
+        self.assertEqual({key: os.environ.get(key) for key in keys}, before)
+        staging = result["staging"]
+        self.assertEqual(staging.config_params["bucket_url"], "gs://loads")
+        self.assertEqual(staging.config_params["credentials"], self.actual_credentials)
+
+    def test_bq_staging_requires_a_gs_bucket(self):
+        with pytest.raises(ValueError, match="gs://"):
+            self.destination.dlt_run_params(
+                "bigquery://my-project",
+                "dataset.sometable",
+                staging_bucket="s3://loads",
+            )
 
 
 class GenericSqlDestinationFixture:
@@ -404,6 +432,27 @@ def test_athena_routes_catalog_and_uses_schema_for_staging():
         result.config_params["query_result_bucket"]
         == "s3://loads/analytics_staging/metadata"
     )
+
+
+def test_athena_destination_does_not_mutate_environ(monkeypatch):
+    for key in (
+        "DESTINATION__BUCKET_URL",
+        "DESTINATION__CREDENTIALS__AWS_ACCESS_KEY_ID",
+        "DESTINATION__CREDENTIALS__AWS_SECRET_ACCESS_KEY",
+        "DESTINATION__CREDENTIALS__AWS_SESSION_TOKEN",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    AthenaDestination().dlt_dest(
+        "athena://?bucket=loads&access_key_id=key&secret_access_key=secret"
+        "&session_token=token&region_name=us-east-1",
+        dest_table="analytics.events",
+    )
+
+    assert "DESTINATION__BUCKET_URL" not in os.environ
+    assert "DESTINATION__CREDENTIALS__AWS_ACCESS_KEY_ID" not in os.environ
+    assert "DESTINATION__CREDENTIALS__AWS_SECRET_ACCESS_KEY" not in os.environ
+    assert "DESTINATION__CREDENTIALS__AWS_SESSION_TOKEN" not in os.environ
 
 
 @pytest.mark.parametrize(

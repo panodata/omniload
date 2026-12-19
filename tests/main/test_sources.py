@@ -1,3 +1,4 @@
+import os
 import sys
 import unittest
 from typing import Any
@@ -16,6 +17,7 @@ from omniload.source.couchbase.api import CouchbaseSource
 from omniload.source.fluxx.api import FluxxSource
 from omniload.source.google_sheets.api import GoogleSheetsSource
 from omniload.source.mongodb.api import MongoDbSource
+from tests.util.common import get_etc_path
 
 
 class SqlSourceTest(unittest.TestCase):
@@ -205,6 +207,47 @@ class SqlSourceTest(unittest.TestCase):
         self.assertEqual(captured["table"], "events")
         with pytest.raises(ValueError, match="spanner"):
             source.dlt_source(uri, "analytics.events")
+
+    def test_spanner_credentials_do_not_mutate_the_environment(self):
+        captured = {}
+
+        def sql_table(**kwargs):
+            captured.update(kwargs)
+            return dlt.resource()
+
+        source = SqlSourceRouter(table_builder=sql_table)
+        uri = (
+            "spanner://?project_id=project&instance_id=instance&database=database"
+            "&credentials_base64=e30%3D"
+        )
+        before = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
+
+        source.dlt_source(uri, "events")
+
+        self.assertEqual(os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"), before)
+        self.assertTrue(callable(captured["engine_adapter_callback"]))
+
+    def test_spanner_callback_passes_credentials_to_each_connection(self):
+        from sqlalchemy import create_engine
+
+        captured = {}
+
+        def sql_table(**kwargs):
+            captured.update(kwargs)
+            return dlt.resource()
+
+        credentials_path = str(get_etc_path() / "fakebqcredentials.json")
+        uri = (
+            "spanner://?project_id=project&instance_id=instance&database=database"
+            f"&credentials_path={credentials_path}"
+        )
+        source = SqlSourceRouter(table_builder=sql_table)
+
+        source.dlt_source(uri, "events")
+
+        engine = captured["engine_adapter_callback"](create_engine("sqlite://"))
+        with pytest.raises(TypeError, match="credentials"):
+            engine.connect()
 
     def test_table_instance_is_created_with_incremental(self):
         uri = "bigquery://my-project"
