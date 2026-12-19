@@ -63,5 +63,3 @@ ntfy
 [Pp]odman
 uv
 uvx
-Exasol
-Turso
