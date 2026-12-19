@@ -44,6 +44,11 @@ or `cdc`.
 Mask sensitive columns, reshape nested documents, and send run reports to
 your alerting targets without writing a pipeline.
 :::
+
+:::{grid-item-card} ETL in a box
+Get connectors, incremental loading, transforms, and notifications in one
+install and one container image, without assembling a pipeline stack.
+:::
 ::::
 
 ## Get started
