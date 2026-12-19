@@ -1,24 +1,24 @@
 # Contributors
 
-- Alberto J. Gomez
-- Andreas Motl
-- Arya Hassibi
-- Bahar Okuyucu
-- Baris Terzioglu
-- Brian Munkholm
-- Burak Karakan
-- David Alarcón
-- Djamila Baroudi
-- Emmanuel Ferdman
-- İrem Çağın Yurttürk
-- Johannes Brandis
-- Kakkireni Ravi Teja
-- Marco Mengelkoch
-- Mustafa Ersan
-- Prateek Singh
-- Sabri Karagönen
-- Sanju Shah Gupta
-- Saravjeet 'Aman' Singh
-- Tanay Bensu Yurttürk
-- TiM
-- Yuvraj Yadav
+- Alberto J. Gomez ([@albertobruin](https://github.com/albertobruin))
+- Andreas Motl ([@amotl](https://github.com/amotl))
+- Arya Hassibi ([@aryahassibi](https://github.com/aryahassibi))
+- Bahar Okuyucu ([@baharkyc](https://github.com/baharkyc))
+- Baris Terzioglu ([@terzioglub](https://github.com/terzioglub))
+- Brian Munkholm ([@bmunkholm](https://github.com/bmunkholm))
+- Burak Karakan ([@karakanb](https://github.com/karakanb))
+- David Alarcón ([@david8z](https://github.com/david8z))
+- Djamila Baroudi ([@DjamilaBaroudi](https://github.com/DjamilaBaroudi))
+- Emmanuel Ferdman ([@emmanuel-ferdman](https://github.com/emmanuel-ferdman))
+- İrem Çağın Yurttürk ([@iremcaginyurtturk](https://github.com/iremcaginyurtturk))
+- Johannes Brandis ([@jbrand-dsp](https://github.com/jbrand-dsp))
+- Kakkireni Ravi Teja ([@trakmaker](https://github.com/trakmaker))
+- Marco Mengelkoch ([@marcomq](https://github.com/marcomq))
+- Mustafa Ersan ([@mustafa3rsan](https://github.com/mustafa3rsan))
+- Prateek Singh ([@singhpratech](https://github.com/singhpratech))
+- Sabri Karagönen ([@sabrikaragonen](https://github.com/sabrikaragonen))
+- Sanju Shah Gupta ([@sanjushahgupta](https://github.com/sanjushahgupta))
+- Saravjeet 'Aman' Singh ([@turtleDev](https://github.com/turtleDev))
+- Tanay Bensu Yurttürk ([@TanayBensuYurtturk](https://github.com/TanayBensuYurtturk))
+- TiM ([@hampsterx](https://github.com/hampsterx))
+- Yuvraj Yadav ([@y-bruin](https://github.com/y-bruin))
