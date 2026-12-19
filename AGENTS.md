@@ -37,6 +37,8 @@ Guidelines for any project.
 - Write so the reader can quickly understand the matter or issue without
   reading too closely. Avoid flattery, do not give any comments that are
   not helpful to the reader.
+- Report only commands actually run and tests or runtime checks actually
+  performed.
 - When someone says "submit a patch", they usually mean "please commit,
   push, and create or update a PR".
 - When someone says "process review comments", they usually mean "please
@@ -45,13 +47,11 @@ Guidelines for any project.
 - Use [Conventional Commits] for commit messages:
   `type(scope): imperative summary`. Types include `feat`, `fix`, `chore`,
   `docs`, `test`, `ci`, `build`, `perf`, and `refactor`; the scope names the
-  touched area, such as `core`, `api`, `saas`, `source/<name>`, or
-  `target/<name>`. Example:
-  `fix(api): report source validation errors as ValidationError`. Keep each
-  commit focused.
+  touched area, such as `api`, `cli`, `docs`, or `core`. Example:
+  `fix(api): report validation errors as ValidationError`. Keep each commit
+  focused.
 - End public-facing communications (replies, reviews, and PR descriptions)
   with an italic disclaimer.
-  Report tests or runtime checks only if performed.
   For a review, include the reviewed commit, model, and review scope when known.
   Omit unknown details; do not guess.
   Include the finding count and model name only when known.
@@ -60,14 +60,6 @@ Guidelines for any project.
   Example format (review comment): *Generated review of [commit] using [model] ([scope]).
   [N] findings. Please verify.*
   Example (scope): `direct, diff + codebase + tests + runtime + cross-validated: [validation-model]`
-- If you control a PR description and the patch touches the documentation
-  under `docs/`, include a section like the following. The link points to
-  the Read the Docs preview URL closest to the changed files in `docs/` of
-  that PR:
-  ```markdown
-  ## Preview
-  - https://omniload--546.org.readthedocs.build/install/managed/aws-lambda.html
-  ```
 - If you open a pull request, please use one of the following layouts.
   When solving problems or fixing bugs, use:
   ```markdown
@@ -100,8 +92,8 @@ Guidelines for any project.
   functionality or splitting logic across many private helpers.
 - Extract shared logic when a second caller appears (DRY); avoid abstractions for
   a single caller.
-- Prefer symmetry for parallel connectors, options, and values; unexplained
-  asymmetry usually signals a missed extraction.
+- Prefer symmetry for parallel values; unexplained asymmetry usually signals
+  a missed extraction.
 - Refactor only code you are already changing. Avoid drive-by rewrites.
 - Add brief inline comments across the board to explain non-obvious code, in all
   programming and markup languages. Keep comments local: do not restate code,
@@ -113,13 +105,38 @@ Guidelines for any project.
 ### Programming Python
 
 - Before writing any Python code, search [PyPI] for an existing implementation.
-  Prefer the standard library and [dlt]. Add a dependency when it genuinely
-  deletes owned code and tests.
+  Prefer the standard library and existing project dependencies. Add a
+  dependency when it genuinely deletes owned code and tests.
 - Use dataclasses and enums for transient entities. Use [attrs] and [cattrs]
   where the surrounding package already does.
 - Document modules, classes, and functions with Python docstrings.
 - Use [uv] for Python environments. Non-interactive shells do not keep the
   activation, so prefix commands with `uv run`.
+
+### Testing
+
+- Confirm new behavior has test coverage.
+- Tests describe behavior, not correctness. Update obsolete tests with the
+  behavior change and explain why in the pull request.
+
+### Documentation
+
+- Docs accompany every code change: update affected README sections, docstrings,
+  and documentation pages together.
+- State complete contracts and context directly. Do not narrate reasoning
+  transcripts, control flow, tests, or review history, and do not use metaphors.
+- Before writing `contract`, `boundary`, or `shape`, ask whether a more exact
+  term names the subject: write `Python API`, `URI parsing`, or `column types`
+  instead of `API shape`, `parsing boundary`, or `type shape`. Keep `contract`
+  for obligations callers, callees, implementers, or consumers rely on, and
+  keep a literal process, wire, security, transaction, or lifecycle boundary.
+- Keep one home per fact; link to existing documentation instead of repeating it.
+
+### Editing These Instructions
+
+- Keep each rule self-contained while linking high-level documentation instead
+  of duplicating it.
+- Condense this file whenever clarity survives.
 
 ## Project
 
@@ -242,6 +259,8 @@ When adding a source or destination, read the closest existing connector first.
 - **Optional dependencies.** Put optional connector dependencies in an extra in
   `pyproject.toml`, import them lazily, and keep the base installation working
   without them.
+- **Python dependencies.** Prefer [dlt] before adding another dependency when it
+  covers the data loading concern.
 - **Request model.** `LoadRequest` in `src/omniload/model.py` is the canonical
   request model.
 - **Connector protocols.** Implement connectors against `SourceProtocol` and
@@ -283,21 +302,9 @@ When adding a source or destination, read the closest existing connector first.
   `--numprocesses auto`; use `-n0 --no-cov` only for a focused run.
 - Markers are `integration` and `odbc`. Add the marker when a test needs Docker,
   external credentials, or an ODBC driver manager.
-- Tests describe behavior, not correctness. Update obsolete tests with the
-  behavior change and explain why in the pull request.
 
 ### Documentation
 
-- Docs accompany every code change: update affected README sections, docstrings,
-  and documentation pages together.
-- State complete contracts and context directly. Do not narrate reasoning
-  transcripts, control flow, tests, or review history, and do not use metaphors.
-- Before writing `contract`, `boundary`, or `shape`, ask whether a more exact
-  term names the subject: write `Python API`, `URI parsing`, or `column types`
-  instead of `API shape`, `parsing boundary`, or `type shape`. Keep `contract`
-  for obligations callers, callees, implementers, or consumers rely on, and
-  keep a literal process, wire, security, transaction, or lifecycle boundary.
-- Keep one home per fact; link to existing documentation instead of repeating it.
 - The documentation is written in MyST Markdown. It uses Sphinx for rendering
   and Read the Docs for publishing.
 - For a new connector, add a page under
@@ -314,12 +321,13 @@ When adding a source or destination, read the closest existing connector first.
 - Do not hand-edit generated files under `docs/_build` or `dist`.
 - Do not forget to populate `docs/redirects/__init__.py` about all relocations
   accordingly, when possible.
-
-### Editing These Instructions
-
-- Keep each rule self-contained while linking high-level documentation instead
-  of duplicating it.
-- Condense this file whenever clarity survives.
+- If you control a PR description and the patch touches documentation under
+  `docs/`, include a section like the following. The link points to the Read
+  the Docs preview URL closest to the changed files in `docs/` of that PR:
+  ```markdown
+  ## Preview
+  - https://omniload--546.org.readthedocs.build/install/managed/aws-lambda.html
+  ```
 
 ### Before Finishing
 
@@ -328,8 +336,6 @@ When adding a source or destination, read the closest existing connector first.
   `poe test` when integration behavior changes.
 - Do not default to the full suite or repeat a passing check; CI owns exhaustive
   coverage and the platform matrix.
-- Report only commands actually run.
-- Confirm new behavior has test coverage.
 - Update documentation and `docs/changelog.md` when needed.
 
 
