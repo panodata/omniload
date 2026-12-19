@@ -44,7 +44,8 @@ ClickUp source allows ingesting the following resources into separate tables:
 Use these as `--source-table` parameter in the `omniload ingest` command.
 
 omniload does not request archived folders and lists, or folders and lists that are
-only shared with you. The `tasks` table does not include closed tasks or subtasks.
+only shared with you. Loads of `tasks` leave out closed tasks and subtasks. A task that
+was loaded before it was closed stays in the table.
 
 :::{warning}
 ClickUp does not support incremental loading for many endpoints, which means omniload will load endpoints incrementally if they support it, and do a full-refresh if not.
