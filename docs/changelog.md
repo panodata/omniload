@@ -30,6 +30,19 @@
 - CLI: Rendered `example-uris` output with Rich in terminal colors instead of
   raw markup, corrected the DuckDB and SQLite example URIs, and listed the
   current streaming source schemes.
+- Masking: Fixed the type of masked columns from SQL sources. A masked column kept
+  the type of the source column, so `year_only` on a `DATE` column loaded
+  1970-01-01 through the `sqlalchemy` backend and failed the load through
+  `pyarrow`. Masks that return text, such as `hash` or `range`, on date, number,
+  boolean, or JSON columns failed the same way, or loaded into a second column
+  such as `birth_date__v_text`. The column now takes the type of the mask's
+  result: an integer for `year_only`, text for `month_year`, `hash` and `range`.
+  A destination table loaded before this fix keeps its old column type, and
+  loading into it fails, after emptying the table when the run replaces it. Run
+  once with `--full-refresh`. This includes loads that succeeded before: a text
+  mask on a binary column, now text, `sequential` on a JSON column, now an
+  integer, and `month_year` through `sqlalchemy`, which loaded the first day of
+  the month. Add `--columns "purchase_date:date"` to keep that date.
 
 ## 2026/12/18 v0.27.0
 

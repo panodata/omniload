@@ -8,7 +8,7 @@ import sys
 import uuid
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from typing import Any, Callable, Dict, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
 
 # Algorithms that draw a fresh value on every run, so one source value does not mask
 # to a stable result across loads. Callers that compare a row against an earlier load
@@ -24,6 +24,38 @@ NON_DETERMINISTIC_ALGORITHMS = frozenset({"date_shift", "noise", "random", "uuid
 INTERVAL_ALGORITHMS = frozenset(
     {"fixed", "hash", "hmac", "md5", "redact", "sequential", "sha256", "stars", "uuid"}
 )
+
+# The dlt data type each algorithm's result loads as, and the declared types that
+# hold the result as it is, so a column of one of them keeps its type. `noise` and
+# `random` are absent: they give a number, date or text back as one.
+_TEXT_RESULT = ("text", frozenset({"text"}))
+_INTEGER_RESULT = ("bigint", frozenset({"bigint", "decimal", "double", "text", "wei"}))
+RESULT_DATA_TYPES: Dict[str, Tuple[str, frozenset]] = {
+    "credit_card": _TEXT_RESULT,
+    # A date or timestamp is shifted as one, any other date value comes back as text.
+    "date_shift": ("text", frozenset({"date", "text", "timestamp"})),
+    "email": _TEXT_RESULT,
+    "first_letter": _TEXT_RESULT,
+    "fixed": _TEXT_RESULT,
+    "hash": _TEXT_RESULT,
+    "hmac": _TEXT_RESULT,
+    "md5": _TEXT_RESULT,
+    "month_year": _TEXT_RESULT,
+    "partial": _TEXT_RESULT,
+    "phone": _TEXT_RESULT,
+    "range": _TEXT_RESULT,
+    "redact": _TEXT_RESULT,
+    "round": _INTEGER_RESULT,
+    "sequential": _INTEGER_RESULT,
+    "sha256": _TEXT_RESULT,
+    "ssn": _TEXT_RESULT,
+    "stars": _TEXT_RESULT,
+    "uuid": _TEXT_RESULT,
+    "year_only": _INTEGER_RESULT,
+}
+
+# Column hints that qualify a data type, and mean nothing for another one.
+_TYPE_MODIFIERS = frozenset({"precision", "scale", "timezone"})
 
 
 class MaskingEngine:
@@ -378,6 +410,40 @@ class MaskingEngine:
         return f"{dt.year}-{dt.month:02d}"
 
 
+def masked_column_hints(
+    columns: Mapping[str, Any], mask_configs: list[str]
+) -> Dict[str, Dict[str, Any]]:
+    """New dlt hints for the masked columns whose declared type cannot hold the result.
+
+    `columns` holds the column hints a resource declares. A declared type wins over
+    the type of the data, so `year_only` on a `date` column would load 1990 as the date
+    1970-01-01, that many seconds after the epoch. Text with a declared length is
+    retyped too, as a hash is longer than most. A column without a declared type
+    needs no hint, since it takes the type of what the mask returns.
+    """
+    engine = MaskingEngine()
+    algorithms = {}
+    for config in mask_configs:
+        column, algorithm, _ = engine.parse_mask_config(config)
+        algorithms[column] = algorithm.lower()
+
+    hints = {}
+    for column, algorithm in algorithms.items():
+        declared = columns.get(column) or {}
+        data_type = declared.get("data_type")
+        if data_type is None or algorithm not in RESULT_DATA_TYPES:
+            continue
+        result_type, holding_types = RESULT_DATA_TYPES[algorithm]
+        has_length = data_type == "text" and declared.get("precision") is not None
+        if data_type in holding_types and not (has_length and result_type == "text"):
+            continue
+        hints[column] = {
+            **{k: v for k, v in declared.items() if k not in _TYPE_MODIFIERS},
+            "data_type": result_type,
+        }
+    return hints
+
+
 def non_deterministic_masks(mask_configs: list[str]) -> list[str]:
     """Those of `mask_configs` whose algorithm draws a fresh value on every run.
 
@@ -491,19 +557,22 @@ def _inferred_alike(pa: Any, column_type: Any) -> bool:
 
 
 # Algorithms whose result for a value that is not NULL has one kind, whatever the
-# value: text from the hashes and `uuid`, an integer token from `sequential`.
-TEXT_ALGORITHMS = frozenset({"hash", "hmac", "md5", "sha256", "uuid"})
+# value: text, or an integer, such as the token `sequential` gives.
+TEXT_ALGORITHMS = frozenset(
+    {"hash", "hmac", "md5", "month_year", "range", "sha256", "uuid"}
+)
+INTEGER_ALGORITHMS = frozenset({"sequential", "year_only"})
 
 
 def _fixed_output_type(pa: Any, algorithm: str, source_type: Any) -> Any:
     """The type `algorithm` gives any value of `source_type`, else `None`.
 
-    `sequential` tokens build as `uint64` from a `uint64` column, as
-    `_masked_array` keeps that type, and as `int64` otherwise.
+    Integers build as `uint64` from a `uint64` column, as `_masked_array` keeps
+    that type, and as `int64` otherwise.
     """
     if algorithm in TEXT_ALGORITHMS:
         return pa.string()
-    if algorithm == "sequential":
+    if algorithm in INTEGER_ALGORITHMS:
         if pa.types.is_dictionary(source_type):
             source_type = source_type.value_type
         return source_type if pa.types.is_uint64(source_type) else pa.int64()

@@ -385,12 +385,14 @@ class SqlSourceRouter:
         from sqlalchemy import types as sa
 
         from omniload.codec.filter import table_adapter_exclude_columns
+        from omniload.codec.masking import masked_column_hints
         from omniload.source.sql_database.callbacks import (
             chained_query_adapter_callback,
             custom_query_variable_subsitution,
             limit_callback,
             type_adapter_callback,
         )
+        from omniload.source.sql_database.loader import reflected_columns_loader
 
         query_adapters = []
         if kwargs.get("sql_limit"):
@@ -569,6 +571,14 @@ class SqlSourceRouter:
                     creator=creator,
                 )
 
+        # The reflected hints of the masked columns that take another type below.
+        # The loader reads `retyped` when the load starts, so it is filled by then.
+        masks = kwargs.get("mask") or []
+        retyped: Dict[str, Any] = {}
+        table_loader_class = (
+            reflected_columns_loader(sql_backend, retyped) if masks else None
+        )
+
         from dlt.sources import sql_database
 
         original_table_rows = None
@@ -593,6 +603,7 @@ class SqlSourceRouter:
                 ),
                 defer_table_reflect=defer_table_reflect,
                 engine_adapter_callback=engine_adapter_callback,
+                table_loader_class=table_loader_class,
             )
         finally:
             # sql_table captures the loader while building the resource, so the
@@ -601,5 +612,17 @@ class SqlSourceRouter:
                 sql_database.table_rows = original_table_rows
 
         builder_res.max_table_nesting = 0
+
+        # dlt declares each reflected type on the resource, and loads the data as it.
+        # A masked column takes the type of the mask's result instead, unless the user
+        # typed it with `--columns`. Edited in place, as dlt allows: `apply_hints`
+        # leaves the precision of the old type on the new one before dlt 1.32.
+        if masks:
+            columns = builder_res.columns or {}
+            typed = kwargs.get("column_types") or {}
+            untyped = {name: columns[name] for name in columns if name not in typed}
+            for name, hint in masked_column_hints(untyped, masks).items():
+                retyped[name] = columns[name]
+                columns[name] = hint
 
         return builder_res

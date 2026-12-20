@@ -6,7 +6,7 @@ Data masking is a critical security feature that allows you to protect sensitive
 
 ## Overview
 
-Data masking transforms sensitive data into a protected format while preserving the structure and type of the original data. This is essential for:
+Data masking transforms sensitive data into a protected format while preserving the structure of the original data. A masked column loads with the {ref}`type of the mask's result <data-masking-types>`. This is essential for:
 
 - **Compliance** with regulations like GDPR, CCPA, HIPAA
 - **Security** in development and testing environments
@@ -275,6 +275,34 @@ run too. An Arrow month, day and nanosecond interval column is not checked:
 `random` loads its text unmasked and the text masks load pieces of it, while a
 mask that hands it back as it is fails the load.
 :::
+
+(data-masking-types)=
+
+## Column types
+
+A masked column loads with the type of the mask's result:
+
+| Algorithm | Result | Keeps the source column's type |
+|-----------|--------|--------------------------------|
+| `year_only`, `sequential`, `round` | integer | integer, decimal, floating-point and text columns |
+| `date_shift` | text (`YYYY-MM-DD`) | date, timestamp and text columns, dates staying dates |
+| `noise`, `random` | a number for a number; `random` also a date for a date and text for text | all columns |
+| all others, such as `hash`, `redact`, `range` and `month_year` | text | text columns |
+
+So `--mask "birth_date:year_only"` loads a `DATE` column of a SQL source as an
+integer column, and `--mask "income:range:10000"` loads a number column as text.
+
+- A type given with `--columns` wins over the mask's result. With
+  `--sql-backend sqlalchemy`, `--columns "purchase_date:date"` beside
+  `--mask "purchase_date:month_year"` loads the first day of the month as a date.
+  Give only a type that can hold the result: a year loaded as a date is 1970-01-01.
+- An existing destination table keeps its column types, so a mask added to a column
+  that already loaded with another type fails the run. Load such a table once with
+  `--full-refresh`. A run that replaces the table empties it before it fails.
+- BigQuery does not partition by a text column. `--partition-by` on a column whose
+  mask returns text creates the table without partitions.
+- A source that declares column types of its own, as some API sources do, keeps
+  them for masked columns.
 
 ## Use Case Examples
 

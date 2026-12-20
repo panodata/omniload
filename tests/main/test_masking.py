@@ -9,8 +9,19 @@ import duckdb
 import pyarrow as pa
 import pyarrow.parquet
 import pytest
+from dlt.common.schema import TTableSchemaColumns
+from dlt.pipeline.exceptions import PipelineStepFailed
 
-from omniload.codec.masking import MaskingEngine, create_masking_mapper
+from omniload import run_ingest
+from omniload.codec.hint import apply_athena_hints
+from omniload.codec.masking import (
+    RESULT_DATA_TYPES,
+    MaskingEngine,
+    create_masking_mapper,
+    masked_column_hints,
+)
+from omniload.core.router import SqlSourceRouter
+from omniload.source.sql_database.loader import reflected_columns_loader
 from tests.util import invoke_ingest_command
 
 
@@ -883,8 +894,8 @@ class TestMaskingArrowParity(unittest.TestCase):
                 self.assertEqual(again.schema.field("v").type, source_kind)
 
     def test_a_typed_leading_batch_takes_the_type_a_fixed_output_mask_gives(self):
-        # The hashes and `uuid` give text for any value, and `sequential` an
-        # integer token, so the leading batch matches the batches after it.
+        # These masks give text, or an integer, for any value, so the leading batch
+        # matches the batches after it.
         import pyarrow as pa
 
         cases = [
@@ -895,6 +906,9 @@ class TestMaskingArrowParity(unittest.TestCase):
             ("sequential", pa.string(), ["a", "b"], pa.int64()),
             ("sequential", pa.uint64(), [2**63 + 1], pa.uint64()),
             ("hash", pa.int64(), [1], pa.string()),
+            ("year_only", pa.date32(), [date(2024, 1, 2)], pa.int64()),
+            ("month_year", pa.date32(), [date(2024, 1, 2)], pa.string()),
+            ("range:10", pa.int64(), [34], pa.string()),
             (
                 "sequential",
                 pa.dictionary(pa.int32(), pa.uint64()),
@@ -1460,6 +1474,374 @@ def test_each_resource_gets_its_own_mapper_and_shares_the_tokens(tmp_path, monke
     with duckdb.connect(str(dest), read_only=True) as connection:
         ids = connection.execute("SELECT id FROM main.t ORDER BY id").fetchall()
     assert ids == [(1,), (2,), (2,), (3,)]
+
+
+def _sha256(value):
+    return hashlib.sha256(str(value).encode()).hexdigest()
+
+
+def _create_table(path, columns, rows):
+    with duckdb.connect(str(path)) as connection:
+        connection.execute("CREATE SCHEMA IF NOT EXISTS shop")
+        connection.execute(f"CREATE OR REPLACE TABLE shop.t ({columns})")
+        if rows:
+            connection.execute(f"INSERT INTO shop.t VALUES {rows}")
+
+
+def _load_table(source, dest, mask, **options):
+    return run_ingest(
+        source_uri=f"duckdb:///{source}",
+        source_table="shop.t",
+        dest_uri=f"duckdb:///{dest}",
+        dest_table="main.t",
+        mask=mask,
+        progress="log",
+        **options,
+    )
+
+
+def _read_table(dest):
+    """The type of each loaded column, dlt's own left out, and the rows in `id` order."""
+    with duckdb.connect(str(dest), read_only=True) as connection:
+        types = dict(
+            connection.execute(
+                "SELECT column_name, data_type FROM information_schema.columns "
+                "WHERE table_name = 't' AND NOT starts_with(column_name, '_dlt')"
+            ).fetchall()
+        )
+        names = ", ".join(types)
+        relation = connection.execute(f"SELECT {names} FROM main.t ORDER BY id")
+        return types, [dict(zip(types, row)) for row in relation.fetchall()]
+
+
+SQL_BACKENDS = pytest.mark.parametrize("sql_backend", ["sqlalchemy", "pyarrow"])
+
+
+@SQL_BACKENDS
+@pytest.mark.parametrize("column_type", ["DATE", "TIMESTAMP", "TIMESTAMPTZ"])
+def test_a_date_mask_on_a_sql_date_column_loads_its_result(
+    tmp_path, sql_backend, column_type
+):
+    # The column was declared as the reflected type: the year loaded as 1970-01-01
+    # through `sqlalchemy`, and failed the load through `pyarrow`.
+    source, dest = tmp_path / "source.duckdb", tmp_path / "dest.duckdb"
+    _create_table(
+        source,
+        f"id INT, year {column_type}, month {column_type}, shifted {column_type}",
+        "(1, '1990-05-15', '1990-05-15', '1990-05-15'), (2, NULL, NULL, NULL)",
+    )
+
+    _load_table(
+        source,
+        dest,
+        ["year:year_only", "month:month_year", "shifted:date_shift:0"],
+        sql_backend=sql_backend,
+    )
+
+    types, rows = _read_table(dest)
+    shifted_type = "DATE" if column_type == "DATE" else "TIMESTAMP"
+    shifted = date(1990, 5, 15) if column_type == "DATE" else datetime(1990, 5, 15)
+    assert types == {
+        "id": "BIGINT",
+        "year": "BIGINT",
+        "month": "VARCHAR",
+        "shifted": shifted_type,
+    }
+    assert rows[1] == {"id": 2, "year": None, "month": None, "shifted": None}
+    assert rows[0]["year"] == 1990
+    assert rows[0]["month"] == "1990-05"
+    if column_type != "TIMESTAMPTZ":  # loads in UTC, from the session's time zone
+        assert rows[0]["shifted"] == shifted
+
+
+@SQL_BACKENDS
+def test_a_masked_sql_column_takes_the_type_of_the_result(tmp_path, sql_backend):
+    # A value of another type than the column's goes to a column of its own, such as
+    # `day__v_text`, which would show up here. The hashes pin that the mask still
+    # reads the source's own values: 12.50, not 12.5.
+    source, dest = tmp_path / "source.duckdb", tmp_path / "dest.duckdb"
+    cases = {
+        "day": ("DATE", "DATE '1990-05-15'", "hash", "VARCHAR", _sha256("1990-05-15")),
+        "clock": ("TIME", "TIME '10:30:00'", "hash", "VARCHAR", _sha256("10:30:00")),
+        "price": ("DECIMAL(10,2)", "12.5", "hash", "VARCHAR", _sha256("12.50")),
+        "income": ("INT", "45000", "range:10000", "VARCHAR", "40000-50000"),
+        "ratio": ("DOUBLE", "1.5", "redact", "VARCHAR", "REDACTED"),
+        "raw": ("BLOB", "'abc'::BLOB", "redact", "VARCHAR", "REDACTED"),
+        "active": ("BOOLEAN", "true", "sequential", "BIGINT", 1),
+        "born": ("INT", "19900515", "date_shift:0", "VARCHAR", "1990-05-15"),
+        "card": (
+            "BIGINT",
+            "4111111111111111",
+            "partial:2",
+            "VARCHAR",
+            "41************11",
+        ),
+        # These hold the result as it is, and keep their type.
+        "salary": ("DECIMAL(10,2)", "52300", "round:5000", "DECIMAL(10,2)", 50_000),
+        "account": ("DECIMAL(10,2)", "7", "sequential", "DECIMAL(10,2)", 2),
+        "text_day": ("VARCHAR", "'1990-05-15'", "year_only", "VARCHAR", "1990"),
+        "plain": ("DATE", "DATE '1990-05-15'", None, "DATE", date(1990, 5, 15)),
+    }
+    _create_table(
+        source,
+        ", ".join(["id INT", *(f"{name} {case[0]}" for name, case in cases.items())]),
+        f"({', '.join(['1', *(case[1] for case in cases.values())])})",
+    )
+
+    _load_table(
+        source,
+        dest,
+        [f"{name}:{case[2]}" for name, case in cases.items() if case[2]],
+        sql_backend=sql_backend,
+    )
+
+    types, rows = _read_table(dest)
+    assert types == {"id": "BIGINT", **{name: case[3] for name, case in cases.items()}}
+    assert rows == [{"id": 1, **{name: case[4] for name, case in cases.items()}}]
+
+
+@pytest.mark.parametrize(
+    ("algorithm", "expected"), [("year_only", 1990), ("month_year", "1990-05")]
+)
+def test_a_masked_sql_column_alone_loads_after_a_page_of_nulls(
+    tmp_path, algorithm, expected
+):
+    # Each page reaches the mask as its own Arrow table, and dlt refuses to put
+    # pages of different types together.
+    source, dest = tmp_path / "source.duckdb", tmp_path / "dest.duckdb"
+    _create_table(source, "day DATE", "(NULL), (NULL), ('1990-05-15'), (NULL)")
+
+    _load_table(source, dest, [f"day:{algorithm}"], sql_backend="pyarrow", page_size=2)
+
+    with duckdb.connect(str(dest), read_only=True) as connection:
+        days = connection.execute("SELECT day FROM main.t").fetchall()
+    assert sorted(days, key=str) == sorted([(expected,)] + [(None,)] * 3, key=str)
+
+
+@SQL_BACKENDS
+def test_a_hashed_primary_key_merges_on_the_hash(tmp_path, sql_backend):
+    source, dest = tmp_path / "source.duckdb", tmp_path / "dest.duckdb"
+    for rows in ("(1, 10), (2, 20)", "(2, 21), (3, 30)"):
+        _create_table(source, "id INT PRIMARY KEY, v INT", rows)
+        _load_table(
+            source,
+            dest,
+            ["id:hash"],
+            sql_backend=sql_backend,
+            incremental_strategy="merge",
+            primary_key=["id"],
+        )
+
+    types, loaded = _read_table(dest)
+    assert types == {"id": "VARCHAR", "v": "BIGINT"}
+    assert {row["id"]: row["v"] for row in loaded} == {
+        _sha256(1): 10,
+        _sha256(2): 21,
+        _sha256(3): 30,
+    }
+    assert len(loaded) == 3
+
+
+def test_a_type_given_with_columns_wins_over_the_mask(tmp_path):
+    source, dest = tmp_path / "source.duckdb", tmp_path / "dest.duckdb"
+    _create_table(source, "id INT, day DATE", "(1, '1990-05-15')")
+
+    _load_table(
+        source, dest, ["day:month_year"], sql_backend="sqlalchemy", columns=["day:date"]
+    )
+
+    assert _read_table(dest) == (
+        {"id": "BIGINT", "day": "DATE"},
+        [{"id": 1, "day": date(1990, 5, 1)}],
+    )
+
+
+@SQL_BACKENDS
+def test_a_table_loaded_before_the_mask_needs_a_full_refresh(tmp_path, sql_backend):
+    # dlt does not change the type of an existing column, so the year does not fit.
+    source, dest = tmp_path / "source.duckdb", tmp_path / "dest.duckdb"
+    _create_table(source, "id INT, day DATE", "(1, '1990-05-15')")
+    unmasked = [{"id": 1, "day": date(1990, 5, 15)}]
+    options = {"sql_backend": sql_backend, "incremental_strategy": "append"}
+    _load_table(source, dest, None, **options)
+
+    with pytest.raises(PipelineStepFailed):
+        _load_table(source, dest, ["day:year_only"], **options)
+    assert _read_table(dest) == ({"id": "BIGINT", "day": "DATE"}, unmasked)
+
+    _load_table(source, dest, ["day:year_only"], full_refresh=True, **options)
+    assert _read_table(dest) == (
+        {"id": "BIGINT", "day": "BIGINT"},
+        [{"id": 1, "day": 1990}],
+    )
+
+
+def test_a_masked_csv_column_takes_the_type_of_the_result(tmp_path):
+    # A source that declares no column types: the result alone gives the type.
+    source, dest = tmp_path / "source.csv", tmp_path / "dest.duckdb"
+    source.write_text(
+        "id,year,month,shifted,income,key\n1,1990-05-15,1990-05-15,1990-05-15,45000,7\n"
+    )
+
+    result = invoke_ingest_command(
+        f"csv://{source}",
+        "t",
+        f"duckdb:///{dest}",
+        "main.t",
+        mask=[
+            "year:year_only",
+            "month:month_year",
+            "shifted:date_shift:0",
+            "income:range:10000",
+            "key:hash",
+        ],
+        print_output=False,
+    )
+
+    assert result.exit_code == 0, result.output
+    types, rows = _read_table(dest)
+    del types["id"]
+    assert types == {
+        "year": "BIGINT",
+        "month": "VARCHAR",
+        "shifted": "VARCHAR",
+        "income": "VARCHAR",
+        "key": "VARCHAR",
+    }
+    assert {name: rows[0][name] for name in types} == {
+        "year": 1990,
+        "month": "1990-05",
+        "shifted": "1990-05-15",
+        "income": "40000-50000",
+        "key": _sha256(7),
+    }
+
+
+def test_the_hints_of_a_masked_sql_column_drop_the_old_type(tmp_path):
+    # A length or a precision kept from the source would cut off or refuse a hash.
+    source = tmp_path / "source.duckdb"
+    _create_table(
+        source,
+        "code VARCHAR(10) NOT NULL, price DECIMAL(10,2), made TIMESTAMP, "
+        "plain DECIMAL(10,2)",
+        "",
+    )
+
+    resource = SqlSourceRouter().dlt_source(
+        f"duckdb:///{source}",
+        "shop.t",
+        sql_backend="pyarrow",
+        sql_reflection_level="full_with_precision",
+        page_size=10,
+        mask=["code:hash", "price:hash", "made:year_only"],
+    )
+
+    assert resource.columns == {
+        "code": {"name": "code", "nullable": False, "data_type": "text"},
+        "price": {"name": "price", "nullable": True, "data_type": "text"},
+        "made": {"name": "made", "nullable": True, "data_type": "bigint"},
+        "plain": {
+            "name": "plain",
+            "nullable": True,
+            "data_type": "decimal",
+            "precision": 10,
+            "scale": 2,
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    ("mask", "transform"),
+    [
+        (None, "day({column_name})"),
+        ("day:month_year", "{column_name}"),
+        ("day:date_shift:3", "day({column_name})"),
+    ],
+)
+def test_athena_partitions_a_masked_sql_column_by_the_type_of_the_result(
+    tmp_path, mask, transform
+):
+    source = tmp_path / "source.duckdb"
+    _create_table(source, "id INT, day DATE", "")
+
+    resource = SqlSourceRouter().dlt_source(
+        f"duckdb:///{source}",
+        "shop.t",
+        sql_backend="pyarrow",
+        sql_reflection_level="full",
+        page_size=10,
+        mask=[mask] if mask else None,
+    )
+    apply_athena_hints(resource, "day")
+
+    assert resource.compute_table_schema()["x-athena-partition"] == {"day": transform}
+
+
+@pytest.mark.parametrize(
+    "backend", ["sqlalchemy", "pyarrow", "connectorx", "adbcbridge"]
+)
+def test_the_loader_of_every_backend_reads_masked_columns_as_reflected(backend):
+    import sqlalchemy as sa
+
+    if backend == "adbcbridge":
+        pytest.importorskip("adbcbridge")
+        from omniload.source.sql_database.adbcbridge import register
+
+        register()
+    reflected: TTableSchemaColumns = {"day": {"name": "day", "data_type": "date"}}
+    loader = reflected_columns_loader(backend, reflected)(
+        sa.create_engine("sqlite://"),
+        backend,
+        sa.Table("t", sa.MetaData(), sa.Column("id", sa.Integer)),
+        {
+            "id": {"name": "id", "data_type": "bigint"},
+            "day": {"name": "day", "data_type": "bigint"},
+        },
+        chunk_size=10,
+        incremental=None,
+        limit=None,
+        query_adapter_callback=None,
+    )
+
+    assert loader.columns == {
+        "id": {"name": "id", "data_type": "bigint"},
+        "day": {"name": "day", "data_type": "date"},
+    }
+
+
+def test_the_declared_result_of_each_algorithm_is_what_it_returns():
+    samples = {
+        "credit_card": "4111111111111111",
+        "date_shift": 19900515,
+        "month_year": date(1990, 5, 15),
+        "round": 34,
+        "range": 34,
+        "year_only": date(1990, 5, 15),
+    }
+    python_types = {"text": str, "bigint": int}
+
+    for algorithm, (result_type, _) in RESULT_DATA_TYPES.items():
+        mask = MaskingEngine().get_masking_function(algorithm)
+        result = mask(samples.get(algorithm, "value"))
+        assert type(result) is python_types[result_type], algorithm
+
+
+def test_masked_column_hints_follow_the_last_mask_on_a_column():
+    columns = {
+        "day": {"name": "day", "data_type": "date"},
+        "untyped": {"name": "untyped"},
+    }
+
+    assert masked_column_hints(columns, ["day:year_only", "day:HASH"]) == {
+        "day": {"name": "day", "data_type": "text"}
+    }
+    for masks in (
+        ["day:hash", "day:date_shift:3"],
+        ["day:random"],
+        ["untyped:hash"],
+        ["absent:hash"],
+    ):
+        assert masked_column_hints(columns, masks) == {}
 
 
 if __name__ == "__main__":
