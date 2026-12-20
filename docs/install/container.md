@@ -42,15 +42,16 @@ podman run --rm -v "$PWD:/work" -w /work ghcr.io/panodata/omniload:latest \
 
 ::::
 
-The image contains `omniload[full]`, including these database drivers:
+The image also includes these optional database drivers:
 
-- `oracledb` for Oracle.
+- `pyturso` for Turso.
+- `sqlalchemy-exasol` for Exasol.
 - `ibm-db` and `ibm-db-sa` for IBM Db2 on `linux/amd64`, with `clidriver`
   bundled in the wheel. The `linux/arm64` image omits the IBM Db2 extra.
 - `adbcbridge` and unixODBC with the PostgreSQL and Microsoft SQL Server ODBC
   drivers.
 
-The base installation already includes the drivers for the other database
-connectors.
+The base installation includes the drivers for the other database connectors,
+including `oracledb` for Oracle.
 
 For managed compute services, see the {ref}`deployment guide <deploy>`.
