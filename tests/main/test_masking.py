@@ -1579,6 +1579,15 @@ def test_a_masked_sql_column_takes_the_type_of_the_result(tmp_path, sql_backend)
             date(1900, 1, 1),
         ),
         "blank_n": ("INT", "7", "fixed:0", "BIGINT", 0),
+        "blank_flag": ("BOOLEAN", "true", "fixed:0", "BOOLEAN", False),
+        "blank_at": (
+            "TIMESTAMP",
+            "TIMESTAMP '1990-05-15 10:00:00'",
+            "fixed:1900-01-01",
+            "TIMESTAMP",
+            datetime(1900, 1, 1),
+        ),
+        "blank_raw": ("BLOB", "'abc'::BLOB", "fixed:YWJj", "VARCHAR", "YWJj"),
         "label_day": ("DATE", "DATE '1990-05-15'", "fixed:X", "VARCHAR", "X"),
         "card": (
             "BIGINT",
@@ -1694,8 +1703,8 @@ def test_a_type_given_with_columns_leaves_the_loader_its_own(tmp_path):
     assert resource.columns["price"]["data_type"] == "decimal"
 
 
-@SQL_BACKENDS
-def test_a_masked_query_table_takes_the_type_of_the_result(tmp_path, sql_backend):
+def test_a_masked_query_table_takes_the_type_of_the_result(tmp_path):
+    # A `query:` table is read through `sqlalchemy`, whichever backend is named.
     source, dest = tmp_path / "source.duckdb", tmp_path / "dest.duckdb"
     _create_table(source, "id INT, day DATE", "(1, '1990-05-15')")
 
@@ -1703,7 +1712,6 @@ def test_a_masked_query_table_takes_the_type_of_the_result(tmp_path, sql_backend
         source,
         dest,
         ["day:year_only"],
-        sql_backend=sql_backend,
         source_table="query:SELECT id, day FROM shop.t",
     )
 
@@ -1920,6 +1928,12 @@ def test_masked_column_hints_keep_a_type_that_holds_the_result():
         "v": {"name": "v", "data_type": "text"}
     }
     assert hints("date", "fixed") == {"v": {"name": "v", "data_type": "text"}}
+    assert hints("text", "fixed:ABC", precision=10) == {}
+    assert hints("text", "year_only", precision=10) == {}
+    assert hints("text", "fixed:ABCDEFGHIJK", precision=10) == {
+        "v": {"name": "v", "data_type": "text"}
+    }
+    assert hints("binary", "fixed:YWJj") == {"v": {"name": "v", "data_type": "text"}}
     assert hints("bigint", "round") == {}
     assert hints("bool", "round") == {"v": {"name": "v", "data_type": "bigint"}}
 

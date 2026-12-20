@@ -440,16 +440,23 @@ def masked_column_hints(
         if data_type is None or algorithm not in RESULT_DATA_TYPES:
             continue
         result_type, holding_types = RESULT_DATA_TYPES[algorithm]
-        has_length = data_type == "text" and declared.get("precision") is not None
-        if data_type in holding_types and not (has_length and result_type == "text"):
-            continue
-        if algorithm == "fixed" and data_type != "text":
+        length = declared.get("precision") if data_type == "text" else None
+        if algorithm == "fixed" and data_type != "binary":
+            # Binary is left out: dlt would read the text as base64 for rows, and
+            # Arrow would load its bytes.
             value = engine.get_masking_function(algorithm, param)(None)
-            try:
-                coerce_value(data_type, "text", value)
-                continue
-            except Exception:  # noqa: S110, BLE001 - any failure means it does not read
-                pass
+            if data_type == "text":
+                if length is None or len(value) <= length:
+                    continue
+            else:
+                try:
+                    coerce_value(data_type, "text", value)
+                    continue
+                except (ArithmeticError, TypeError, ValueError):
+                    pass
+        elif data_type in holding_types and (length is None or result_type != "text"):
+            # A length is kept for an integer, which has fewer digits than a date.
+            continue
         hints[column] = {
             **{k: v for k, v in declared.items() if k not in _TYPE_MODIFIERS},
             "data_type": result_type,
