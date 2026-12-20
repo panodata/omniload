@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import inspect
 import os
+import threading
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -25,6 +26,7 @@ EMULATOR_HOST_ENV = "BIGQUERY_EMULATOR_HOST"
 _DEFAULT_PROJECT = "test"
 _EMULATOR_CREDENTIAL_PLACEHOLDER = "emulator"  # noqa: S105
 _configured = False
+_configure_lock = threading.Lock()
 _emulator_destination = False
 
 
@@ -73,15 +75,18 @@ def ensure_emulator_compatibility() -> None:
     global _configured
     if not emulator_enabled() or _configured:
         return
-    _configured = True
-    # The Google client reads the host verbatim and needs an explicit scheme.
-    os.environ[EMULATOR_HOST_ENV] = emulator_endpoint()
+    with _configure_lock:
+        if _configured:
+            return
+        # The Google client reads the host verbatim and needs an explicit scheme.
+        os.environ[EMULATOR_HOST_ENV] = emulator_endpoint()
 
-    _patch_google_retry()
-    _patch_google_load_job()
-    _patch_dlt()
-    _patch_sqlalchemy_bigquery()
-    _patch_dlt_compression()
+        _patch_google_retry()
+        _patch_google_load_job()
+        _patch_dlt()
+        _patch_sqlalchemy_bigquery()
+        _patch_dlt_compression()
+        _configured = True
 
 
 def _patch_google_retry() -> None:

@@ -78,4 +78,6 @@ JSONL loader files, and does not require `credentials_path` or
 
 The emulator's `DELETE ... WHERE EXISTS` deletes every row, so the `merge` and
 `delete+insert` incremental strategies can lose rows there. Use `append` or
-`replace` with the emulator; real BigQuery is not affected.
+`replace` with the emulator; real BigQuery is not affected. The emulator also
+does not restore the source incremental cursor, so repeated incremental runs may
+reread data or fail to resume.
