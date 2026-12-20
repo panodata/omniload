@@ -1,7 +1,7 @@
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from omniload.error import UnsupportedResourceError
+from omniload.error import UnsupportedResourceError, ValidationError
 
 
 class SnapchatAdsSource:
@@ -111,6 +111,14 @@ class SnapchatAdsSource:
                     "granularity": "DAY",
                     "fields": "impressions,spend",
                 }
+
+        if (
+            kwargs.get("interval_start") or kwargs.get("interval_end")
+        ) and resource_name in {"members", "roles"}:
+            raise ValidationError(
+                f"Snapchat Ads table '{resource_name}' does not support --interval-start/--interval-end; "
+                "these replace tables cannot apply a date interval."
+            )
 
         # Validation for non-stats resources
         if resource_name not in self.STATS_RESOURCES:
