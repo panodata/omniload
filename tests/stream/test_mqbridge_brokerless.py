@@ -90,6 +90,34 @@ def test_endpoint_from_uri_kafka_rejects_legacy_layout_options(option):
         )
 
 
+@pytest.mark.parametrize(
+    "option",
+    [
+        "bootstrap_servers=localhost%3A9092",
+        "security_protocol=SASL_SSL",
+        "sasl_username=user",
+        "sasl_mechanisms=PLAIN",
+        "batch_timeout=5",
+    ],
+)
+def test_endpoint_from_uri_kafka_rejects_legacy_connection_options(option):
+    with pytest.raises(ValueError, match="migration table"):
+        endpoint_from_uri(f"kafka+mqb://localhost:9092?group_id=g&{option}", "events")
+
+
+def test_endpoint_from_uri_kafka_keeps_dotted_consumer_options():
+    _, config = endpoint_from_uri(
+        "kafka+mqb://localhost:9092?group_id=g"
+        "&consumer_options.client.id=foo"
+        "&consumer_options.sasl.mechanism=PLAIN",
+        "events",
+    )
+    assert config["kafka"]["consumer_options"] == {
+        "client.id": "foo",
+        "sasl.mechanism": "PLAIN",
+    }
+
+
 def test_endpoint_from_uri_source_metadata_boolean_is_coerced():
     _, config = endpoint_from_uri(
         "kafka+mqb://localhost:9092?group_id=g&source_metadata=true", "events"

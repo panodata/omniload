@@ -6,8 +6,10 @@
   `format=json` and `format=text` payload layouts, replacing the native source as
   the recommended connector. Empty payloads and non-JSON messages no longer stall
   consumption, and the Kafka page maps the native options to mq-bridge
-  equivalents. The native `kafka://` source remains available for jobs that need
-  its event layouts or the Kafka key and timestamp.
+  equivalents. Legacy connection options fail with a pointer to that table,
+  and `consumer_options` keeps dotted librdkafka setting names intact. Binary
+  payloads are documented as unsupported. The native `kafka://` source remains
+  available for jobs that need its event layouts or the Kafka key and timestamp.
 - Monday.com: Honour `--interval-start` and `--interval-end` on `boards` and
   `updates` through their `updated_at` incremental cursor, including the end
   bound. `updates` now reads every page without Monday's creation-date filter,

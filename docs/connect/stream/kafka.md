@@ -29,6 +29,7 @@ These drive the consume loop and are not forwarded to Kafka:
 - `batch_size`: messages fetched per poll, defaults to 500.
 - `format`: `json` (default) decodes the payload as JSON and stores its top-level keys as
   columns plus `_mqb_id` and `_mqb_metadata`; `text` stores the raw text under a `value` column.
+  Payloads must be UTF-8 text; binary payloads such as Avro or Protobuf records fail to load.
 
 Delivery is commit-after-load: offsets are acknowledged only after the load commits, and the
 resource merges on `_mqb_id`, so redelivered messages are deduplicated.
@@ -54,7 +55,8 @@ record key, broker timestamp, or those layouts. `kafka+mqb://` accepts only
 | `key_type`, `value_type`, `include`, `select`, `format=standard_v1`/`standard_v2`/`flexible` | not supported with mq-bridge; keep using `kafka://` |
 
 `consumer_options` accepts extra librdkafka settings when mq-bridge's native
-options do not cover a configuration.
+options do not cover a configuration. Keep dotted librdkafka setting names
+together, for example `consumer_options.client.id=foo`.
 
 ## Examples
 

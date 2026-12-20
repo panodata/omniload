@@ -188,6 +188,10 @@ def _assign(config: Dict[str, Any], key: str, value: str) -> None:
     segment, so ``tls.required`` is still treated as a boolean.
     """
     *parents, leaf = key.split(".")
+    # librdkafka settings contain dots themselves; keep the remainder under
+    # `consumer_options` as one key instead of splitting it into nested blocks.
+    if parents and parents[0] == "consumer_options":
+        parents, leaf = parents[:1], key.split(".", 1)[1]
     node = config
     for part in parents:
         child = node.setdefault(part, {})
@@ -221,12 +225,22 @@ def endpoint_from_uri(uri: str, table: str) -> Tuple[str, Dict[str, Dict[str, An
 
     params = parse_qs(parsed.query)
     if transport == "kafka":
-        legacy = sorted({"key_type", "value_type", "include", "select"} & params.keys())
-        if legacy:
+        legacy_layout = sorted(
+            {"key_type", "value_type", "include", "select"} & params.keys()
+        )
+        legacy_connection = sorted(
+            name
+            for name in params
+            if name in {"bootstrap_servers", "security_protocol", "batch_timeout"}
+            or name.startswith("sasl_")
+        )
+        if legacy_layout or legacy_connection:
+            legacy = legacy_layout + legacy_connection
             raise ValueError(
                 "kafka+mqb:// does not support legacy Kafka options: "
-                f"{', '.join(legacy)}. Use format=json or format=text; use kafka:// "
-                "for the event layouts and Kafka key or timestamp."
+                f"{', '.join(legacy)}. See the migration table in the Kafka "
+                "connector documentation for kafka+mqb:// equivalents; use "
+                "kafka:// for the event layouts and Kafka key or timestamp."
             )
     config: Dict[str, Any] = {}
     for key, values in params.items():
