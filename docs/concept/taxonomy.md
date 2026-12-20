@@ -54,7 +54,7 @@ categories:
   omniload embeds [dlt] as its loading engine and exposes one ingest request
   that an external orchestrator or scheduler can invoke.
 - **Metrics, telemetry, and logs**: observability data about systems and
-  workloads. omniload writes local logs and can send run summaries through
+  workloads. omniload logs to the console and can send run summaries through
   {ref}`notifications <notifications>`; it does not define a connector
   category for observability backends.
 
