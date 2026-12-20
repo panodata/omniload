@@ -48,6 +48,12 @@ def test_remote_form_without_tls_uses_http_and_keeps_the_port():
     )
 
 
+def test_remote_form_keeps_a_bracketed_ipv6_host():
+    assert parse_turso_uri("turso://[2001:db8::1]:8080?tls=false") == RemoteTurso(
+        url="http://[2001:db8::1]:8080"
+    )
+
+
 @pytest.mark.parametrize(
     ("uri", "message"),
     [
