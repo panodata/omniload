@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 240" width="720" height="240" role="img" aria-labelledby="title desc">
+  <title id="title">omniload logo: Flow Chevrons</title>
+  <desc id="desc">Three rounded chevrons in blue, violet, and teal point right next to the omniload wordmark and the tagline Any source, any destination.</desc>
+  <rect width="720" height="240" rx="24" fill="#FFFFFF"/>
+  <rect x="1" y="1" width="718" height="238" rx="23" fill="none" stroke="#E2E8F0" stroke-width="2"/>
+
+  <g transform="translate(24 0)" fill="none" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M114 86 L144 120 L114 154" stroke="#2563EB"/>
+    <path d="M156 86 L186 120 L156 154" stroke="#7C3AED"/>
+    <path d="M198 86 L228 120 L198 154" stroke="#14B8A6"/>
+  </g>
+
+  <text x="276" y="134" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="58" font-weight="700" letter-spacing="-2.4" fill="#0B1220">omniload</text>
+  <text x="280" y="172" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="600" letter-spacing="2.1" fill="#334155">ANY SOURCE · ANY DESTINATION</text>
+</svg>

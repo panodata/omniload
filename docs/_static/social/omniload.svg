@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+  <title id="title">omniload social preview card</title>
+  <desc id="desc">The omniload logo on a dark blue, violet, and teal gradient above the connector categories API, database, filesystem, stream, and format.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B1220"/>
+      <stop offset="0.55" stop-color="#111827"/>
+      <stop offset="1" stop-color="#0F172A"/>
+    </linearGradient>
+    <radialGradient id="glow-blue" cx="0.12" cy="0.15" r="0.65">
+      <stop offset="0" stop-color="#2563EB" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#2563EB" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-violet" cx="0.5" cy="0.2" r="0.55">
+      <stop offset="0" stop-color="#7C3AED" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#7C3AED" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-teal" cx="0.88" cy="0.9" r="0.65">
+      <stop offset="0" stop-color="#14B8A6" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#14B8A6" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#000000" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect width="1200" height="630" fill="url(#glow-blue)"/>
+  <rect width="1200" height="630" fill="url(#glow-violet)"/>
+  <rect width="1200" height="630" fill="url(#glow-teal)"/>
+
+  <g transform="translate(150 130) scale(1.25)" filter="url(#shadow)">
+    <rect width="720" height="240" rx="24" fill="#FFFFFF"/>
+    <rect x="1" y="1" width="718" height="238" rx="23" fill="none" stroke="#E2E8F0" stroke-width="2"/>
+    <g transform="translate(24 0)" fill="none" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M114 86 L144 120 L114 154" stroke="#2563EB"/>
+      <path d="M156 86 L186 120 L156 154" stroke="#7C3AED"/>
+      <path d="M198 86 L228 120 L198 154" stroke="#14B8A6"/>
+    </g>
+    <text x="276" y="134" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="58" font-weight="700" letter-spacing="-2.4" fill="#0B1220">omniload</text>
+    <text x="280" y="172" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="600" letter-spacing="2.1" fill="#334155">ANY SOURCE · ANY DESTINATION</text>
+  </g>
+
+  <text x="600" y="532" text-anchor="middle" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="20" font-weight="600" letter-spacing="4.5" fill="#CBD5E1">API · DATABASE · FILESYSTEM · STREAM · FORMAT</text>
+</svg>
