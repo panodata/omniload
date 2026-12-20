@@ -10,6 +10,7 @@ import contextlib
 import socket
 import struct
 import threading
+import time
 
 import pytest
 import sqlalchemy
@@ -469,6 +470,17 @@ def test_cratedb_over_the_postgresql_wire(cratedb, monkeypatch, tmp_path):
     assert rows == [(1, 1.5, "héllo wörld"), (2, None, None), (3, 3.25, "plain")]
 
 
+def _drop_login(conn, name):
+    """Drop a login, which SQL Server refuses until its closed session has ended."""
+    sessions = "SELECT COUNT(*) FROM sys.dm_exec_sessions WHERE login_name = ?"
+    deadline = time.monotonic() + 10
+    while conn.exec_driver_sql(sessions, (name,)).scalar():
+        if time.monotonic() > deadline:
+            break
+        time.sleep(0.05)
+    conn.exec_driver_sql(f"DROP LOGIN [{name}]")
+
+
 @needs_mssql
 @pytest.mark.parametrize(("suffix", "password"), CREDENTIALS)
 def test_mssql_takes_credentials_as_they_are(suffix, password):
@@ -489,7 +501,7 @@ def test_mssql_takes_credentials_as_they_are(suffix, password):
         with engine.begin() as conn:
             if database != "master":
                 conn.exec_driver_sql(f"DROP USER {quoted}")
-            conn.exec_driver_sql(f"DROP LOGIN {quoted}")
+            _drop_login(conn, username)
         engine.dispose()
 
 
@@ -517,7 +529,7 @@ def test_mssql_takes_names_as_they_are():
                 f"ALTER DATABASE {database} SET SINGLE_USER WITH ROLLBACK IMMEDIATE"
             )
             conn.exec_driver_sql(f"DROP DATABASE {database}")
-            conn.exec_driver_sql(f"DROP LOGIN {user}")
+            _drop_login(conn, user[1:-1])
         engine.dispose()
 
 
