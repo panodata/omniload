@@ -1489,9 +1489,9 @@ def _create_table(path, columns, rows):
 
 
 def _load_table(source, dest, mask, **options):
+    options.setdefault("source_table", "shop.t")
     return run_ingest(
         source_uri=f"duckdb:///{source}",
-        source_table="shop.t",
         dest_uri=f"duckdb:///{dest}",
         dest_table="main.t",
         mask=mask,
@@ -1569,6 +1569,17 @@ def test_a_masked_sql_column_takes_the_type_of_the_result(tmp_path, sql_backend)
         "raw": ("BLOB", "'abc'::BLOB", "redact", "VARCHAR", "REDACTED"),
         "active": ("BOOLEAN", "true", "sequential", "BIGINT", 1),
         "born": ("INT", "19900515", "date_shift:0", "VARCHAR", "1990-05-15"),
+        # DuckDB reflects JSON as text, which holds a token as it is.
+        "doc": ("JSON", "'{\"a\": 1}'", "sequential", "VARCHAR", "2"),
+        "blank_day": (
+            "DATE",
+            "DATE '1990-05-15'",
+            "fixed:1900-01-01",
+            "DATE",
+            date(1900, 1, 1),
+        ),
+        "blank_n": ("INT", "7", "fixed:0", "BIGINT", 0),
+        "label_day": ("DATE", "DATE '1990-05-15'", "fixed:X", "VARCHAR", "X"),
         "card": (
             "BIGINT",
             "4111111111111111",
@@ -1578,7 +1589,8 @@ def test_a_masked_sql_column_takes_the_type_of_the_result(tmp_path, sql_backend)
         ),
         # These hold the result as it is, and keep their type.
         "salary": ("DECIMAL(10,2)", "52300", "round:5000", "DECIMAL(10,2)", 50_000),
-        "account": ("DECIMAL(10,2)", "7", "sequential", "DECIMAL(10,2)", 2),
+        "account": ("DECIMAL(10,2)", "7", "sequential", "DECIMAL(10,2)", 3),
+        "weight": ("DOUBLE", "52.5", "round:10", "DOUBLE", 50.0),
         "text_day": ("VARCHAR", "'1990-05-15'", "year_only", "VARCHAR", "1990"),
         "plain": ("DATE", "DATE '1990-05-15'", None, "DATE", date(1990, 5, 15)),
     }
@@ -1601,7 +1613,12 @@ def test_a_masked_sql_column_takes_the_type_of_the_result(tmp_path, sql_backend)
 
 
 @pytest.mark.parametrize(
-    ("algorithm", "expected"), [("year_only", 1990), ("month_year", "1990-05")]
+    ("algorithm", "expected"),
+    [
+        ("year_only", 1990),
+        ("month_year", "1990-05"),
+        ("range:1000000", "19000000-20000000"),
+    ],
 )
 def test_a_masked_sql_column_alone_loads_after_a_page_of_nulls(
     tmp_path, algorithm, expected
@@ -1609,7 +1626,9 @@ def test_a_masked_sql_column_alone_loads_after_a_page_of_nulls(
     # Each page reaches the mask as its own Arrow table, and dlt refuses to put
     # pages of different types together.
     source, dest = tmp_path / "source.duckdb", tmp_path / "dest.duckdb"
-    _create_table(source, "day DATE", "(NULL), (NULL), ('1990-05-15'), (NULL)")
+    value = "19900515" if algorithm.startswith("range") else "'1990-05-15'"
+    column_type = "INT" if algorithm.startswith("range") else "DATE"
+    _create_table(source, f"day {column_type}", f"(NULL), (NULL), ({value}), (NULL)")
 
     _load_table(source, dest, [f"day:{algorithm}"], sql_backend="pyarrow", page_size=2)
 
@@ -1653,6 +1672,44 @@ def test_a_type_given_with_columns_wins_over_the_mask(tmp_path):
     assert _read_table(dest) == (
         {"id": "BIGINT", "day": "DATE"},
         [{"id": 1, "day": date(1990, 5, 1)}],
+    )
+
+
+def test_a_type_given_with_columns_leaves_the_loader_its_own(tmp_path):
+    # The loader reads the column by the resource's hint, which the user's type
+    # decides; no reflected hint is put back in its place.
+    source = tmp_path / "source.duckdb"
+    _create_table(source, "price DECIMAL(10,2)", "")
+
+    resource = SqlSourceRouter().dlt_source(
+        f"duckdb:///{source}",
+        "shop.t",
+        sql_backend="pyarrow",
+        sql_reflection_level="full_with_precision",
+        page_size=10,
+        mask=["price:hash"],
+        column_types={"price": "decimal"},
+    )
+
+    assert resource.columns["price"]["data_type"] == "decimal"
+
+
+@SQL_BACKENDS
+def test_a_masked_query_table_takes_the_type_of_the_result(tmp_path, sql_backend):
+    source, dest = tmp_path / "source.duckdb", tmp_path / "dest.duckdb"
+    _create_table(source, "id INT, day DATE", "(1, '1990-05-15')")
+
+    _load_table(
+        source,
+        dest,
+        ["day:year_only"],
+        sql_backend=sql_backend,
+        source_table="query:SELECT id, day FROM shop.t",
+    )
+
+    assert _read_table(dest) == (
+        {"id": "BIGINT", "day": "BIGINT"},
+        [{"id": 1, "day": 1990}],
     )
 
 
@@ -1772,6 +1829,8 @@ def test_athena_partitions_a_masked_sql_column_by_the_type_of_the_result(
         page_size=10,
         mask=[mask] if mask else None,
     )
+    # As `run_ingest` does for `--partition-by`, before the Athena adapter.
+    resource.apply_hints(columns={"day": {"name": "day", "partition": True}})
     apply_athena_hints(resource, "day")
 
     assert resource.compute_table_schema()["x-athena-partition"] == {"day": transform}
@@ -1842,6 +1901,27 @@ def test_masked_column_hints_follow_the_last_mask_on_a_column():
         ["absent:hash"],
     ):
         assert masked_column_hints(columns, masks) == {}
+
+
+def test_masked_column_hints_keep_a_type_that_holds_the_result():
+    def hints(data_type, mask, **declared):
+        column = {"name": "v", "data_type": data_type, **declared}
+        return masked_column_hints({"v": column}, [f"v:{mask}"])
+
+    for data_type in ("bigint", "decimal", "double", "text", "wei"):
+        assert hints(data_type, "round") == {}, data_type
+    for data_type, value in (("date", "1900-01-01"), ("bigint", "0"), ("bool", "0")):
+        assert hints(data_type, f"fixed:{value}") == {}, data_type
+    # A length a hash would not fit in, and a fixed value the type cannot read.
+    assert hints("text", "hash", precision=10) == {
+        "v": {"name": "v", "data_type": "text"}
+    }
+    assert hints("text", "partial:1", precision=10) == {
+        "v": {"name": "v", "data_type": "text"}
+    }
+    assert hints("date", "fixed") == {"v": {"name": "v", "data_type": "text"}}
+    assert hints("bigint", "round") == {}
+    assert hints("bool", "round") == {"v": {"name": "v", "data_type": "bigint"}}
 
 
 if __name__ == "__main__":

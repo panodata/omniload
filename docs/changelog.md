@@ -39,10 +39,15 @@
   result: an integer for `year_only`, text for `month_year`, `hash` and `range`.
   A destination table loaded before this fix keeps its old column type, and
   loading into it fails, after emptying the table when the run replaces it. Run
-  once with `--full-refresh`. This includes loads that succeeded before: a text
-  mask on a binary column, now text, `sequential` on a JSON column, now an
-  integer, and `month_year` through `sqlalchemy`, which loaded the first day of
-  the month. Add `--columns "purchase_date:date"` to keep that date.
+  once with `--full-refresh`. Some destinations cast instead of failing, such as
+  DuckDB loading `sequential` tokens as TRUE into a boolean column. Loads that
+  succeeded before change type too: a text mask on a binary column or a text
+  column with a declared length, now text; `sequential` or `round` on a JSON or
+  boolean column, now an integer; and `month_year` through `sqlalchemy`, which
+  loaded the first day of the month. Add `--columns "purchase_date:date"` to keep
+  that date. On every source that yields Arrow data, a page whose only column is
+  masked and holds only NULL takes the result's type for `year_only` (an integer),
+  `month_year` and `range` (text), as it already did for `hash` and `sequential`.
 
 ## 2026/12/18 v0.27.0
 

@@ -285,9 +285,10 @@ A masked column loads with the type of the mask's result:
 | Algorithm | Result | Keeps the source column's type |
 |-----------|--------|--------------------------------|
 | `year_only`, `sequential`, `round` | integer | integer, decimal, floating-point and text columns |
-| `date_shift` | text (`YYYY-MM-DD`) | date, timestamp and text columns, dates staying dates |
-| `noise`, `random` | a number for a number; `random` also a date for a date and text for text | all columns |
-| all others, such as `hash`, `redact`, `range` and `month_year` | text | text columns |
+| `date_shift` | a date or timestamp shifted, any other value as text (`YYYY-MM-DD`) | date, timestamp and text columns |
+| `fixed` | its value | text columns, and columns whose type reads the value, such as a date column for `fixed:1900-01-01` |
+| `noise`, `random` | a number for a number; `random` also a date for a date and text for text | number, date, timestamp and text columns |
+| all others, such as `hash`, `redact`, `range` and `month_year` | text | text columns without a length |
 
 So `--mask "birth_date:year_only"` loads a `DATE` column of a SQL source as an
 integer column, and `--mask "income:range:10000"` loads a number column as text.
@@ -296,9 +297,13 @@ integer column, and `--mask "income:range:10000"` loads a number column as text.
   `--sql-backend sqlalchemy`, `--columns "purchase_date:date"` beside
   `--mask "purchase_date:month_year"` loads the first day of the month as a date.
   Give only a type that can hold the result: a year loaded as a date is 1970-01-01.
-- An existing destination table keeps its column types, so a mask added to a column
-  that already loaded with another type fails the run. Load such a table once with
-  `--full-refresh`. A run that replaces the table empties it before it fails.
+- `random` on a time or binary column loads the value's own text. Use a mask
+  from the text group there.
+- An existing destination table keeps its column types. Loading a mask's result
+  into a column of another type fails the run, or, on destinations that cast it,
+  loads the cast value, such as `sequential` tokens as TRUE in a boolean column.
+  Load such a table once with `--full-refresh`, which drops it, `scd2` history
+  included. A run that replaces the table empties it before it fails.
 - BigQuery does not partition by a text column. `--partition-by` on a column whose
   mask returns text creates the table without partitions.
 - A source that declares column types of its own, as some API sources do, keeps

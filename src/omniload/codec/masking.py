@@ -27,7 +27,10 @@ INTERVAL_ALGORITHMS = frozenset(
 
 # The dlt data type each algorithm's result loads as, and the declared types that
 # hold the result as it is, so a column of one of them keeps its type. `noise` and
-# `random` are absent: they give a number, date or text back as one.
+# `random` are absent: they give a number, date or text back as one. This answers
+# which type a declared column takes; `TEXT_ALGORITHMS` and `INTEGER_ALGORITHMS`
+# below answer which Arrow type a page holding only NULL takes, and leave `round`
+# to its source kind on purpose.
 _TEXT_RESULT = ("text", frozenset({"text"}))
 _INTEGER_RESULT = ("bigint", frozenset({"bigint", "decimal", "double", "text", "wei"}))
 RESULT_DATA_TYPES: Dict[str, Tuple[str, frozenset]] = {
@@ -419,16 +422,19 @@ def masked_column_hints(
     the type of the data, so `year_only` on a `date` column would load 1990 as the date
     1970-01-01, that many seconds after the epoch. Text with a declared length is
     retyped too, as a hash is longer than most. A column without a declared type
-    needs no hint, since it takes the type of what the mask returns.
+    needs no hint, since it takes the type of what the mask returns. A `fixed` value
+    that dlt reads as the declared type, such as `1900-01-01` for a date, keeps it.
     """
+    from dlt.common.data_types.type_helpers import coerce_value
+
     engine = MaskingEngine()
     algorithms = {}
     for config in mask_configs:
-        column, algorithm, _ = engine.parse_mask_config(config)
-        algorithms[column] = algorithm.lower()
+        column, algorithm, param = engine.parse_mask_config(config)
+        algorithms[column] = (algorithm.lower(), param)
 
     hints = {}
-    for column, algorithm in algorithms.items():
+    for column, (algorithm, param) in algorithms.items():
         declared = columns.get(column) or {}
         data_type = declared.get("data_type")
         if data_type is None or algorithm not in RESULT_DATA_TYPES:
@@ -437,6 +443,13 @@ def masked_column_hints(
         has_length = data_type == "text" and declared.get("precision") is not None
         if data_type in holding_types and not (has_length and result_type == "text"):
             continue
+        if algorithm == "fixed" and data_type != "text":
+            value = engine.get_masking_function(algorithm, param)(None)
+            try:
+                coerce_value(data_type, "text", value)
+                continue
+            except Exception:  # noqa: S110, BLE001 - any failure means it does not read
+                pass
         hints[column] = {
             **{k: v for k, v in declared.items() if k not in _TYPE_MODIFIERS},
             "data_type": result_type,
