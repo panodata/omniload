@@ -342,7 +342,18 @@ def test_several_hosts_are_refused(uri):
         ("mysql://u:p@h/d?read_default_group=other", "'read_default_group'"),
         ("mysql://u:p@h/d?option_files=/etc/my.cnf", "'option_files'"),
         ("mysql+mysqlconnector://:p@h/d?username=admin", "'username'"),
-        ("mssql://u:p@h/d?odbc_connect=DSN%3Dother", "'odbc_connect'"),
+        pytest.param(
+            "mssql://u:p@h/d?odbc_connect=DSN%3Dother",
+            "'odbc_connect'",
+            id="mssql-connect-string",
+        ),
+        ("mssql://u:p@h:1600/d?port=1500", "'port'"),
+        ("postgresql+psycopg://u:p@h/d?conninfo=hostaddr%3D192.0.2.1", "'conninfo'"),
+        ("crate+psycopg://u:p@h:5432/doc?user=admin", "'user'"),
+        (
+            "crate+psycopg://u:p@h:5432/doc?hostaddr=192.0.2.1&options=-c%20role%3Dadmin",
+            "'hostaddr', 'options'",
+        ),
         ("mssql://u:p@h/d?dsn=other", "'dsn'"),
         ("mssql://u:p@/d?host=other", "'host'"),
         ("mssql://u:p@h?database=other", "'database'"),
@@ -369,6 +380,8 @@ def test_a_query_that_connects_elsewhere_is_refused(uri, keywords):
         "crate://u:p@h/?schema=other&timeout=5",
         "mysql://u:p@h/d?charset=utf8mb4",
         "mssql://u:p@h/d?TrustServerCertificate=yes&UID=u",
+        # pyodbc reads only the lower-case `dsn` and `database` as its own.
+        "mssql://u:p@h/d?DSN=x&Database=d",
     ],
 )
 def test_a_query_that_only_tunes_the_session_is_not_refused(uri):
@@ -553,6 +566,14 @@ def test_a_missing_driver_for_a_given_string_is_not_told_to_give_one(monkeypatch
     assert "IM002" in str(info.value)
     assert "OMNILOAD_ODBC_DRIVER_" not in str(info.value)
     assert "--sql-odbc-uri" not in str(info.value)
+
+
+@pytest.mark.parametrize(
+    "uri", ["mssql://u:p@/shop", "mssql://u:p@/shop?TrustServerCertificate=yes"]
+)
+def test_a_uri_without_a_host_is_not_taken_for_an_access_token(uri):
+    """It reads from the local server, as pyodbc's empty `Server` does."""
+    assert ";Server=localhost,1433;" in odbc_uri_from_url(uri)
 
 
 def test_an_engine_with_an_access_token_is_refused(monkeypatch):

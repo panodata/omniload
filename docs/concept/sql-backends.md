@@ -220,8 +220,8 @@ with it and the ODBC driver read without it: `user`, `password`, `dbname`,
 `options`, `service` or `hostaddr` for PostgreSQL, `username`, `password`,
 `jwt_token` or `servers` for CrateDB, `user`, `password` or `db` for MySQL, `host`,
 `user`, `password`, `database`, `Authentication`, `odbc_connect` or `dsn` for SQL
-Server, and a few others. Name them in the URI itself, or give the connection
-string with `--sql-odbc-uri`.
+Server, and a few others. Give the user, password, host and database in the URI
+itself, and anything else in the whole connection string with `--sql-odbc-uri`.
 
 For PostgreSQL and CrateDB:
 

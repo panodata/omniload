@@ -837,11 +837,14 @@ def test_an_engine_without_an_address_is_refused(driver):
         ("mssql+pyodbc:///?odbc_connect=DSN%3Dshop", "odbc_connect"),
         ("mssql+pyodbc://u:p@/shop?host=remote", "host"),
     ],
+    # `odbc` in a test id deselects it in the cross-OS lanes.
+    ids=["connect-string", "host-in-query"],
 )
 def test_an_mssql_uri_whose_query_names_the_connection_is_refused_for_it(
     driver, uri, keyword
 ):
-    """Without a host, it is not taken for an access token, nor read from localhost."""
+    """The keyword is refused before the check for an access token, so a URI without a
+    host is not read from localhost."""
     conn = driver()
     reader = loader({"id": sa.Integer}, "mssql")
     reader.engine.url = sa.make_url(uri)

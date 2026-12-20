@@ -38,13 +38,15 @@ CRATEDB_PG_PORT = 5432
 
 #: Query keywords with which a dialect's driver connects to another server or
 #: database, or as another user, than the rest of the URI names: libpq's (psycopg2
-#: also takes ``database`` and ``dsn``), the CrateDB client's, PyMySQL's, mysqlclient's
-#: and MySQL Connector/Python's, and pyodbc's. The derived string has no place for
+#: also takes ``database`` and ``dsn``, psycopg 3 ``conninfo``), the CrateDB HTTP
+#: client's and, for ``crate+psycopg://``, libpq's, PyMySQL's, mysqlclient's and MySQL
+#: Connector/Python's, and pyodbc's. The derived string has no place for
 #: them, so the driver would read elsewhere, or as someone else, than reflection did.
 #: libpq's ``options`` can set a role. The PostgreSQL ``host`` and ``port`` are not
 #: here, as the derivation takes them from the query.
 OVERRIDING_KEYWORDS: dict[str, tuple[str, ...]] = {
     "postgresql": (
+        "conninfo",
         "database",
         "dbname",
         "dsn",
@@ -54,7 +56,21 @@ OVERRIDING_KEYWORDS: dict[str, tuple[str, ...]] = {
         "service",
         "user",
     ),
-    "cratedb": ("host", "jwt_token", "password", "port", "servers", "username"),
+    "cratedb": (
+        "conninfo",
+        "database",
+        "dbname",
+        "host",
+        "hostaddr",
+        "jwt_token",
+        "options",
+        "password",
+        "port",
+        "servers",
+        "service",
+        "user",
+        "username",
+    ),
     "mysql": (
         "database",
         "db",
@@ -70,8 +86,9 @@ OVERRIDING_KEYWORDS: dict[str, tuple[str, ...]] = {
         "username",
     ),
     # pyodbc's dialect turns these into `Server`, `Database`, `UID` and `PWD`, or a
-    # DSN; its other query keys reach the driver as they stand, as they do here.
-    "mssql": ("database", "dsn", "host", "odbc_connect", "password", "user"),
+    # DSN, and a `port` here drops the address's port. Its other query keys reach
+    # the driver much as they stand, as they do here.
+    "mssql": ("database", "dsn", "host", "odbc_connect", "password", "port", "user"),
 }
 
 #: Query keywords the driver reads in any case, which the derived string leaves out:
@@ -181,9 +198,13 @@ def odbc_uri_from_url(
     url = make_url(url) if isinstance(url, str) else url
     family = _family(url, backend_name)
     _refuse_overriding_keywords(url, family, backend_name)
-    if family == "mssql" and not (url.host or url.query):
+    if family == "mssql" and not (
+        url.host or url.database or url.username or url.query
+    ):
         # The router connects with an Azure access token through a bare
-        # `mssql+pyodbc://` engine, whose address `localhost` would not be.
+        # `mssql+pyodbc://` engine, whose address `localhost` would not be. A URI
+        # that names no host but anything else reads from the local server, as
+        # pyodbc's empty `Server` does.
         raise ValidationError(
             f"The '{backend_name}' SQL backend cannot connect with an Azure access "
             "token. Use a SQL login, '--sql-odbc-uri', or '--sql-backend pyarrow'."
