@@ -62,3 +62,6 @@ Apprise
 cron
 ntfy
 [Uu]pserts?
+[Pp]odman
+uv
+uvx

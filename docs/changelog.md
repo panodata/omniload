@@ -8,6 +8,8 @@
   for `ibm-db`.
 - OCI: Included the Apache Pulsar mq-bridge plugin through `omniload[full,pulsar]`
   on both image architectures.
+- Documentation: Expanded installation guidance into its own section with
+  PyPI package and container variants, covering both Docker and Podman.
 - Monday.com: Honour `--interval-start` and `--interval-end` on `boards` and
   `updates` through their `updated_at` incremental cursor, including the end
   bound. `updates` now reads every page without Monday's creation-date filter,

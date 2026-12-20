@@ -1,6 +1,6 @@
-(installation)=
+(install-package)=
 
-# Installation
+# PyPI package
 
 omniload requires Python 3.10 or newer. The base installation includes the
 connectors and drivers that most pipelines use.
@@ -66,10 +66,7 @@ pip install 'omniload[full,pulsar]'
 See {ref}`Apache Pulsar → Installation <pulsar-installation>` and the
 [optional dependency policy](../decisions/ADR-003-native-optional-dependencies.md).
 
-## Container image
-
-For a container environment, use the published OCI image. See
-{ref}`Deployment <deploy>` for running omniload in a container or on a managed
-runtime.
+To run the published container image instead, see {ref}`Container Setup
+<install-container>`.
 
 [uv]: https://docs.astral.sh/uv/
