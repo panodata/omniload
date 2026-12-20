@@ -29,6 +29,10 @@
   libpq's list is refused, where psqlodbc before 18.00.0007 read most such values as
   `disable` and connected without TLS; a PostgreSQL source already failed on it in
   reflection.
+- SQL: Fixed `--sql-backend adbcbridge` reading as another user, or from another
+  server or database, than reflection did, when the source URI's query string names
+  one, as `?user=` and `?dbname=` do for PostgreSQL. Such a URI is refused and needs
+  `--sql-odbc-uri`; `arrow_odbc` refuses it too.
 - SQL: Fixed a `cratedb://` source URI with an unknown `sslmode`, such as
   `verify_ca`, to be refused with every SQL backend and for `query:` sources. It
   connected over plain HTTP and sent the password unencrypted.

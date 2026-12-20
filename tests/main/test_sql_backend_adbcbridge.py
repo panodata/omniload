@@ -314,6 +314,55 @@ def test_several_hosts_are_refused(uri):
         odbc_uri_from_url(uri)
 
 
+@pytest.mark.parametrize(
+    ("uri", "keywords"),
+    [
+        ("postgresql://u:p@h/d?user=admin", "'user'"),
+        ("postgresql://u:p@h/d?password=other", "'password'"),
+        ("postgresql://u:p@h/d?dbname=other", "'dbname'"),
+        ("postgresql://u:p@h/d?user=admin&dbname=other", "'dbname', 'user'"),
+        ("postgresql+psycopg2://u:p@h?database=other", "'database'"),
+        ("postgresql://u:p@h/d?dsn=host%3Dother", "'dsn'"),
+        ("postgresql://u:p@h/d?service=prod", "'service'"),
+        ("postgresql://u:p@h/d?hostaddr=192.0.2.1", "'hostaddr'"),
+        ("crate://u:p@h/?username=admin&password=other", "'password', 'username'"),
+        ("crate://u:p@h/?jwt_token=t", "'jwt_token'"),
+        ("crate://u:p@h/?servers=other:4200", "'servers'"),
+        ("crate://u:p@h/?host=other&port=4201", "'host', 'port'"),
+        ("mysql://u:p@h/d?user=admin&password=other", "'password', 'user'"),
+        ("mysql://u:p@h/d?passwd=other&db=other", "'db', 'passwd'"),
+        ("mysql://u:p@h/d?database=other", "'database'"),
+        ("mysql://u:p@h/d?host=other&port=3307", "'host', 'port'"),
+        ("mysql://u:p@h/d?unix_socket=/run/mysqld/mysqld.sock", "'unix_socket'"),
+        ("mysql://u:p@h/d?read_default_file=/etc/my.cnf", "'read_default_file'"),
+        ("mysql://u:p@h/d?read_default_group=other", "'read_default_group'"),
+        ("mysql://u:p@h/d?option_files=/etc/my.cnf", "'option_files'"),
+        ("mssql://u:p@h/d?odbc_connect=DSN%3Dother", "'odbc_connect'"),
+        ("mssql://u:p@h/d?dsn=other", "'dsn'"),
+    ],
+)
+def test_a_query_that_connects_elsewhere_is_refused(uri, keywords):
+    """SQLAlchemy would reflect as another user, or on another server or database."""
+    with pytest.raises(
+        ValidationError, match=f"query sets {keywords},.*--sql-odbc-uri"
+    ):
+        odbc_uri_from_url(uri)
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "postgresql://u:p@h/d?connect_timeout=5&application_name=x&options=-cjit%3Doff",
+        "crate://u:p@h/?schema=other&timeout=5",
+        "mysql://u:p@h/d?charset=utf8mb4",
+        "mssql://u:p@h/d?TrustServerCertificate=yes&UID=u",
+    ],
+)
+def test_a_query_that_only_tunes_the_session_is_not_refused(uri):
+    """Matched in the dialect's own case: pyodbc reads `odbc_connect` and `dsn` so."""
+    assert odbc_uri_from_url(uri).startswith("Driver=")
+
+
 def test_an_unknown_scheme_asks_for_an_explicit_odbc_uri():
     with pytest.raises(ValidationError, match="--sql-odbc-uri"):
         odbc_uri_from_url("sqlite:///some.db")

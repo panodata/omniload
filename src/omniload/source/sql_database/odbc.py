@@ -36,6 +36,39 @@ DEFAULT_DRIVERS: dict[str, str] = {
 CRATEDB_HTTP_PORT = 4200
 CRATEDB_PG_PORT = 5432
 
+#: Query keywords with which a dialect's driver connects to another server or
+#: database, or as another user, than the rest of the URI names: libpq's (psycopg2
+#: also takes ``database`` and ``dsn``), the CrateDB client's, PyMySQL's, mysqlclient's
+#: and MySQL Connector/Python's, and pyodbc's. The derived string has no place for
+#: them, so the driver would read elsewhere than reflection looked. The PostgreSQL
+#: ``host`` and ``port`` are not here, as the derivation takes them from the query.
+OVERRIDING_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "postgresql": (
+        "database",
+        "dbname",
+        "dsn",
+        "hostaddr",
+        "password",
+        "service",
+        "user",
+    ),
+    "cratedb": ("host", "jwt_token", "password", "port", "servers", "username"),
+    "mysql": (
+        "database",
+        "db",
+        "host",
+        "option_files",
+        "passwd",
+        "password",
+        "port",
+        "read_default_file",
+        "read_default_group",
+        "unix_socket",
+        "user",
+    ),
+    "mssql": ("dsn", "odbc_connect"),
+}
+
 #: The TLS modes libpq knows. psqlodbc before 18.00.0007 reads one of these in another
 #: case, and most values it does not know, as ``disable``, and connects without TLS.
 SSL_MODES = ("disable", "allow", "prefer", "require", "verify-ca", "verify-full")
@@ -136,6 +169,7 @@ def odbc_uri_from_url(
     """
     url = make_url(url) if isinstance(url, str) else url
     family = _family(url, backend_name)
+    _refuse_overriding_keywords(url, family, backend_name)
     driver = _driver(family, url)
     host = url.host or "localhost"
     port = url.port
@@ -189,6 +223,23 @@ def odbc_uri_from_url(
         parts.append(_keyword("MaxLongVarcharSize", text_cap))
         parts.append(_keyword("MaxVarcharSize", text_cap))
     return "".join(parts)
+
+
+def _refuse_overriding_keywords(url: URL, family: str, backend_name: str) -> None:
+    """Refuse a query that would have the dialect connect where the string does not.
+
+    Keywords are matched as the dialects match them, in their own case.
+    """
+    found = [key for key in OVERRIDING_KEYWORDS[family] if key in url.query]
+    if found:
+        names = ", ".join(f"'{key}'" for key in found)
+        raise ValidationError(
+            f"The '{backend_name}' SQL backend cannot derive an ODBC connection string "
+            f"from a source URI whose query sets {names}, which SQLAlchemy connects "
+            "with and the derived string cannot carry. Give the user, password, host "
+            "and database in the URI itself, or pass the ODBC connection string "
+            "explicitly with '--sql-odbc-uri'."
+        )
 
 
 def _query_value(url: URL, key: str) -> str | None:

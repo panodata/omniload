@@ -214,6 +214,13 @@ taken as the wire-protocol port. The `mssql://` URI's own `driver` parameter
 names the driver, and its other parameters (`TrustServerCertificate`,
 `Encrypt`, ...) are passed through.
 
+A URI whose query string names another user, password, server or database than the
+rest of the URI is refused, as SQLAlchemy would reflect with it and the ODBC driver
+read without it: `user`, `password`, `dbname`, `service` or `hostaddr` for
+PostgreSQL, `username`, `password` or `servers` for CrateDB, `user`, `password` or
+`db` for MySQL, `odbc_connect` or `dsn` for SQL Server, and a few others. Name them
+in the URI itself, or give the connection string with `--sql-odbc-uri`.
+
 For PostgreSQL and CrateDB:
 
 - TLS is asked for as libpq would ask for it. The URI's `sslmode` comes first, that
