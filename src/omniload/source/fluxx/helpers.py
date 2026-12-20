@@ -1,4 +1,4 @@
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, Dict, Iterator, List, Optional, cast
 from urllib.parse import urlparse
 
 import dlt
@@ -6,9 +6,16 @@ import pendulum
 import requests
 import tldextract
 from dlt.common import json
+from dlt.common.schema.typing import TColumnSchema
+
+from omniload.util.time import ensure_datetime_utc
 
 FLUXX_OAUTH_TOKEN_PATH = "/oauth/token"  # noqa: S105
 FLUXX_API_V2_PATH = "/api/rest/v2"
+
+# Use the bundled Public Suffix List snapshot without HTTP downloads or disk
+# caching, which otherwise contend on a cache lock across concurrent processes.
+_TLD_EXTRACTOR = tldextract.TLDExtract(cache_dir=None, suffix_list_urls=())
 
 
 def _get_base_url(instance: str) -> str:
@@ -28,7 +35,7 @@ def _get_base_url(instance: str) -> str:
     scheme = parsed.scheme or "https"
     host = parsed.netloc or instance
 
-    extracted = tldextract.extract(host)
+    extracted = _TLD_EXTRACTOR(host)
     if extracted.suffix:
         return f"{scheme}://{extracted.fqdn}"
     return f"{scheme}://{host}.fluxxlabs.com"
@@ -128,23 +135,33 @@ def paginate_fluxx_resource(
         page += 1
 
 
-def get_date_range(updated_at, start_date):
-    """Extract current start and end dates from incremental state."""
-    if updated_at.last_value:
-        current_start_date = pendulum.parse(updated_at.last_value)
-    else:
-        current_start_date = (
-            pendulum.parse(start_date)
-            if start_date
-            else pendulum.now().subtract(days=30)
-        )
+def item_in_date_range(
+    item: Dict[str, Any],
+    start_date: Optional[pendulum.DateTime] = None,
+    end_date: Optional[pendulum.DateTime] = None,
+) -> bool:
+    """Return whether an item's updated/created timestamp falls in the range.
 
-    if updated_at.end_value:
-        current_end_date = pendulum.parse(updated_at.end_value)
-    else:
-        current_end_date = pendulum.now(tz="UTC")
-
-    return current_start_date, current_end_date
+    The Fluxx list endpoints do not share one filterable timestamp column across
+    resources, so apply the run's interval to the response items. A date-only end
+    bound covers the whole day, and items without a usable timestamp are kept.
+    """
+    value = item.get("updated_at") or item.get("created_at")
+    if value in (None, ""):
+        return True
+    try:
+        moment = ensure_datetime_utc(value)
+    except (TypeError, ValueError):
+        return True
+    if start_date is not None and moment < ensure_datetime_utc(start_date):
+        return False
+    if end_date is not None:
+        end = ensure_datetime_utc(end_date)
+        if end.time().isoformat() == "00:00:00":
+            end = end.end_of("day")
+        if moment > end:
+            return False
+    return True
 
 
 def create_dynamic_resource(
@@ -155,8 +172,13 @@ def create_dynamic_resource(
     start_date: Optional[pendulum.DateTime] = None,
     end_date: Optional[pendulum.DateTime] = None,
     fields_to_extract: Optional[Dict[str, Any]] = None,
+    timestamp_fields: Optional[List[str]] = None,
 ):
-    """Factory function to create dynamic Fluxx resources."""
+    """Factory function to create dynamic Fluxx resources.
+
+    ``timestamp_fields`` names the timestamp columns available on the resource
+    so an interval load can request them even when field selection omits them.
+    """
 
     # Extract column definitions for DLT resource
     columns = {}
@@ -166,11 +188,24 @@ def create_dynamic_resource(
             if data_type:
                 columns[field_name] = {"data_type": data_type}
 
-    @dlt.resource(name=resource_name, write_disposition="replace", columns=columns)  # type: ignore
-    def fluxx_resource() -> Iterator[Dict[str, Any]]:
+    interval_load = start_date is not None or end_date is not None
+
+    # A windowed load merges by id so rows outside the interval stay in the
+    # table; a full load keeps replace semantics.
+    @dlt.resource(
+        name=resource_name,
+        write_disposition="merge" if interval_load else "replace",
+        primary_key=["id"] if interval_load else [],
+        columns=cast(dict[str, TColumnSchema], columns),
+    )
+    def fluxx_resource() -> Iterator[List[Dict[str, Any]]]:
         params = {}
         if fields_to_extract:
             field_names = list(fields_to_extract.keys())
+            if interval_load:
+                for field_name in timestamp_fields or ("updated_at", "created_at"):
+                    if field_name not in field_names:
+                        field_names.append(field_name)
             params["cols"] = json.dumps(field_names)
 
         for page in paginate_fluxx_resource(
@@ -180,7 +215,13 @@ def create_dynamic_resource(
             params=params,
             page_size=100,
         ):
-            yield [normalize_fluxx_item(item, fields_to_extract) for item in page]  # type: ignore
+            items = [
+                normalize_fluxx_item(item, fields_to_extract)
+                for item in page
+                if item_in_date_range(item, start_date, end_date)
+            ]
+            if items:
+                yield items
 
     return fluxx_resource
 

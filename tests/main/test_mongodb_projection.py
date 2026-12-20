@@ -89,6 +89,47 @@ def test_inclusion_projection_skips_a_field_covered_by_a_parent_path():
     }
 
 
+def test_projection_expressions_are_not_treated_as_exclusions():
+    loader = make_loader("_id")
+
+    assert loader._projection_op({"nm": "$name", "updated_at": "$updated_at"}) == {
+        "nm": "$name",
+        "updated_at": "$updated_at",
+        "_id": 1,
+    }
+
+
+def test_slice_projection_is_not_treated_as_inclusion():
+    loader = make_loader("_id")
+
+    assert loader._projection_op({"comments": {"$slice": 2}}) == {
+        "comments": {"$slice": 2}
+    }
+
+
+def test_meta_projection_is_not_treated_as_inclusion():
+    loader = make_loader("_id")
+
+    assert loader._projection_op({"score": {"$meta": "textScore"}}) == {
+        "score": {"$meta": "textScore"}
+    }
+
+
+def test_meta_projection_with_exclusion_is_not_treated_as_inclusion():
+    loader = make_loader("_id")
+
+    assert loader._projection_op({"score": {"$meta": "textScore"}, "other": 0}) == {
+        "score": {"$meta": "textScore"},
+        "other": 0,
+    }
+
+
+def test_nested_exclusion_projection_is_not_treated_as_inclusion():
+    loader = make_loader("_id")
+
+    assert loader._projection_op({"nested": {"secret": 0}}) == {"nested": {"secret": 0}}
+
+
 def test_exclusion_projection_removes_cursor_and_primary_key_and_warns():
     loader = make_loader("id")
 
