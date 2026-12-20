@@ -3,32 +3,9 @@
 # Deployment
 
 omniload runs as a CLI process, so it fits a scheduled job, a container task,
-or a serverless function. These pages cover the published container image and
-recipes for managed compute services.
-
-## Container image
-
-OCI images are published to GitHub Container Registry. The image contains
-`omniload[full]` and the entrypoint is `omniload`, so pass subcommands and
-options directly:
-
-```shell
-docker run --rm ghcr.io/panodata/omniload:latest version
-```
-
-For a job that reads or writes local files, mount the working directory:
-
-```shell
-docker run --rm -v "$PWD:/work" -w /work ghcr.io/panodata/omniload:latest \
-    ingest \
-    --source-uri 'file://input.csv' \
-    --source-table 'sample' \
-    --dest-uri 'duckdb:///output.duckdb' \
-    --dest-table 'main.sample'
-```
-
-The image also includes unixODBC with the PostgreSQL and Microsoft SQL Server
-ODBC drivers.
+or a serverless function. For the published container image, see {ref}`Container
+Setup <install-container>`. These pages cover recipes for managed compute
+services.
 
 ## Managed runtimes
 

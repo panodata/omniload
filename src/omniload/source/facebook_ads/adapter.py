@@ -43,6 +43,27 @@ from .settings import (
     TInsightsLevels,
 )
 
+EARLY_START = "1970-01-01T00:00:00+0000"
+
+
+def _date_bound(value, end: bool = False) -> str | None:
+    """Format an interval boundary for Facebook's timestamp cursor strings."""
+    if value in (None, ""):
+        return None
+    moment = ensure_datetime_utc(value)
+    if end and moment.time().isoformat() == "00:00:00":
+        moment = moment.end_of("day")
+    return moment.in_timezone("UTC").strftime("%Y-%m-%dT%H:%M:%S+0000")
+
+
+def _interval_bounds(interval_start, interval_end) -> tuple[str | None, str | None]:
+    """Return dlt incremental bounds, with a fixed start when only an end is given."""
+    start = _date_bound(interval_start)
+    end = _date_bound(interval_end, end=True)
+    if end is not None and start is None:
+        start = EARLY_START
+    return start, end
+
 
 def _create_facebook_insights_resource(
     accounts: list,
@@ -166,6 +187,7 @@ def facebook_ads_source(
         get_ads_account(acc_id, access_token, request_timeout, app_api_version)
         for acc_id in account_ids
     ]
+    start_bound, end_bound = _interval_bounds(interval_start, interval_end)
 
     def filter_by_end_date(records, time_field):
         if not interval_end:
@@ -181,16 +203,20 @@ def facebook_ads_source(
         fields: Sequence[str] = DEFAULT_CAMPAIGN_FIELDS,
         states: Sequence[str] | None = None,
         updated_at: dlt.sources.incremental[str] = dlt.sources.incremental(
-            "updated_time", initial_value=interval_start
+            "updated_time",
+            initial_value=start_bound,
+            end_value=end_bound,
+            range_start="closed",
+            range_end="closed",
         ),
     ) -> Iterator[TDataItems]:
+        # The campaigns endpoint does not document `updated_since` (unlike ad sets),
+        # so let the dlt incremental apply the interval on the returned rows.
         for account in accounts:
             for chunk in get_data_chunked(
                 account.get_campaigns, fields, states, chunk_size
             ):
-                filtered = filter_by_end_date(chunk, "updated_time")
-                if filtered:
-                    yield filtered
+                yield chunk
 
     @dlt.resource(primary_key="id", write_disposition="merge")
     def ads(
@@ -232,23 +258,30 @@ def facebook_ads_source(
                 if filtered:
                     yield filtered
 
-    @dlt.transformer(
-        primary_key=["id", "created_time"], write_disposition="merge", selected=True
-    )
+    @dlt.resource(primary_key=["id", "created_time"], write_disposition="merge")
     def leads(
-        items: TDataItems,
         fields: Sequence[str] = DEFAULT_LEAD_FIELDS,
         states: Sequence[str] | None = None,
         updated_at: dlt.sources.incremental[str] = dlt.sources.incremental(
-            "created_time", initial_value=None
+            "created_time",
+            initial_value=start_bound,
+            end_value=end_bound,
+            range_start="closed",
+            range_end="closed",
         ),
     ) -> Iterator[TDataItems]:
-        for item in items:
-            ad = Ad(item["id"])
-            for chunk in get_data_chunked(ad.get_leads, fields, states, chunk_size):
-                filtered = filter_by_end_date(chunk, "created_time")
-                if filtered:
-                    yield filtered
+        # Read all ads without the interval: an ad last changed outside the
+        # window can still receive leads inside it.
+        for account in accounts:
+            for chunk in get_data_chunked(
+                account.get_ads, DEFAULT_AD_FIELDS, None, chunk_size
+            ):
+                for item in chunk:
+                    ad = Ad(item["id"])
+                    for leads_chunk in get_data_chunked(
+                        ad.get_leads, fields, states, chunk_size
+                    ):
+                        yield leads_chunk
 
     @dlt.resource(primary_key="id", write_disposition="replace")
     def ad_creatives(
@@ -261,7 +294,7 @@ def facebook_ads_source(
             ):
                 yield chunk
 
-    return campaigns, ads, ad_sets, ad_creatives, ads | leads
+    return campaigns, ads, ad_sets, ad_creatives, leads
 
 
 @dlt.source(name="facebook_ads", max_table_nesting=0)
