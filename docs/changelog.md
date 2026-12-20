@@ -31,7 +31,8 @@
   reflection.
 - SQL: Fixed `--sql-backend adbcbridge` reading as another user, or from another
   server or database, than reflection did, when the source URI's query string names
-  one, as `?user=` and `?dbname=` do for PostgreSQL. Such a URI is refused and needs
+  one, as `?user=` and `?dbname=` do for PostgreSQL, or signs in another way, as
+  SQL Server's `Authentication` does. Such a URI is refused and needs
   `--sql-odbc-uri`; `arrow_odbc` refuses it too.
 - SQL: Fixed a `cratedb://` source URI with an unknown `sslmode`, such as
   `verify_ca`, to be refused with every SQL backend and for `query:` sources. It

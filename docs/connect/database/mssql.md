@@ -42,8 +42,9 @@ If you're using Azure SQL Server, you can use `az cli` to generate access tokens
 Set the password to your token and the `Authentication` parameter to `ActiveDirectoryAccessToken`
 
 This token flow works with the default backend only: `--sql-backend adbcbridge` and
-`arrow_odbc` build their own ODBC connection string and do not carry the `Authentication`
-parameter, so use a SQL login (or pass a complete string with `--sql-odbc-uri`) with them.
+`arrow_odbc` build their own ODBC connection string, which has no place for the
+`Authentication` parameter, so they refuse a URI with it. Use a SQL login (or pass a
+complete string with `--sql-odbc-uri`) with them.
 ::: code-group
 
 ```sh [token-auth-example.sh]

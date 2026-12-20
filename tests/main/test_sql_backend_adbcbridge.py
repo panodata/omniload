@@ -325,6 +325,9 @@ def test_several_hosts_are_refused(uri):
         ("postgresql://u:p@h/d?dsn=host%3Dother", "'dsn'"),
         ("postgresql://u:p@h/d?service=prod", "'service'"),
         ("postgresql://u:p@h/d?hostaddr=192.0.2.1", "'hostaddr'"),
+        ("postgresql://u:p@h/d?options=-c%20role%3Dadmin", "'options'"),
+        # The same value as the authority's is refused too: the string has no place.
+        ("postgresql://u:p@h/d?user=u", "'user'"),
         ("crate://u:p@h/?username=admin&password=other", "'password', 'username'"),
         ("crate://u:p@h/?jwt_token=t", "'jwt_token'"),
         ("crate://u:p@h/?servers=other:4200", "'servers'"),
@@ -343,6 +346,11 @@ def test_several_hosts_are_refused(uri):
         ("mssql://u:p@/d?host=other", "'host'"),
         ("mssql://u:p@h?database=other", "'database'"),
         ("mssql://u:p@h/d?user=admin&password=other", "'password', 'user'"),
+        (
+            "mssql://u:p@h/d?authentication=ActiveDirectoryServicePrincipal",
+            "'authentication'",
+        ),
+        ("mssql://u:p@h/d?Authentication=ActiveDirectoryPassword", "'Authentication'"),
     ],
 )
 def test_a_query_that_connects_elsewhere_is_refused(uri, keywords):
@@ -356,7 +364,7 @@ def test_a_query_that_connects_elsewhere_is_refused(uri, keywords):
 @pytest.mark.parametrize(
     "uri",
     [
-        "postgresql://u:p@h/d?connect_timeout=5&application_name=x&options=-cjit%3Doff",
+        "postgresql://u:p@h/d?connect_timeout=5&application_name=x",
         "crate://u:p@h/?schema=other&timeout=5",
         "mysql://u:p@h/d?charset=utf8mb4",
         "mssql://u:p@h/d?TrustServerCertificate=yes&UID=u",
