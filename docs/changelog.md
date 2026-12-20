@@ -2,6 +2,9 @@
 
 ## in progress
 
+- Fluxx: Resolve instance domains with the bundled Public Suffix List instead of
+  downloading and caching it, so concurrent processes no longer fail on the
+  `tldextract` cache lock.
 - Documentation: Restructured the handbook around section landing pages, a new
   "How omniload works" concept page, separate installation and deployment
   sections, and a refreshed tutorial set.
