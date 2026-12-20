@@ -3,6 +3,7 @@ from urllib.parse import parse_qs, urlparse
 import pendulum
 
 from omniload.error import MissingValueError
+from omniload.util.network import host_for_url
 from omniload.util.time import ensure_datetime_utc
 
 
@@ -24,17 +25,17 @@ class InfluxDBSource:
         secure = params.get("secure", ["true"])[0].lower() != "false"
         scheme = "https" if secure else "http"
 
-        if port:
-            host_url = f"{scheme}://{host}:{port}"
-        else:
-            host_url = f"{scheme}://{host}"
-
         token = params.get("token")
         org = params.get("org")
         bucket = params.get("bucket")
 
         if not host:
             raise MissingValueError("host", "InfluxDB")
+
+        if port:
+            host_url = f"{scheme}://{host_for_url(host)}:{port}"
+        else:
+            host_url = f"{scheme}://{host_for_url(host)}"
         if not token:
             raise MissingValueError("token", "InfluxDB")
         if not org:

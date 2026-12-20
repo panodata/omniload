@@ -2,6 +2,12 @@
 
 ## in progress
 
+- Core: Handle bracketed IPv6 literal hosts when rebuilding URLs and connection
+  strings for InfluxDB, Elasticsearch, DynamoDB, CrateDB, rsync, and Databricks
+  OAuth. rsync and IBM MQ over mq-bridge also accept IPv6 literals in their URIs
+  now.
+- Documentation: Document how to address IPv6 literal hosts in source and
+  destination URIs, including brokers and listen addresses.
 - Snapchat Ads: Honour `--interval-start` and `--interval-end` through the
   incremental cursor, including end-only and older intervals, and merge interval
   loads of `transactions` by `id` instead of replacing the table. Use
