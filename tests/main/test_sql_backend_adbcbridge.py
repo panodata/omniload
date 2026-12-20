@@ -12,6 +12,7 @@ import pytest
 import sqlalchemy
 from dlt.common.schema.typing import TColumnSchema
 from dlt.sources.sql_database.helpers import get_table_loader_class
+from sqlalchemy.dialects import mssql
 
 from omniload import ValidationError, run_ingest
 from omniload.core.router import SqlSourceRouter
@@ -562,7 +563,10 @@ def test_an_engine_with_an_access_token_is_refused(monkeypatch):
         raise AssertionError("connected")
 
     _stub_adbcbridge(monkeypatch, connect)
-    engine = sqlalchemy.create_engine("mssql+pyodbc://")
+    # Not `create_engine`, which imports pyodbc, an extra the unit lanes lack.
+    engine = types.SimpleNamespace(
+        dialect=mssql.dialect(), url=sqlalchemy.make_url("mssql+pyodbc://")
+    )
     with pytest.raises(ValidationError, match="Azure access token"):
         list(_loader(engine, chunk_size=100).load_rows())
 
