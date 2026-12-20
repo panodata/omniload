@@ -7,6 +7,24 @@
   to combine `full` with platform-limited extras such as `pulsar`.
 - OCI: Included the Apache Pulsar mq-bridge plugin through `omniload[full,pulsar]`
   on both image architectures.
+- Monday.com: Honour `--interval-start` and `--interval-end` on `boards` and
+  `updates` through their `updated_at` incremental cursor, including the end
+  bound. `updates` now reads every page without Monday's creation-date filter,
+  so older updates edited since the previous run are not missed. Without an
+  interval, `boards` and `updates` now merge instead of replacing, so
+  `--incremental-strategy replace` is ignored and boards deleted in Monday stay
+  in the destination until `--full-refresh`. Replace tables refuse an interval
+  instead of ignoring it.
+- Fluxx: Honour `--interval-start`/`--interval-end` by filtering items on
+  `updated_at` (falling back to `created_at`) and loading the interval as a
+  merge by `id`, so a windowed load keeps rows outside the interval instead of
+  replacing the table with only the selected window. Full loads without an
+  interval keep replace semantics.
+- Fluxx: Resolve instance domains with the bundled Public Suffix List instead of
+  downloading and caching it, so concurrent processes no longer fail on the
+  `tldextract` cache lock.
+- Documentation: Added OpenGraph preview cards with the new Omni Hub logo
+  so link embeds render with a large image on Signal, Telegram, and Discourse.
 - Documentation: Restructured the handbook around section landing pages, a new
   "How omniload works" concept page, separate installation and deployment
   sections, and a refreshed tutorial set.

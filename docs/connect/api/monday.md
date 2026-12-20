@@ -56,6 +56,20 @@ Monday.com source allows ingesting the following resources into separate tables:
 
 Use these as `--source-table` parameter in the `omniload ingest` command.
 
+## Incremental loading
+
+`boards` and `updates` use `updated_at` as their incremental cursor and honour
+`--interval-start` and `--interval-end`. A date-only interval end covers the
+whole day. Without an interval they merge by default, so
+`--incremental-strategy replace` is ignored and boards deleted in Monday stay in
+the destination until `--full-refresh`.
+
+The Monday `updates` API filters on creation date when given `from_date` and
+`to_date`, which cannot detect an older update edited since the previous run.
+The source therefore fetches every page of updates and lets dlt filter on
+`updated_at`. The other tables use `replace` and refuse an interval instead of
+ignoring it.
+
 :::{note}
 Monday.com has rate limits for API requests. The source handles pagination automatically and respects the API's maximum page size of 100 items.
 :::
