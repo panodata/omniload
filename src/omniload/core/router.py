@@ -352,10 +352,11 @@ class SqlSourceRouter:
             # but we would like to harmonize on `cratedb://` across the board.
             # https://github.com/bruin-data/bruin/issues/1640
 
-            # Rewrite parameter `sslmode` to `ssl`.
+            # Rewrite parameter `sslmode` to `ssl` for the canonical scheme only;
+            # the `crate://` dialect handles `sslmode` itself.
             parsed_uri = urlparse(uri)
             query_params = parse_qs(parsed_uri.query)
-            if "sslmode" in query_params:
+            if uri.startswith("cratedb://") and "sslmode" in query_params:
                 sslmode: str = query_params.get("sslmode", [""])[0]
                 del query_params["sslmode"]
                 ssl = "false"

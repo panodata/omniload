@@ -3,9 +3,9 @@
 ## in progress
 
 - Core: Handle bracketed IPv6 literal hosts when rebuilding URLs and connection
-  strings for InfluxDB, Elasticsearch, DynamoDB, rsync, SQL Server ODBC, and
-  Databricks OAuth. rsync and IBM MQ over mq-bridge also accept IPv6 literals
-  in their URIs now.
+  strings for InfluxDB, Elasticsearch, DynamoDB, CrateDB, rsync, and Databricks
+  OAuth. rsync and IBM MQ over mq-bridge also accept IPv6 literals in their URIs
+  now.
 - Documentation: Document how to address IPv6 literal hosts in source and
   destination URIs, including brokers and listen addresses.
 - Monday.com: Honour `--interval-start` and `--interval-end` on `boards` and
