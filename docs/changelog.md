@@ -6,6 +6,40 @@
   DuckDB, changes a row, and runs the same `merge` ingestion again. Removed the
   duplicate feature list from the landing page and replaced the public backlog
   page with issues.
+- Kafka: Made the mq-bridge Kafka source (`kafka+mqb://`) canonical with its
+  `format=json` and `format=text` payload layouts, replacing the native source as
+  the recommended connector. Empty payloads and non-JSON messages no longer stall
+  consumption, and the Kafka page maps the native options to mq-bridge
+  equivalents. Legacy connection options fail with a pointer to that table,
+  and `consumer_options` keeps dotted librdkafka setting names intact. Binary
+  payloads are documented as unsupported. The native `kafka://` source remains
+  available for jobs that need its event layouts or the Kafka key and timestamp.
+- Facebook Ads: Honour `--interval-start` and `--interval-end` on `campaigns`
+  and `leads` through their dlt incremental, including an end without a start,
+  keeping older rows in newest-first responses and bounding the end date.
+  Campaigns no longer rely on the undocumented `updated_since` parameter, and
+  `leads` reads its ads without date bounds so leads of ads changed outside the
+  interval are not missed.
+- Documentation: Expanded installation guidance into its own section with
+  PyPI package and container variants, covering both Docker and Podman.
+- Monday.com: Honour `--interval-start` and `--interval-end` on `boards` and
+  `updates` through their `updated_at` incremental cursor, including the end
+  bound. `updates` now reads every page without Monday's creation-date filter,
+  so older updates edited since the previous run are not missed. Without an
+  interval, `boards` and `updates` now merge instead of replacing, so
+  `--incremental-strategy replace` is ignored and boards deleted in Monday stay
+  in the destination until `--full-refresh`. Replace tables refuse an interval
+  instead of ignoring it.
+- Fluxx: Honour `--interval-start`/`--interval-end` by filtering items on
+  `updated_at` (falling back to `created_at`) and loading the interval as a
+  merge by `id`, so a windowed load keeps rows outside the interval instead of
+  replacing the table with only the selected window. Full loads without an
+  interval keep replace semantics.
+- Fluxx: Resolve instance domains with the bundled Public Suffix List instead of
+  downloading and caching it, so concurrent processes no longer fail on the
+  `tldextract` cache lock.
+- Documentation: Added OpenGraph preview cards with the new Omni Hub logo
+  so link embeds render with a large image on Signal, Telegram, and Discourse.
 - Documentation: Restructured the handbook around section landing pages, a new
   "How omniload works" concept page, separate installation and deployment
   sections, and a refreshed tutorial set.

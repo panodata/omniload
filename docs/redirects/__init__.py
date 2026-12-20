@@ -172,7 +172,9 @@ redirects = {
     # Merged into category pages
     "connect/filesystem/filesystem": "/connect/filesystem/index.html",
     # Pages moved to section folders
+    "start/install": "/install/package.html",
     "install/managed/index": "/deploy/managed/index.html",
     "install/managed/aws-lambda": "/deploy/managed/aws-lambda.html",
-    "sandbox": "/contributing/index.html",
+    "sandbox": "/contribute/index.html",
+    "contributing/index": "/contribute/index.html",
 }
