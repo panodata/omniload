@@ -41,8 +41,9 @@
   loading into it fails, after emptying the table when the run replaces it. Run
   once with `--full-refresh`. Some destinations cast instead of failing, such as
   DuckDB loading `sequential` tokens as TRUE into a boolean column. Loads that
-  succeeded before change type too: a text mask on a binary column or a text
-  column with a declared length, now text; `sequential` on a JSON or boolean column
+  succeeded before change type too: a text mask on a binary column, now text; a
+  text column with a declared length, which a hash or a `sequential` token can
+  outgrow, now text without the length; `sequential` on a JSON or boolean column
   and `round` on a boolean column, now an integer; and `month_year` through `sqlalchemy`, which
   loaded the first day of the month. Add `--columns "purchase_date:date"` to keep
   that date. On every source that yields Arrow data, a page whose only column is

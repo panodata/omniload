@@ -443,8 +443,8 @@ def masked_column_hints(
 
     `columns` holds the column hints a resource declares. A declared type wins over
     the type of the data, so `year_only` on a `date` column would load 1990 as the date
-    1970-01-01, that many seconds after the epoch. Text with a declared length is
-    retyped too, as a hash is longer than most. A column without a declared type
+    1970-01-01, that many seconds after the epoch. Text with a declared length
+    loses the length, as a hash is longer than most. A column without a declared type
     needs no hint, since it takes the type of what the mask returns. A `fixed` value
     that dlt reads as the declared type, such as `1900-01-01` for a date, keeps it.
     """
@@ -478,9 +478,13 @@ def masked_column_hints(
                     continue
                 except (ArithmeticError, TypeError, ValueError):
                     pass
-        elif data_type in result.held_by and (length is None or result_type != "text"):
-            # A length is kept for an integer, which has fewer digits than a date.
-            continue
+        elif data_type in result.held_by:
+            if length is None:
+                continue
+            # Only a `fixed` value is sure to fit a declared length: a hash is
+            # longer than most text, and a `sequential` token grows with the
+            # rows. The text column keeps its type without the length.
+            result_type = data_type
         hints[column] = {
             **{k: v for k, v in declared.items() if k not in _TYPE_MODIFIERS},
             "data_type": result_type,

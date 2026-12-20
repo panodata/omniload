@@ -1,7 +1,9 @@
 import hashlib
 import math
 import random
+import sqlite3
 import unittest
+from contextlib import closing
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
@@ -1839,6 +1841,34 @@ def test_the_hints_of_a_masked_sql_column_drop_the_old_type(tmp_path):
     }
 
 
+@SQL_BACKENDS
+def test_a_short_text_column_masked_with_an_integer_loses_its_length(
+    tmp_path, sql_backend
+):
+    # A `sequential` token grows with the rows: the hundredth does not fit
+    # `VARCHAR(2)`, which PostgreSQL refuses. The column stays text. SQLite
+    # reflects the length, which DuckDB drops.
+    source = tmp_path / "source.sqlite"
+    with closing(sqlite3.connect(source)) as connection:
+        connection.execute(
+            "CREATE TABLE t (token VARCHAR(2), score VARCHAR(1), born VARCHAR(10))"
+        )
+
+    resource = SqlSourceRouter().dlt_source(
+        f"sqlite:///{source}",
+        "t",
+        sql_backend=sql_backend,
+        sql_reflection_level="full_with_precision",
+        page_size=10,
+        mask=["token:sequential", "score:round:10", "born:year_only"],
+    )
+
+    assert resource.columns == {
+        name: {"name": name, "nullable": True, "data_type": "text"}
+        for name in ("token", "score", "born")
+    }
+
+
 @pytest.mark.parametrize(
     ("mask", "transform"),
     [
@@ -1953,7 +1983,11 @@ def test_masked_column_hints_keep_a_type_that_holds_the_result():
     }
     assert hints("date", "fixed") == {"v": {"name": "v", "data_type": "text"}}
     assert hints("text", "fixed:ABC", precision=10) == {}
-    assert hints("text", "year_only", precision=10) == {}
+    # Nor is an integer sure to fit one: a `sequential` token grows with the rows.
+    for mask in ("year_only", "sequential", "round:10"):
+        assert hints("text", mask, precision=2) == {
+            "v": {"name": "v", "data_type": "text"}
+        }, mask
     assert hints("text", "fixed:ABCDEFGHIJK", precision=10) == {
         "v": {"name": "v", "data_type": "text"}
     }

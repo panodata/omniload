@@ -284,7 +284,7 @@ A masked column loads with the type of the mask's result:
 
 | Algorithm | Result | Keeps the source column's type |
 |-----------|--------|--------------------------------|
-| `year_only`, `sequential`, `round` | integer | integer, decimal, floating-point and text columns |
+| `year_only`, `sequential`, `round` | integer | integer, decimal and floating-point columns, and text columns without a length |
 | `date_shift` | a date or timestamp shifted, any other value as text (`YYYY-MM-DD`) | date, timestamp and text columns without a length |
 | `fixed` | its value | text columns it fits, and columns whose type reads the value, such as a date column for `fixed:1900-01-01` |
 | `noise`, `random` | a number for a number; `random` also a date for a date and text for text | number, date, timestamp and text columns |
