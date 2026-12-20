@@ -75,6 +75,21 @@ Mailchimp source allows ingesting the following sources into separate tables:
 
 Use these as `--source-table` parameter in the `omniload ingest` command.
 
+## Incremental loading
+
+Tables marked `merge` keep their merge disposition. Without
+`--interval-start`/`--interval-end`, every row is fetched and merged by primary
+key, so changes to records whose incremental key is a creation or send time are
+loaded. `--incremental-strategy replace` is ignored for these tables, so records
+deleted in Mailchimp remain in the destination until a `--full-refresh`.
+
+Supplying an interval applies the table's incremental cursor through dlt and
+merges items in the window into the destination. A date-only interval end
+covers the whole day. An interval with only an end starts at `1970-01-01`, and
+one with only a start ends at `9999-12-31`, so both apply fixed bounds and keep
+updating existing records. Replace tables refuse an interval instead of ignoring
+it.
+
 ## Examples
 
 ### Ingesting Campaign Data

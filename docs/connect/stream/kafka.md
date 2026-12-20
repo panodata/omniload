@@ -12,7 +12,8 @@ omniload consumes from Apache Kafka via {ref}`mq-bridge <mq-bridge>`.
 kafka+mqb://localhost:9092?group_id=omniload
 ```
 
-The authority is the Kafka broker list (comma-separated for a cluster), and `--source-table`
+The authority is the Kafka broker list (comma-separated for a cluster; bracket IPv6
+literals, e.g. `[2001:db8::1]:9092` or `[::1]:9092`), and `--source-table`
 supplies the **topic**. `group_id` is the consumer group ID: the durable cursor that tracks
 committed offsets across runs. Omit it for an ephemeral subscriber that only reads messages
 arriving from now on. Common options: `username` / `password` for SASL authentication,

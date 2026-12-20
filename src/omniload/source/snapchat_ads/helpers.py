@@ -89,13 +89,23 @@ def normalize_stats_record(record: dict) -> dict:
     return record
 
 
-def paginate(client: requests.Session, headers: dict, url: str, page_size: int = 1000):
+def paginate(
+    client: requests.Session,
+    headers: dict,
+    url: str,
+    page_size: int | None = 1000,
+):
     """
     Helper to paginate through Snapchat API responses.
+
+    Pass ``page_size=None`` for endpoints whose documentation does not list a
+    ``limit`` parameter; the next-link cursor is still followed.
     """
     from urllib.parse import parse_qs, urlparse
 
-    params: dict[str, int | str] = {"limit": page_size}
+    params: dict[str, int | str] = {}
+    if page_size is not None:
+        params["limit"] = page_size
 
     while url:
         response = client.get(url, headers=headers, params=params)
@@ -135,8 +145,6 @@ def get_account_ids(
     organization_id: str | None,
     base_url: str,
     resource_name: str,
-    start_date=None,
-    end_date=None,
 ) -> list[str]:
     """
     Get list of account IDs to fetch data for.
@@ -155,7 +163,7 @@ def get_account_ids(
     accounts_url = f"{base_url}/organizations/{organization_id}/adaccounts"
     # Don't filter accounts by date - we want all accounts, then filter stats by date
     accounts_data = list(
-        fetch_snapchat_data(api, accounts_url, "adaccounts", "adaccount", None, None)
+        fetch_snapchat_data(api, accounts_url, "adaccounts", "adaccount")
     )
     return [
         account_id
@@ -169,30 +177,25 @@ def fetch_snapchat_data(
     url: str,
     resource_key: str,
     item_key: str,
-    start_date=None,
-    end_date=None,
 ) -> Iterator[dict]:
     """
     Generic helper to fetch data from Snapchat API.
+
+    Paginates through the response without a ``limit`` parameter, which these
+    endpoints do not document. Date bounds are applied by dlt's incremental on
+    the resources that use one.
     """
     client = create_client()
     headers = api.get_headers()
 
-    response = client.get(url, headers=headers)
-    response.raise_for_status()
+    for result in paginate(client, headers, url, page_size=None):
+        items_data = result.get(resource_key, [])
 
-    result = response.json()
-
-    if result.get("request_status", "").upper() != "SUCCESS":
-        raise ValueError(f"Request failed: {result.get('request_status')} - {result}")
-
-    items_data = result.get(resource_key, [])
-
-    for item in items_data:
-        if item.get("sub_request_status", "").upper() == "SUCCESS":
-            data = item.get(item_key, {})
-            if data:
-                yield data
+        for item in items_data:
+            if item.get("sub_request_status", "").upper() == "SUCCESS":
+                data = item.get(item_key, {})
+                if data:
+                    yield data
 
 
 def fetch_snapchat_data_with_params(
@@ -232,8 +235,6 @@ def fetch_account_id_resource(
     base_url: str,
     resource_name: str,
     item_key: str,
-    start_date=None,
-    end_date=None,
 ) -> Iterator[dict]:
     """
     Fetch resource data for ad accounts without pagination.
@@ -247,15 +248,11 @@ def fetch_account_id_resource(
         organization_id,
         base_url,
         resource_name,
-        start_date,
-        end_date,
     )
 
     for account_id in account_ids:
         url = f"{base_url}/adaccounts/{account_id}/{resource_name}"
-        yield from fetch_snapchat_data(
-            api, url, resource_name, item_key, start_date, end_date
-        )
+        yield from fetch_snapchat_data(api, url, resource_name, item_key)
 
 
 def fetch_with_paginate_account_id(
@@ -265,8 +262,6 @@ def fetch_with_paginate_account_id(
     base_url: str,
     resource_name: str,
     item_key: str,
-    start_date=None,
-    end_date=None,
 ) -> Iterator[dict]:
     """
     Fetch paginated resource data for ad accounts.
@@ -280,8 +275,6 @@ def fetch_with_paginate_account_id(
         organization_id,
         base_url,
         resource_name,
-        start_date,
-        end_date,
     )
 
     client = create_client()
@@ -496,12 +489,10 @@ def fetch_entity_stats(
     base_url: str,
     params: dict,
     granularity: str,
-    start_date=None,
-    end_date=None,
 ) -> Iterator[dict]:
     # Get account IDs
     account_ids = get_account_ids(
-        api, ad_account_id, organization_id, base_url, "stats", start_date, end_date
+        api, ad_account_id, organization_id, base_url, "stats"
     )
 
     if not account_ids:

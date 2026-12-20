@@ -94,23 +94,38 @@ class _Transport(NamedTuple):
     extra: Optional[str] = None
 
 
+def _split_host_port(hostport: str) -> Tuple[str, str]:
+    """Split an authority entry into its host and optional port.
+
+    Brackets around an IPv6 literal are URI syntax, not part of the host, so
+    they are removed before the host is handed to the transport.
+    """
+    if hostport.startswith("["):
+        host, separator, remainder = hostport[1:].partition("]")
+        if separator:
+            port = remainder[1:] if remainder.startswith(":") else ""
+            return host, port
+    if hostport.count(":") == 1:
+        host, _, port = hostport.partition(":")
+        return host, port
+    return hostport, ""
+
+
 def _ibmmq_conn_name(parsed: ParseResult) -> str:
     """Render the authority as an IBM MQ connection name list (``host(port)``).
 
     IBM MQ addresses queue managers as ``host(port)`` rather than ``host:port``, and accepts a
     comma-separated list for failover. We accept the familiar ``host:port[,host:port]`` authority
-    (consistent with kafka/nats) and translate each entry; a bare host is passed through as-is.
+    (consistent with kafka/nats), including bracketed IPv6 literals, and translate each entry; a
+    bare host is passed through as-is.
     """
     names = []
     for hostport in parsed.netloc.split(","):
         hostport = hostport.strip()
         if not hostport:
             continue
-        if ":" in hostport:
-            host, _, port = hostport.rpartition(":")
-            names.append(f"{host}({port})")
-        else:
-            names.append(hostport)
+        host, port = _split_host_port(hostport)
+        names.append(f"{host}({port})" if port else host)
     return ",".join(names)
 
 

@@ -331,6 +331,24 @@ class SqlSourceTest(unittest.TestCase):
 
         self.assertEqual(captured_uri, "crate://crate@localhost:4200/?ssl=true")
 
+    def test_crate_uri_keeps_sslmode_for_dialect(self):
+        for sslmode in ["prefer", "require"]:
+            captured_uri = ""
+
+            def sql_table(credentials: ConnectionStringCredentials, **kwargs):
+                nonlocal captured_uri
+                captured_uri = credentials.to_native_representation()
+                return dlt.resource()
+
+            source = SqlSourceRouter(table_builder=sql_table)
+            source.dlt_source(
+                f"crate://crate@localhost:4200/?sslmode={sslmode}", "doc.widgets"
+            )
+
+            self.assertEqual(
+                captured_uri, f"crate://crate@localhost:4200/?sslmode={sslmode}"
+            )
+
 
 @pytest.mark.parametrize("table", ["public.widgets", "query:SELECT 1 AS id"])
 def test_postgres_uri_is_rewritten_to_postgresql(table):
