@@ -4,6 +4,11 @@ URIs
 PostgreSQL
 Postgres
 Databricks
+Kinesis
+Avro
+adbcbridge
+jq
+Polars
 Hana
 Airtable
 Klaviyo
