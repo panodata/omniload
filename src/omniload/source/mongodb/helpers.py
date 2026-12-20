@@ -229,8 +229,9 @@ class CollectionLoader:
         if self.incremental:
             fields = self._incremental_projection_fields()
 
-            # this is an inclusion projection
-            if any(v == 1 for v in projection_dict.values()):
+            # this is an inclusion projection; expressions and `1` include,
+            # while `0`/`False`, `$slice`, and `$meta` exclude.
+            if any(_includes_field(v) for v in projection_dict.values()):
                 # ensure the cursor and primary key are included
                 for field, _label in fields:
                     _include_projection_path(projection_dict, field)
@@ -964,9 +965,41 @@ def _include_projection_path(projection: Dict[str, Any], field: str) -> None:
     projection[field] = 1
 
 
+def _is_exclusion_value(value: Any) -> bool:
+    """Whether a MongoDB projection value excludes its field."""
+    return value is False or (
+        isinstance(value, (int, float)) and not isinstance(value, bool) and value == 0
+    )
+
+
+def _includes_field(value: Any) -> bool:
+    """Whether a projection value includes its field rather than excluding it.
+
+    `$slice` and `$meta` on their own keep all other fields, so they are
+    exclusion-shaped projections. A nested mapping without operators is a nested
+    projection: any included value makes it an inclusion, while all-excluded
+    values keep it an exclusion.
+    """
+    if isinstance(value, Mapping):
+        if "$slice" in value or "$meta" in value:
+            return False
+        if not any(key.startswith("$") for key in value):
+            return any(_includes_field(item) for item in value.values())
+    return not _is_exclusion_value(value)
+
+
 def _exclude_projection_path(projection: Dict[str, Any], field: str) -> List[str]:
-    """Remove exclusions that would hide `field`; return the removed paths."""
-    removed = [key for key in projection if key == field or field.startswith(f"{key}.")]
+    """Remove exclusions that would hide `field`; return the removed paths.
+
+    Projection expressions, such as ``{"updated_at": "$updated_at"}``, are not
+    exclusions and must be left alone.
+    """
+    removed = [
+        key
+        for key in projection
+        if (key == field or field.startswith(f"{key}."))
+        and _is_exclusion_value(projection[key])
+    ]
     for key in removed:
         del projection[key]
     return removed
