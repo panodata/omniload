@@ -179,6 +179,13 @@ def odbc_uri_from_url(
     url = make_url(url) if isinstance(url, str) else url
     family = _family(url, backend_name)
     _refuse_overriding_keywords(url, family, backend_name)
+    if family == "mssql" and not (url.host or url.query):
+        # The router connects with an Azure access token through a bare
+        # `mssql+pyodbc://` engine, whose address `localhost` would not be.
+        raise ValidationError(
+            f"The '{backend_name}' SQL backend cannot connect with an Azure access "
+            "token. Use a SQL login, '--sql-odbc-uri', or '--sql-backend pyarrow'."
+        )
     driver = _driver(family, url)
     host = url.host or "localhost"
     port = url.port

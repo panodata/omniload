@@ -151,17 +151,8 @@ class ArrowOdbcTableLoader(BaseTableLoader):
         given = bool(odbc_uri)
         sslmode = options.pop("sslmode", None)
         if not odbc_uri:
-            url = self.engine.url
-            # An engine that connects with an access token has no address, nor the
-            # query that `odbc_connect` or `dsn` would be, which is refused below.
-            if family == "mssql" and not (url.host or url.query):
-                raise ValidationError(
-                    "The 'arrow_odbc' SQL backend cannot connect with an Azure access "
-                    "token. Use a SQL login, '--sql-odbc-uri', or '--sql-backend "
-                    "pyarrow'."
-                )
             odbc_uri = odbc_uri_from_url(
-                url, BACKEND_NAME, text_cap=text_size, sslmode=sslmode
+                self.engine.url, BACKEND_NAME, text_cap=text_size, sslmode=sslmode
             )
         query = t.cast("sa.Select[t.Any]", self.make_query())
         columns = list(query.selected_columns)

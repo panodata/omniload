@@ -554,6 +554,19 @@ def test_a_missing_driver_for_a_given_string_is_not_told_to_give_one(monkeypatch
     assert "--sql-odbc-uri" not in str(info.value)
 
 
+def test_an_engine_with_an_access_token_is_refused(monkeypatch):
+    """The router's engine for `Authentication=ActiveDirectoryAccessToken` has no
+    address, so the derived string would name `localhost` and carry no token."""
+
+    def connect(**kwargs):
+        raise AssertionError("connected")
+
+    _stub_adbcbridge(monkeypatch, connect)
+    engine = sqlalchemy.create_engine("mssql+pyodbc://")
+    with pytest.raises(ValidationError, match="Azure access token"):
+        list(_loader(engine, chunk_size=100).load_rows())
+
+
 def test_other_connection_errors_pass_through_unchanged(monkeypatch):
     def connect(**kwargs):
         raise RuntimeError("FATAL: password authentication failed")
