@@ -552,21 +552,21 @@ def test_invoices_fetch_accounts_without_the_invoice_interval(tmp_path, monkeypa
                         "sub_request_status": "SUCCESS",
                         "invoice": {
                             "id": "inv2",
-                            "updated_at": "2024-02-15T00:00:00Z",
+                            "last_modified": "2024-02-15T00:00:00Z",
                         },
                     },
                     {
                         "sub_request_status": "SUCCESS",
                         "invoice": {
                             "id": "inv1",
-                            "updated_at": "2024-01-15T00:00:00Z",
+                            "last_modified": "2024-01-15T00:00:00Z",
                         },
                     },
                     {
                         "sub_request_status": "SUCCESS",
                         "invoice": {
                             "id": "inv3",
-                            "updated_at": "2024-03-01T00:00:00Z",
+                            "last_modified": "2024-03-01T00:00:00Z",
                         },
                     },
                 ],
@@ -842,7 +842,7 @@ def test_transactions_interval_merges_by_id(tmp_path, monkeypatch):
     assert not info.has_failed_jobs
     assert client.calls[-1][1] == {
         "start_time": "2024-02-01T00:00:00",
-        "end_time": "2024-02-29T00:00:00",
+        "end_time": "2024-02-29T23:59:59",
     }
     with pipeline.sql_client() as sql_client:
         loaded = sql_client.execute_sql("select id from transactions order by id")
@@ -863,7 +863,7 @@ def test_invoices_with_account_id_uses_single_id_path(tmp_path, monkeypatch):
                         "sub_request_status": "SUCCESS",
                         "invoice": {
                             "id": "inv1",
-                            "updated_at": "2024-02-15T00:00:00Z",
+                            "last_modified": "2024-02-15T00:00:00Z",
                         },
                     }
                 ],

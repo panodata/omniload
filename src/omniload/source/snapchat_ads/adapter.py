@@ -24,19 +24,32 @@ BASE_URL = "https://adsapi.snapchat.com/v1"
 EARLY_START = "1970-01-01T00:00:00.000Z"
 
 
-def _interval_bound(value, end: bool = False) -> str | None:
-    """Normalize an interval boundary to the ISO timestamp shape Snapchat returns.
-
-    A date-only end bound covers the whole day instead of stopping at midnight.
-    """
+def _bound_moment(value, end: bool = False):
+    """Return a UTC bound, expanding a date-only end to the whole day."""
     if value in (None, ""):
         return None
     moment = ensure_datetime_utc(value)
     if end and moment.time().isoformat() == "00:00:00":
         moment = moment.end_of("day")
+    return moment.in_timezone("UTC")
+
+
+def _interval_bound(value, end: bool = False) -> str | None:
+    """Normalize an interval boundary to the ISO timestamp shape Snapchat returns."""
+    moment = _bound_moment(value, end=end)
+    if moment is None:
+        return None
     # Snapchat returns millisecond timestamps; dlt compares them as text, so a
     # bound without milliseconds sorts after the first second of the interval.
-    return moment.in_timezone("UTC").format("YYYY-MM-DDTHH:mm:ss.SSS[Z]")
+    return moment.format("YYYY-MM-DDTHH:mm:ss.SSS[Z]")
+
+
+def _api_time_bound(value, end: bool = False) -> str | None:
+    """Format an interval boundary for Snapchat's UTC query parameters."""
+    moment = _bound_moment(value, end=end)
+    if moment is None:
+        return None
+    return moment.format("YYYY-MM-DDTHH:mm:ss")
 
 
 def _incremental_bounds(start_date, end_date) -> tuple[str | None, str | None]:
@@ -146,8 +159,8 @@ def snapchat_ads_source(
 
     @dlt.resource(primary_key="id", write_disposition="merge")
     def invoices(
-        updated_at=dlt.sources.incremental(
-            "updated_at",
+        last_modified=dlt.sources.incremental(
+            "last_modified",
             initial_value=start_value,
             end_value=end_value,
             range_start="closed",
@@ -186,14 +199,10 @@ def snapchat_ads_source(
         # Build query parameters for API-side filtering
         params = {}
         if start_date:
-            params["start_time"] = ensure_datetime_utc(start_date).format(
-                "YYYY-MM-DDTHH:mm:ss"
-            )
+            params["start_time"] = _api_time_bound(start_date)
 
         if end_date:
-            params["end_time"] = ensure_datetime_utc(end_date).format(
-                "YYYY-MM-DDTHH:mm:ss"
-            )
+            params["end_time"] = _api_time_bound(end_date, end=True)
 
         yield from fetch_snapchat_data_with_params(
             api, url, "transactions", "transaction", params

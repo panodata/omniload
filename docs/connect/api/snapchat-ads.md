@@ -58,7 +58,7 @@ These resources require only authentication credentials:
 | `fundingsources` | id | updated_at | merge | Retrieves all funding sources for the organization (requires `organization_id`) |
 | `billingcenters` | id | updated_at | merge | Retrieves all billing centers for the organization (requires `organization_id`) |
 | `adaccounts` | id | updated_at | merge | Retrieves all ad accounts for the organization (requires `organization_id`) |
-| `transactions` | - | - | replace | Retrieves all transactions for the organization (requires `organization_id`) |
+| `transactions` | - | - | replace | Retrieves all transactions for the organization (requires `organization_id`). A full load replaces the table; an interval filters by API and merges by `id` |
 | `members` | - | - | replace | Retrieves all members of the organization (requires `organization_id`) |
 | `roles` | - | - | replace | Retrieves all roles for the organization (requires `organization_id`) |
 
@@ -73,7 +73,7 @@ These resources can fetch data for a specific ad account, multiple ad accounts, 
 | `campaigns` | id | updated_at | merge | Retrieves all campaigns for ad account(s). Supports `campaigns:ad_account_id` or `campaigns:id1,id2,id3` |
 | `adsquads` | id | updated_at | merge | Retrieves all ad squads for ad account(s). Supports `adsquads:ad_account_id` or `adsquads:id1,id2,id3` |
 | `ads` | id | updated_at | merge | Retrieves all ads for ad account(s). Supports `ads:ad_account_id` or `ads:id1,id2,id3` |
-| `invoices` | id | updated_at | merge | Retrieves all invoices for ad account(s). Supports `invoices:ad_account_id` or `invoices:id1,id2,id3` |
+| `invoices` | id | last_modified | merge | Retrieves all invoices for ad account(s). Supports `invoices:ad_account_id` or `invoices:id1,id2,id3` |
 | `event_details` | id | updated_at | merge | Retrieves all event details (pixel events) for ad account(s). Supports `event_details:ad_account_id` or `event_details:id1,id2,id3` |
 | `creatives` | id | updated_at | merge | Retrieves all creatives for ad account(s). Supports `creatives:ad_account_id` or `creatives:id1,id2,id3` |
 | `segments` | id | updated_at | merge | Retrieves all audience segments for ad account(s). Supports `segments:ad_account_id` or `segments:id1,id2,id3` |
@@ -95,22 +95,23 @@ Snapchat Ads source supports fetching stats/measurement data for campaigns, ad s
 
 ### Incremental loading and pagination
 
-Resources with an `updated_at` incremental cursor honour `--interval-start` and
-`--interval-end` through dlt's incremental, so a bounded load neither reuses nor
-moves a cursor from another interval. A date-only interval end covers the whole
-day, and an interval with only an end starts at `1970-01-01` so it loads
-everything up to that bound. Bounds include millisecond precision to match
-Snapchat timestamps, so rows at the start of an interval are included. Rows
-without `updated_at` fail with
-`IncrementalCursorPathMissing`, as before.
+Resources with an incremental cursor (`updated_at`, or `last_modified` for
+`invoices`) honour `--interval-start` and `--interval-end` through dlt's
+incremental, so a bounded load neither reuses nor moves a cursor from another
+interval. A date-only interval end covers the whole day, and an interval with
+only an end starts at `1970-01-01` so it loads everything up to that bound.
+Bounds include millisecond precision to match Snapchat timestamps, so rows at
+the start of an interval are included. Rows without the configured incremental
+key fail with `IncrementalCursorPathMissing`, as before.
 
 An interval on `transactions` filters the API response and merges by `id`, so
-rows outside the interval stay in the table; a full load replaces the table.
-When `invoices` fetches all organization ad accounts, the account list is not
-filtered by the invoice interval, so an unchanged account still contributes its
-invoices in the range. The `members` and `roles` replace tables refuse an
-interval instead of ignoring it. Stats resources pass the interval to the stats
-API.
+rows outside the interval stay in the table; a full load replaces the table. A
+date-only interval end also covers the whole final day in the API's `end_time`
+parameter. When `invoices` fetches all organization ad accounts, the account
+list is not filtered by the invoice interval, so an unchanged account still
+contributes its invoices in the range. The `members` and `roles` replace tables
+refuse an interval instead of ignoring it. Stats resources pass the interval to
+the stats API.
 
 Paginated endpoints that do not document a `limit` query parameter are read
 without one, following the API's `next_link` cursor instead. Campaign-style
