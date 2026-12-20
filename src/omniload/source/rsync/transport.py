@@ -18,6 +18,7 @@ from omniload.source.rsync.error import (
     InvalidRsyncUriError,
     UnsupportedTransportError,
 )
+from omniload.util.network import host_for_url
 
 SSH_SCHEME = "rsync+ssh"
 DAEMON_SCHEME = "rsync"
@@ -26,7 +27,8 @@ DEFAULT_SSH_PORT = 22
 
 
 def _authority(user: Optional[str], host: str) -> str:
-    """Render the ``[user@]host`` half of a remote spec."""
+    """Render the ``[user@]host`` half of a remote spec, bracketing IPv6."""
+    host = host_for_url(host)
     return f"{user}@{host}" if user else host
 
 
@@ -82,7 +84,7 @@ class SshTransport(RsyncTransport):
         return ["-e", shell] if shell else []
 
     def storage_namespace(self) -> str:
-        host = self.host.lower()
+        host = host_for_url(self.host.lower())
         port = self.port or DEFAULT_SSH_PORT
         return f"rsync+ssh:{host}:{port}:{self.user or ''}"
 
@@ -151,7 +153,7 @@ class DaemonTransport(RsyncTransport):
         return {}
 
     def storage_namespace(self) -> str:
-        return f"rsync:{self.host.lower()}:{self.port}:{self.user or ''}"
+        return f"rsync:{host_for_url(self.host.lower())}:{self.port}:{self.user or ''}"
 
     @classmethod
     def from_uri(

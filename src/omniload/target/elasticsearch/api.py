@@ -1,4 +1,5 @@
 from omniload.core.tablename import opaque
+from omniload.util.network import host_for_url
 
 
 class ElasticsearchDestination:
@@ -16,11 +17,12 @@ class ElasticsearchDestination:
         username = parsed_uri.username
         password = parsed_uri.password
 
-        # Build connection string
+        # Build connection string, bracketing an IPv6 host for the URL parser.
+        authority = f"{host_for_url(host)}:{port}"
         if username and password:
-            connection_string = f"{scheme}://{username}:{password}@{host}:{port}"
+            connection_string = f"{scheme}://{username}:{password}@{authority}"
         else:
-            connection_string = f"{scheme}://{host}:{port}"
+            connection_string = f"{scheme}://{authority}"
 
         # Add query parameters if any
         if parsed_uri.query:

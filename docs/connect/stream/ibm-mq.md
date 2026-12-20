@@ -38,7 +38,9 @@ ibmmq+mqb://host:1414?queue_manager=QM1&channel=DEV.APP.SVRCONN
 
 IBM MQ addresses queue managers as `host(port)`, but you write the familiar `host:port`
 authority and omniload translates it (comma-separated for failover, e.g.
-`ibmmq+mqb://h1:1414,h2:1414`). `queue_manager` and `channel` are **required** query parameters.
+`ibmmq+mqb://h1:1414,h2:1414`). Bracket an IPv6 literal in the authority, for example
+`ibmmq+mqb://[2001:db8::1]:1414`; it becomes `2001:db8::1(1414)`, the connection-name
+syntax IBM MQ expects. `queue_manager` and `channel` are **required** query parameters.
 `--source-table` names the target **queue** for point-to-point consumption; pass `?topic=` to
 consume in publish/subscribe subscriber mode instead.
 

@@ -17,6 +17,10 @@ websocket+mqb://0.0.0.0:8080
 > frames that clients push to it. The authority is therefore a plain listen address with no
 > `ws://` scheme, and omniload does not dial out to an existing WebSocket server.
 
+To listen on IPv6, use a bracketed literal as the authority, for example
+`websocket+mqb://[::]:8080` for all IPv6 interfaces or `websocket+mqb://[::1]:8080` for
+loopback.
+
 `--source-table` supplies the HTTP **path** the server serves (e.g. `/ingest`). Common options:
 `backlog`, `routed_queue_capacity`, `message_id_header`, `execution_mode`. See
 {ref}`mq-bridge <mq-bridge>` for the full option reference and delivery semantics.
