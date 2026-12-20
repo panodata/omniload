@@ -54,13 +54,14 @@ Facebook Ads source allows ingesting the following sources into separate tables:
 Use these as `--source-table` parameter in the `omniload ingest` command.
 
 `campaigns` and `leads` honour `--interval-start` and `--interval-end` through
-their `updated_time` and `created_time` incremental cursors. A date-only end
-bound covers the whole day, and an interval with only an end starts at
-`1970-01-01` so it loads everything up to that bound. The campaigns endpoint
-does not document Meta's `updated_since` parameter, so the source applies the
-interval through dlt rather than sending that query parameter. `leads` reads
-its ads without date bounds so leads from ads last changed outside the interval
-are still loaded.
+their `updated_time` and `created_time` incremental cursors. Intervals use whole
+dates: times in `--interval-start` and `--interval-end` are ignored, so a
+`06:00` to `12:00` interval covers the whole day. A date-only end bound covers
+the whole day, and an interval with only an end starts at `1970-01-01` so it
+loads everything up to that bound. The campaigns endpoint does not document
+Meta's `updated_since` parameter, so the source applies the interval through
+dlt rather than sending that query parameter. `leads` reads its ads without date
+bounds so leads from ads last changed outside the interval are still loaded.
 
 ### Account ID in Table Name
 
