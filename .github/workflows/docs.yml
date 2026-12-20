@@ -1,4 +1,4 @@
-name: "Docs: Link checker"
+name: "Docs: Build and link checker"
 
 on:
   push:
@@ -44,6 +44,10 @@ jobs:
       - name: Install requirements
         run: |
           uv pip install poethepoet -r docs/requirements.txt
+
+      - name: Build documentation
+        # Fail on Sphinx warnings such as broken references and malformed toctrees.
+        run: poe docs-html
 
       - name: Run link checker
         # Retry the whole check a few times: linkcheck_retries (in docs/conf.py) covers a

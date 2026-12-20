@@ -83,7 +83,10 @@ run_ingest(
 )
 ```
 
-See {ref}`Incremental loading <incremental-loading>` for what the strategies do.
+See {ref}`Loading strategies <loading-strategies>` for what the strategies do.
+To mirror a SQL source table on every run, including deletions, pass
+`incremental_strategy="cdc"` with the primary key columns; see
+{ref}`Change data capture <change-data-capture>`.
 
 ## Output, dry runs, and errors
 

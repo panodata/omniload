@@ -10,6 +10,12 @@ omniload is a polyglot data loader built on [dlt]. It turns a source URI, a
 source table, and a destination URI into one repeatable load, from the command
 line or from Python.
 
+omniload provides the loading strategies built on [dlt]:
+{ref}`incremental loading <incremental-loading>`, which updates a destination
+from new or changed rows, and {ref}`change data capture (CDC)
+<change-data-capture>`, which mirrors a SQL source table including deletions.
+See {ref}`Loading strategies <loading-strategies>` to choose between them.
+
 [![Patchwork of omniload connector grids for API, database, filesystem, stream, and format connectors](media/connector-patchwork.webp){.landing-hero}](connect/index.md)
 
 ## Why omniload
@@ -29,8 +35,8 @@ options from your own application.
 
 :::{grid-item-card} Incremental by default when you need it
 Select new rows with an incremental key and choose how each run updates the
-destination: `replace`, `append`, `merge`, `delete+insert`, `scd2`, `upsert`,
-or `cdc`.
+destination: `replace`, `append`, `merge`, `delete+insert`, `scd2`, or `upsert`.
+Or mirror a SQL source table, including deletions, with `cdc`.
 :::
 
 :::{grid-item-card} Transforms on the way
@@ -38,6 +44,55 @@ Mask sensitive columns, reshape nested documents, and send run reports to
 your alerting targets without writing a pipeline.
 :::
 ::::
+
+## Batteries included
+
+omniload connects databases, warehouses, SaaS APIs, message streams,
+filesystems, and file formats through one interface.
+
+The [connector catalog](connect/index.md) lists more than 100 connectors and
+formats in five groups:
+
+| Group | Examples |
+|:------|:---------|
+| [API](connect/api/index.md) | Stripe, Salesforce, HubSpot, Shopify, Slack |
+| [Database](connect/database/index.md) | BigQuery, CrateDB, DuckDB, PostgreSQL, Snowflake |
+| [Filesystem](connect/filesystem/index.md) | S3, Google Cloud Storage, HDFS, local files, SFTP |
+| [Stream](connect/stream/index.md) | Kafka, Kinesis, AMQP, MQTT, NATS |
+| [Format](connect/format/index.md) | Avro, CSV, ORC, Parquet, XLSX, XML, YAML |
+
+Adapters connect to sources and destinations. Formats are separate: the
+general-purpose filesystem and object-storage adapters share one set of readers
+and can read every format, while writing is available for some filesystems and
+formats. Delta Lake is an open table format with its own reader and writer.
+omniload chooses the format from the file extension or an explicit format hint.
+See the [Connectors](connect/index.md) page for the full list.
+
+omniload also includes these features:
+
+- **SQL backends.** Read SQL sources with SQLAlchemy, PyArrow, ConnectorX, or
+  adbcbridge over ODBC. See [SQL backends](concept/sql-backends.md).
+- **Incremental loading.** Update the destination with `replace`, `append`,
+  `merge`, `delete+insert`, `scd2`, or `upsert`. See
+  [Incremental loading](concept/incremental-loading.md).
+- **Change data capture.** Mirror a SQL source table exactly, including
+  deletions, with `cdc`. See
+  [Change data capture](concept/change-data-capture.md).
+- **Data masking and reshaping.** Mask sensitive columns with `--mask`. Reshape
+  documents with `--reshape` using Python, jq, or Polars. See
+  [Data masking](feature/mask/index.md) and
+  [Reshape transforms](feature/transform/index.md).
+- **Notifications.** Send a short report about each run to an
+  [Apprise](https://github.com/caronc/apprise) target. See
+  [Notifications](feature/notify/index.md).
+- **CLI and Python API.** Run `omniload ingest` from the shell or call
+  `run_ingest` from Python with the same options and defaults. See the
+  [Python API](start/python-api.md).
+- **Optional dependencies.** Install `omniload[full]` to add optional connector
+  and feature dependencies.
+
+Every source and destination is addressed by a URI, so switching to another one
+mostly means changing the URI and the table name.
 
 ## Get started
 

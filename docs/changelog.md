@@ -39,6 +39,10 @@
   sections, and a refreshed tutorial set.
 - SQL: Fixed reading from a `postgres://` source URI, which failed with
   `NoSuchModuleError` because SQLAlchemy only knows the `postgresql` name.
+- Documentation: Split change data capture out of the incremental loading page,
+  added a loading strategies overview comparing incremental loading and CDC,
+  and updated the documentation, README, CLI reference, and Python API links to
+  present both modes as peers.
 - ClickUp: Fixed `lists` leaving out every list inside a folder, and `tasks`
   leaving out the tasks in those lists. Existing `tasks` loads continue from
   their last `date_updated`, so run once with an `--interval-start`
@@ -46,6 +50,18 @@
   older tasks from folders.
 - ClickUp: Fixed a possible endless loop when a workspace has 100 spaces or more,
   or a space has 100 lists or more outside folders.
+- MongoDB: An incremental load with a projection expression, a `$slice`
+  projection, or a nested exclusion projection no longer changes the requested
+  fields. A projection expression such as `{"nm": "$name"}` was treated as an
+  exclusion, and a cursor expression such as `{"updated_at": "$updated_at"}` was
+  removed from it. A `$slice` projection, which keeps all other fields, and a
+  nested exclusion such as `{"nested": {"secret": 0}}` were treated as inclusion
+  projections, which added the cursor and primary key and dropped every field
+  they did not name. Only `0` and `false` now count as exclusions, and the
+  cursor and primary key paths are added only to inclusion projections.
+- CLI: Rendered `example-uris` output with Rich in terminal colors instead of
+  raw markup, corrected the DuckDB and SQLite example URIs, and listed the
+  current streaming source schemes.
 
 ## 2026/12/18 v0.27.0
 
