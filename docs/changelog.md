@@ -3,7 +3,8 @@
 ## in progress
 
 - Mailchimp: Honour `--interval-start` and `--interval-end` on merge resources
-  using the resource's incremental cursor, including an end without a start,
+  using the resource's incremental cursor, including intervals with only a start
+  or only an end,
   and refuse an interval for replace resources that cannot apply it. Without an
   interval, merge resources merge all rows so edits to records with a creation
   or send-time cursor are loaded; `--incremental-strategy replace` is ignored

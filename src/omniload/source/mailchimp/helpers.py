@@ -10,6 +10,7 @@ import dlt
 from omniload.util.time import ensure_datetime_utc
 
 EARLY_START = "1970-01-01T00:00:00+00:00"
+LATE_END = "9999-12-31T23:59:59+00:00"
 
 
 def fetch_paginated(
@@ -109,6 +110,8 @@ def create_merge_resource(
     end_value = _interval_bound(end_date, end=True)
     if end_value is not None and start_value is None:
         start_value = EARLY_START
+    if start_value is not None and end_value is None:
+        end_value = LATE_END
     interval_load = start_value is not None or end_value is not None
 
     def fetch_items() -> Iterator[dict[str, Any]]:

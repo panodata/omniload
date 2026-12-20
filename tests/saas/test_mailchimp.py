@@ -605,3 +605,55 @@ def test_merge_resource_end_only_interval_loads_up_to_end(tmp_path, monkeypatch)
     )
 
     assert rows == [("1", "january"), ("2", "february")]
+
+
+def test_merge_resource_start_only_interval_updates_existing_rows(
+    tmp_path, monkeypatch
+):
+    from datetime import datetime
+
+    url = "https://us10.api.mailchimp.com/3.0/campaigns"
+    session = _FakeMailchimpSession(
+        {
+            url: {
+                "campaigns": [
+                    {
+                        "id": "2",
+                        "name": "draft",
+                        "create_time": "2024-02-15T00:00:00+00:00",
+                    }
+                ]
+            }
+        }
+    )
+
+    rows = _run_mailchimp_campaigns(
+        tmp_path,
+        monkeypatch,
+        session,
+        start_date=datetime(2024, 2, 1),
+    )
+    assert rows == [("2", "draft")]
+
+    session.payloads[url] = {
+        "campaigns": [
+            {
+                "id": "2",
+                "name": "sent",
+                "create_time": "2024-02-15T00:00:00+00:00",
+            },
+            {
+                "id": "1",
+                "name": "january",
+                "create_time": "2024-01-15T00:00:00+00:00",
+            },
+        ]
+    }
+    rows = _run_mailchimp_campaigns(
+        tmp_path,
+        monkeypatch,
+        session,
+        start_date=datetime(2024, 1, 1),
+    )
+
+    assert rows == [("1", "january"), ("2", "sent")]

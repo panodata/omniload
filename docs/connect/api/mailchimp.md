@@ -85,8 +85,10 @@ deleted in Mailchimp remain in the destination until a `--full-refresh`.
 
 Supplying an interval applies the table's incremental cursor through dlt and
 merges items in the window into the destination. A date-only interval end
-covers the whole day, and an interval with only an end starts at `1970-01-01`.
-Replace tables refuse an interval instead of ignoring it.
+covers the whole day. An interval with only an end starts at `1970-01-01`, and
+one with only a start ends at `9999-12-31`, so both apply fixed bounds and keep
+updating existing records. Replace tables refuse an interval instead of ignoring
+it.
 
 ## Examples
 
