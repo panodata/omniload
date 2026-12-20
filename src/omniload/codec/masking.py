@@ -296,8 +296,9 @@ class MaskingEngine:
             return "".join(
                 random.choices(string.ascii_letters + string.digits, k=len(value))
             )
-        else:
-            return str(value)
+        # Any other value, such as a time, binary data or a JSON object, has no
+        # random replacement of its kind; its text would load it unmasked.
+        raise _NoReplacement(_kind_of(value))
 
     # Tokenization
     def _tokenize_uuid(self, value: Any) -> Optional[str]:
@@ -562,7 +563,10 @@ def _masked_column(
     NULL, such as a NaN or `NaT`, is no kind.
     """
     values = column.to_pylist()
-    results = [mask(value) for value in values]
+    try:
+        results = [mask(value) for value in values]
+    except _NoReplacement as refusal:
+        raise _left_unmasked(name, refusal.kind) from None
     unchanged = all(result is value for result, value in zip(results, values))
     if (
         unchanged
@@ -679,13 +683,34 @@ def _masked_array(pa: Any, values: list, original_type: Any) -> Any:
     return masked
 
 
+class _NoReplacement(ValueError):
+    """Raised by a mask for a value it has no replacement for, named by its kind."""
+
+    def __init__(self, kind: str):
+        super().__init__(f"the mask does not apply to {kind}")
+        self.kind = kind
+
+
+def _kind_of(value: Any) -> str:
+    """The kind of `value` as a refusal names it, never the value itself."""
+    if isinstance(value, time):
+        return "a time"
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return "binary data"
+    return f"a value of type {type(value).__name__}"
+
+
+def _left_unmasked(column: str, kind: str) -> ValueError:
+    return ValueError(
+        f"Cannot mask column {column!r}: the mask does not apply to {kind} "
+        "and would load it unmasked"
+    )
+
+
 def _interval_left_unmasked(column: str) -> ValueError:
     # A mask that does not apply to a value returns it as it is. An interval is
     # then turned into loadable text after masking, so it would load in clear.
-    return ValueError(
-        f"Cannot mask column {column!r}: the mask does not apply to an interval "
-        "and would load it unmasked"
-    )
+    return _left_unmasked(column, "an interval")
 
 
 def _plain_intervals(mask: Callable) -> Callable:
@@ -849,6 +874,8 @@ def create_masking_mapper(
                 if column in data:
                     try:
                         masked = mask_func(data[column])
+                    except _NoReplacement as refusal:
+                        raise _left_unmasked(column, refusal.kind) from None
                     except Exception as e:
                         if isinstance(data[column], timedelta):
                             # Left in place, the interval would load unmasked.

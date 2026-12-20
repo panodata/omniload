@@ -4,7 +4,7 @@ import random
 import sqlite3
 import unittest
 from contextlib import closing
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 from decimal import Decimal
 
 import duckdb
@@ -1063,6 +1063,44 @@ class TestMaskingArrowParity(unittest.TestCase):
             self.assertIs(type(masked), Decimal)
             self.assertNotEqual(masked, amount)
 
+    def test_random_refuses_a_value_it_has_no_replacement_for(self):
+        # A time, binary data or a JSON object would load as its own text, so
+        # unmasked. The message names the column and the kind, never the value.
+        import pyarrow as pa
+
+        private = "private-73"
+        cases = [
+            (time(10, 30), "a time", pa.time64("us")),
+            (private.encode(), "binary data", pa.binary()),
+            ({"a": private}, "a value of type dict", None),
+        ]
+        for value, kind, arrow_type in cases:
+            with self.subTest(kind=kind):
+                with self.assertRaises(ValueError):
+                    MaskingEngine()._random_replace(value)
+
+                mapper = create_masking_mapper(["d:random"])
+                with self.assertRaises(ValueError) as raised:
+                    mapper({"d": value, "id": 1})
+                message = str(raised.exception)
+                self.assertEqual(
+                    message,
+                    f"Cannot mask column 'd': the mask does not apply to {kind} "
+                    "and would load it unmasked",
+                )
+                self.assertNotIn(private, message)
+                if arrow_type is None:
+                    continue
+                for table in (pa.Table, pa.RecordBatch):
+                    item = table.from_arrays([pa.array([value], arrow_type)], ["d"])
+                    with self.assertRaises(ValueError) as raised:
+                        mapper(item)
+                    self.assertEqual(str(raised.exception), message)
+
+                    # A column without a value has nothing to load unmasked.
+                    nulls = table.from_arrays([pa.nulls(2, arrow_type)], ["d"])
+                    self.assertEqual(mapper(nulls).column("d").null_count, 2)
+
     def test_masked_values_inference_cannot_hold_keep_the_column_type(self):
         import pyarrow as pa
 
@@ -1839,6 +1877,33 @@ def test_the_hints_of_a_masked_sql_column_drop_the_old_type(tmp_path):
             "scale": 2,
         },
     }
+
+
+@SQL_BACKENDS
+@pytest.mark.parametrize(
+    ("column_type", "value", "kind"),
+    [("TIME", "'10:30:00'", "a time"), ("BLOB", "'secret'::BLOB", "binary data")],
+)
+def test_random_on_a_sql_time_or_binary_column_fails_the_run(
+    tmp_path, sql_backend, column_type, value, kind
+):
+    # `random` has no replacement of these kinds: the time would load as it
+    # is, the binary value as its own text.
+    source, dest = tmp_path / "source.duckdb", tmp_path / "dest.duckdb"
+    _create_table(source, f"id INT, d {column_type}", f"(1, {value})")
+
+    with pytest.raises(PipelineStepFailed) as raised:
+        _load_table(source, dest, ["d:random"], sql_backend=sql_backend)
+
+    assert (
+        f"Cannot mask column 'd': the mask does not apply to {kind} "
+        "and would load it unmasked"
+    ) in str(raised.value)
+    with duckdb.connect(str(dest)) as connection:
+        tables = connection.execute(
+            "SELECT count(*) FROM information_schema.tables WHERE table_name = 't'"
+        ).fetchone()
+    assert tables == (0,)
 
 
 @SQL_BACKENDS

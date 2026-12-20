@@ -182,7 +182,9 @@ Replaces with sequential integers starting from 1.
 ```
 
 #### `random`
-Replaces with random data of the same type.
+Replaces a number, date, timestamp or text with random data of the same type.
+Any other value, such as a time, binary data or a JSON object, fails the run
+rather than load unmasked.
 
 **Use cases:** Test data generation, complete randomization
 ```bash
@@ -272,8 +274,8 @@ interval back as it is, the date masks would read its text as a time of day, and
 `email`, `phone`, `credit_card`, `ssn` and `first_letter` would mask pieces of a
 nonzero interval's text and hand a zero interval back as it is, so they fail the
 run too. An Arrow month, day and nanosecond interval column is not checked:
-`random` loads its text unmasked and the text masks load pieces of it, while a
-mask that hands it back as it is fails the load.
+the text masks load pieces of it, while `random` and a mask that hands it back
+as it is fail the load.
 :::
 
 (data-masking-types)=
@@ -297,8 +299,9 @@ integer column, and `--mask "income:range:10000"` loads a number column as text.
   `--sql-backend sqlalchemy`, `--columns "purchase_date:date"` beside
   `--mask "purchase_date:month_year"` loads the first day of the month as a date.
   Give only a type that can hold the result: a year loaded as a date is 1970-01-01.
-- `random` leaves a time or binary column unmasked: it loads the value's own
-  text. Use a mask from the text group there.
+- `random` fails the run on a time or binary column, and on a JSON object,
+  which have no random value of their own type. Use a mask from the text group
+  there.
 - Give a `fixed` value for a date or timestamp column in ISO form, such as
   `1900-01-01`. The `sqlalchemy` backend reads a number there as seconds after
   1970-01-01, and the `pyarrow` backend fails the run.

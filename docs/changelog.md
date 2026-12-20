@@ -51,6 +51,10 @@
   did for `hash` and `sequential`: an integer for `round` and `year_only`, and
   text for `month_year`, `range`, and `date_shift` on a column that holds no
   dates. Such a page failed the load beside the pages after it.
+- Masking: Refused `random` on a value it has no random replacement for, such as
+  a time, binary data or a JSON object. It loaded a time as it was, and binary
+  data or a JSON object as the value's own text. The run now fails, as it does
+  for an interval.
 
 ## 2026/12/18 v0.27.0
 
