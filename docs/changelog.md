@@ -46,8 +46,10 @@
   and `round` on a boolean column, now an integer; and `month_year` through `sqlalchemy`, which
   loaded the first day of the month. Add `--columns "purchase_date:date"` to keep
   that date. On every source that yields Arrow data, a page whose only column is
-  masked and holds only NULL takes the result's type for `year_only` (an integer),
-  `month_year` and `range` (text), as it already did for `hash` and `sequential`.
+  masked and holds only NULL takes the type the mask gives a value, as it already
+  did for `hash` and `sequential`: an integer for `round` and `year_only`, and
+  text for `month_year`, `range`, and `date_shift` on a column that holds no
+  dates. Such a page failed the load beside the pages after it.
 
 ## 2026/12/18 v0.27.0
 

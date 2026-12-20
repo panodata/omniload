@@ -2,7 +2,7 @@ import hashlib
 import math
 import random
 import unittest
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 import duckdb
@@ -550,8 +550,9 @@ class TestCreateMaskingMapper(unittest.TestCase):
             # An empty string hides nothing: it loads as NULL.
             empty = mapper(kind({"note": [""], "id": [1]}))
             self.assertEqual(empty.column("note").to_pylist(), [None])
+            # Alone in its batch it takes the integer type `round` gives a value.
             alone = mapper(kind({"note": [""]}))
-            self.assertEqual(alone.schema.field("note").type, pa.string())
+            self.assertEqual(alone.schema.field("note").type, pa.int64())
             self.assertEqual(alone.column("note").to_pylist(), [None])
 
     def test_create_masking_mapper_arrow_items(self):
@@ -875,7 +876,7 @@ class TestMaskingArrowParity(unittest.TestCase):
         ]
         for array, source_kind in cases:
             for kind in (pa.Table, pa.RecordBatch):
-                mapper = create_masking_mapper(["v:round", "w:round"])
+                mapper = create_masking_mapper(["v:noise", "w:round"])
                 nulls = pa.nulls(2, pa.int64())
                 item = kind.from_arrays([array, nulls], ["v", "w"])
                 result = mapper(item)
@@ -909,6 +910,21 @@ class TestMaskingArrowParity(unittest.TestCase):
             ("year_only", pa.date32(), [date(2024, 1, 2)], pa.int64()),
             ("month_year", pa.date32(), [date(2024, 1, 2)], pa.string()),
             ("range:10", pa.int64(), [34], pa.string()),
+            ("round:10", pa.float64(), [12.5], pa.int64()),
+            ("round:10", pa.decimal128(10, 2), [Decimal("12.5")], pa.int64()),
+            ("round:10", pa.string(), ["12.5"], pa.int64()),
+            ("round:10", pa.bool_(), [True], pa.int64()),
+            ("round:10", pa.uint64(), [2**63 + 10], pa.uint64()),
+            ("date_shift:0", pa.int64(), [19900515], pa.string()),
+            ("date_shift:0", pa.string(), ["1990-05-15"], pa.string()),
+            ("date_shift:0", pa.date32(), [date(1990, 5, 15)], pa.date32()),
+            ("date_shift:0", pa.date64(), [date(1990, 5, 15)], pa.date32()),
+            (
+                "date_shift:0",
+                pa.timestamp("us", "UTC"),
+                [datetime(1990, 5, 15, tzinfo=timezone.utc)],
+                pa.timestamp("us", "UTC"),
+            ),
             (
                 "sequential",
                 pa.dictionary(pa.int32(), pa.uint64()),
@@ -942,9 +958,9 @@ class TestMaskingArrowParity(unittest.TestCase):
                 self.assertEqual(later.schema.field("v").type, values.type)
                 self.assertEqual(first.schema.field("v").type, values.type)
 
-    def test_a_typed_leading_batch_differs_from_a_column_the_mask_rebuilds(self):
-        # `date_shift` rebuilds a dictionary of dates as plain dates, which the
-        # dictionary-typed leading batch does not match: dlt fails the run.
+    def test_a_typed_leading_batch_matches_the_dates_the_mask_rebuilds(self):
+        # `date_shift` rebuilds a dictionary of dates as plain dates, and the
+        # leading all-NULL batch takes the same type.
         import pyarrow as pa
 
         dates = pa.array([date(2024, 1, 2)]).dictionary_encode()
@@ -953,7 +969,7 @@ class TestMaskingArrowParity(unittest.TestCase):
             first = mapper(kind.from_arrays([pa.nulls(2, dates.type)], ["v"]))
             later = mapper(kind.from_arrays([dates], ["v"]))
 
-            self.assertEqual(first.schema.field("v").type, dates.type)
+            self.assertEqual(first.schema.field("v").type, pa.date32())
             self.assertEqual(later.schema.field("v").type, pa.date32())
 
     def test_an_empty_batch_of_untyped_masked_columns_stays_null(self):
@@ -1621,25 +1637,33 @@ def test_a_masked_sql_column_takes_the_type_of_the_result(tmp_path, sql_backend)
     assert rows == [{"id": 1, **{name: case[4] for name, case in cases.items()}}]
 
 
+@SQL_BACKENDS
 @pytest.mark.parametrize(
-    ("algorithm", "expected"),
+    ("column_type", "value", "algorithm", "expected"),
     [
-        ("year_only", 1990),
-        ("month_year", "1990-05"),
-        ("range:1000000", "19000000-20000000"),
+        ("DATE", "'1990-05-15'", "year_only", 1990),
+        ("DATE", "'1990-05-15'", "month_year", "1990-05"),
+        ("INT", "19900515", "range:1000000", "19000000-20000000"),
+        # `round` gives an integer whatever the column holds.
+        ("DOUBLE", "12.5", "round:10", 10),
+        ("DECIMAL(10,2)", "12.5", "round:10", 10),
+        ("VARCHAR", "'12.5'", "round:10", "10"),
+        # `date_shift` shifts a date as one and gives other values back as text.
+        ("INT", "19900515", "date_shift:0", "1990-05-15"),
+        ("DATE", "'1990-05-15'", "date_shift:0", date(1990, 5, 15)),
     ],
 )
 def test_a_masked_sql_column_alone_loads_after_a_page_of_nulls(
-    tmp_path, algorithm, expected
+    tmp_path, sql_backend, column_type, value, algorithm, expected
 ):
     # Each page reaches the mask as its own Arrow table, and dlt refuses to put
     # pages of different types together.
     source, dest = tmp_path / "source.duckdb", tmp_path / "dest.duckdb"
-    value = "19900515" if algorithm.startswith("range") else "'1990-05-15'"
-    column_type = "INT" if algorithm.startswith("range") else "DATE"
     _create_table(source, f"day {column_type}", f"(NULL), (NULL), ({value}), (NULL)")
 
-    _load_table(source, dest, [f"day:{algorithm}"], sql_backend="pyarrow", page_size=2)
+    _load_table(
+        source, dest, [f"day:{algorithm}"], sql_backend=sql_backend, page_size=2
+    )
 
     with duckdb.connect(str(dest), read_only=True) as connection:
         days = connection.execute("SELECT day FROM main.t").fetchall()
@@ -1887,10 +1911,10 @@ def test_the_declared_result_of_each_algorithm_is_what_it_returns():
     }
     python_types = {"text": str, "bigint": int}
 
-    for algorithm, (result_type, _) in RESULT_DATA_TYPES.items():
+    for algorithm, result in RESULT_DATA_TYPES.items():
         mask = MaskingEngine().get_masking_function(algorithm)
-        result = mask(samples.get(algorithm, "value"))
-        assert type(result) is python_types[result_type], algorithm
+        returned = mask(samples.get(algorithm, "value"))
+        assert type(returned) is python_types[result.data_type], algorithm
 
 
 def test_masked_column_hints_follow_the_last_mask_on_a_column():

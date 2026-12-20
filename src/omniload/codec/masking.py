@@ -6,6 +6,7 @@ import re
 import string
 import sys
 import uuid
+from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
@@ -25,33 +26,55 @@ INTERVAL_ALGORITHMS = frozenset(
     {"fixed", "hash", "hmac", "md5", "redact", "sequential", "sha256", "stars", "uuid"}
 )
 
-# The dlt data type each algorithm's result loads as, and the declared types that
-# hold the result as it is, so a column of one of them keeps its type. `noise` and
-# `random` are absent: they give a number, date or text back as one. This answers
-# which type a declared column takes; `TEXT_ALGORITHMS` and `INTEGER_ALGORITHMS`
-# below answer which Arrow type a page holding only NULL takes, and leave `round`
-# to its source kind on purpose.
-_TEXT_RESULT = ("text", frozenset({"text"}))
-_INTEGER_RESULT = ("bigint", frozenset({"bigint", "decimal", "double", "text", "wei"}))
-RESULT_DATA_TYPES: Dict[str, Tuple[str, frozenset]] = {
-    "credit_card": _TEXT_RESULT,
+
+@dataclass(frozen=True)
+class MaskResult:
+    """What a mask returns for a value that is not NULL.
+
+    `data_type` is the dlt data type the result loads as, and `held_by` names the
+    declared types that hold it as it is, so a column of one keeps its type.
+    `keeps_dates` marks a mask that returns a date or a timestamp as one, and
+    `keeps_empty` one that returns an empty value, such as `0` or `""`, as it is,
+    so the result has the value's own kind there.
+    """
+
+    data_type: str
+    held_by: frozenset
+    keeps_dates: bool = False
+    keeps_empty: bool = False
+
+
+# The result of each algorithm. It types a declared column (`masked_column_hints`)
+# and an Arrow page that holds only NULL (`_fixed_output_type`), so the page loads
+# beside the pages with values. `noise` and `random` are absent: they give a number,
+# date or text back as one.
+_TEXT_HELD_BY = frozenset({"text"})
+_TEXT_RESULT = MaskResult("text", _TEXT_HELD_BY)
+_TEXT_OR_EMPTY = MaskResult("text", _TEXT_HELD_BY, keeps_empty=True)
+_INTEGER_RESULT = MaskResult(
+    "bigint", frozenset({"bigint", "decimal", "double", "text", "wei"})
+)
+RESULT_DATA_TYPES: Dict[str, MaskResult] = {
+    "credit_card": _TEXT_OR_EMPTY,
     # A date or timestamp is shifted as one, any other date value comes back as text.
-    "date_shift": ("text", frozenset({"date", "text", "timestamp"})),
-    "email": _TEXT_RESULT,
-    "first_letter": _TEXT_RESULT,
+    "date_shift": MaskResult(
+        "text", frozenset({"date", "text", "timestamp"}), keeps_dates=True
+    ),
+    "email": _TEXT_OR_EMPTY,
+    "first_letter": _TEXT_OR_EMPTY,
     "fixed": _TEXT_RESULT,
     "hash": _TEXT_RESULT,
     "hmac": _TEXT_RESULT,
     "md5": _TEXT_RESULT,
     "month_year": _TEXT_RESULT,
-    "partial": _TEXT_RESULT,
-    "phone": _TEXT_RESULT,
+    "partial": _TEXT_OR_EMPTY,
+    "phone": _TEXT_OR_EMPTY,
     "range": _TEXT_RESULT,
     "redact": _TEXT_RESULT,
     "round": _INTEGER_RESULT,
     "sequential": _INTEGER_RESULT,
     "sha256": _TEXT_RESULT,
-    "ssn": _TEXT_RESULT,
+    "ssn": _TEXT_OR_EMPTY,
     "stars": _TEXT_RESULT,
     "uuid": _TEXT_RESULT,
     "year_only": _INTEGER_RESULT,
@@ -439,7 +462,8 @@ def masked_column_hints(
         data_type = declared.get("data_type")
         if data_type is None or algorithm not in RESULT_DATA_TYPES:
             continue
-        result_type, holding_types = RESULT_DATA_TYPES[algorithm]
+        result = RESULT_DATA_TYPES[algorithm]
+        result_type = result.data_type
         length = declared.get("precision") if data_type == "text" else None
         if algorithm == "fixed" and data_type != "binary":
             # Binary is left out: dlt would read the text as base64 for rows, and
@@ -454,7 +478,7 @@ def masked_column_hints(
                     continue
                 except (ArithmeticError, TypeError, ValueError):
                     pass
-        elif data_type in holding_types and (length is None or result_type != "text"):
+        elif data_type in result.held_by and (length is None or result_type != "text"):
             # A length is kept for an integer, which has fewer digits than a date.
             continue
         hints[column] = {
@@ -576,27 +600,27 @@ def _inferred_alike(pa: Any, column_type: Any) -> bool:
     )
 
 
-# Algorithms whose result for a value that is not NULL has one kind, whatever the
-# value: text, or an integer, such as the token `sequential` gives.
-TEXT_ALGORITHMS = frozenset(
-    {"hash", "hmac", "md5", "month_year", "range", "sha256", "uuid"}
-)
-INTEGER_ALGORITHMS = frozenset({"sequential", "year_only"})
-
-
 def _fixed_output_type(pa: Any, algorithm: str, source_type: Any) -> Any:
     """The type `algorithm` gives any value of `source_type`, else `None`.
 
-    Integers build as `uint64` from a `uint64` column, as `_masked_array` keeps
-    that type, and as `int64` otherwise.
+    Read from `RESULT_DATA_TYPES`, as the declared column is. A date shifted as one
+    builds as `date32`, which inference gives it, and a timestamp as its own type,
+    which `_masked_array` keeps. Integers build as `uint64` from a `uint64` column,
+    as `_masked_array` keeps that type, and as `int64` otherwise. A mask that
+    returns an empty value as it is has no one type.
     """
-    if algorithm in TEXT_ALGORITHMS:
-        return pa.string()
-    if algorithm in INTEGER_ALGORITHMS:
-        if pa.types.is_dictionary(source_type):
-            source_type = source_type.value_type
+    result = RESULT_DATA_TYPES.get(algorithm)
+    if result is None or result.keeps_empty:
+        return None
+    if pa.types.is_dictionary(source_type):
+        source_type = source_type.value_type
+    if result.keeps_dates and pa.types.is_date(source_type):
+        return pa.date32()
+    if result.keeps_dates and pa.types.is_timestamp(source_type):
+        return source_type
+    if result.data_type == "bigint":
         return source_type if pa.types.is_uint64(source_type) else pa.int64()
-    return None
+    return pa.string()
 
 
 def _source_kind(pa: Any, source_type: Any) -> Any:
