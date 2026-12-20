@@ -62,3 +62,6 @@ cron
 ntfy
 [Uu]pserts?
 [Ss]ubtasks?
+[Pp]odman
+uv
+uvx
