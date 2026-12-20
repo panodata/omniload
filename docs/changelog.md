@@ -2,6 +2,14 @@
 
 ## in progress
 
+- Monday.com: Honour `--interval-start` and `--interval-end` on `boards` and
+  `updates` through their `updated_at` incremental cursor, including the end
+  bound. `updates` now reads every page without Monday's creation-date filter,
+  so older updates edited since the previous run are not missed. Without an
+  interval, `boards` and `updates` now merge instead of replacing, so
+  `--incremental-strategy replace` is ignored and boards deleted in Monday stay
+  in the destination until `--full-refresh`. Replace tables refuse an interval
+  instead of ignoring it.
 - Fluxx: Resolve instance domains with the bundled Public Suffix List instead of
   downloading and caching it, so concurrent processes no longer fail on the
   `tldextract` cache lock.
