@@ -12,6 +12,7 @@ import dlt
 import pytest
 import sqlalchemy as sa
 from dlt.sources.sql_database import sql_table
+from sqlalchemy.exc import OperationalError
 
 from omniload.source.sql_database.arrow_odbc import (
     BACKEND_NAME,
@@ -107,14 +108,14 @@ def batches(source_uri, schema, table, **options):
 def pages(monkeypatch):
     """The ids of each batch the driver returns, before dlt filters any of them out."""
     seen = []
-    as_reflected = ArrowOdbcTableLoader._as_reflected
+    load_rows = ArrowOdbcTableLoader.load_rows
 
-    def spy(self, *args):
-        batch = as_reflected(self, *args)
-        seen.append(batch.column("id").to_pylist())
-        return batch
+    def spy(self, *args, **kwargs):
+        for batch in load_rows(self, *args, **kwargs):
+            seen.append(batch.column("id").to_pylist())
+            yield batch
 
-    monkeypatch.setattr(ArrowOdbcTableLoader, "_as_reflected", spy)
+    monkeypatch.setattr(ArrowOdbcTableLoader, "load_rows", spy)
     return seen
 
 
@@ -352,7 +353,7 @@ def test_postgresql_a_sign_in_requirement_reaches_libpq(postgresql, method, conn
         assert through_the_dialect() == through_odbc() == 1
     else:
         refused = "authentication method requirement"
-        with pytest.raises(sa.exc.OperationalError, match=refused):
+        with pytest.raises(OperationalError, match=refused):
             through_the_dialect()
         with pytest.raises(arrow_odbc.Error, match=refused):
             through_odbc()
