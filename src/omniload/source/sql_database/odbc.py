@@ -167,9 +167,11 @@ def odbc_uri_from_url(
     for each family: ``Server``/``Port``/``Database``/``Uid``/``Pwd`` for
     psqlodbc (PostgreSQL and CrateDB), ``Server=host,port`` for the SQL Server
     driver, ``User``/``Password`` for MySQL Connector/ODBC. Query parameters of
-    an ``mssql://`` URI other than ``driver`` and ``authentication`` are passed
-    through (``TrustServerCertificate=yes``, ``Encrypt=no``, ...). psqlodbc is asked
-    for TLS as libpq would be, where its own default is ``disable``: see ``_sslmode``.
+    an ``mssql://`` URI other than ``driver`` are passed through
+    (``TrustServerCertificate=yes``, ``Encrypt=no``, ...). A query that would have
+    SQLAlchemy connect elsewhere or as someone else is refused: see
+    ``OVERRIDING_KEYWORDS``. psqlodbc is asked for TLS as libpq would be, where its
+    own default is ``disable``: see ``_sslmode``.
 
     ``text_cap`` is for a reader that takes the driver's description of a column at
     its word. psqlodbc describes text without a declared length as 8 KB or less, and
