@@ -208,9 +208,9 @@ def _sslmode(url: URL, sslmode: str | None = None) -> str:
     """
     sslmode = sslmode or _query_value(url, "sslmode")
     if sslmode:
-        return _known_sslmode(sslmode, "The source URI's 'sslmode'")
+        return known_sslmode(sslmode, "The source URI's 'sslmode'")
     environment = os.environ.get("PGSSLMODE")
-    environment = _known_sslmode(environment, "PGSSLMODE") if environment else None
+    environment = known_sslmode(environment, "PGSSLMODE") if environment else None
     if url.get_backend_name() == "crate" and _cratedb_ssl(url):
         return environment if environment in ("verify-ca", "verify-full") else "require"
     return environment or "prefer"
@@ -227,14 +227,17 @@ def _cratedb_ssl(url: URL) -> bool:
         ) from exc
 
 
-def _known_sslmode(sslmode: str, origin: str) -> str:
-    """A TLS mode in the lower case psqlodbc reads, or a refusal."""
+def known_sslmode(sslmode: str, origin: str) -> str:
+    """A TLS mode in the lower case psqlodbc reads, or a refusal.
+
+    Older releases of psqlodbc take most unknown modes as ``disable``, and so would
+    the router for CrateDB's dialect.
+    """
     mode = sslmode.lower()
     if mode not in SSL_MODES:
         raise ValidationError(
             f"{origin} is {sslmode!r}, which is not one of {', '.join(SSL_MODES)}. "
-            "Older releases of the ODBC driver read most other values as 'disable', "
-            "and connect without TLS."
+            "An unknown mode could connect without TLS."
         )
     return mode
 

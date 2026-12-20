@@ -26,9 +26,12 @@
   a `PGSSLMODE` of `verify-ca` or `verify-full`.
 
   A mode in another case, such as `Require`, is sent in lower case. A mode outside
-  libpq's list now stops a CrateDB run with either ODBC backend, where psqlodbc
-  before 18.00.0007 read most such values as `disable` and connected without TLS; a
-  PostgreSQL source already failed on it in reflection.
+  libpq's list is refused, where psqlodbc before 18.00.0007 read most such values as
+  `disable` and connected without TLS; a PostgreSQL source already failed on it in
+  reflection.
+- SQL: Fixed a `cratedb://` source URI with an unknown `sslmode`, such as
+  `verify_ca`, to be refused with every SQL backend and for `query:` sources. It
+  connected over plain HTTP and sent the password unencrypted.
 - SQL: Fixed the ODBC connection string `--sql-backend adbcbridge` derives from a
   PostgreSQL URI to honour a host and port in the query string. Several hosts are
   refused and need `--sql-odbc-uri`. For PostgreSQL and CrateDB, the driver on

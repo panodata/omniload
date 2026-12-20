@@ -68,6 +68,10 @@ the CrateDB source adapter can also be addressed using the `cratedb://`-style
 URI format like outlined below. However, please note that both are still
 different adapters using different protocols.
 
+As a source, such a URI connects over HTTPS if its `sslmode` is `require`,
+`verify-ca`, or `verify-full`, and over plain HTTP if it is `disable`, `allow`, or
+`prefer`. Any other value is refused. Without `sslmode`, `ssl` applies as above.
+
 ## Destination
 
 For connecting to CrateDB as a database destination, omniload uses the

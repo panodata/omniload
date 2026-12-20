@@ -358,17 +358,17 @@ class SqlSourceRouter:
             parsed_uri = urlparse(uri)
             query_params = parse_qs(parsed_uri.query)
             if "sslmode" in query_params:
-                sslmode: str = query_params.get("sslmode", [""])[0]
-                cratedb_sslmode = sslmode
-                del query_params["sslmode"]
-                ssl = "false"
-                if sslmode.lower() in [
-                    "require",
-                    "verify-ca",
-                    "verify-full",
-                ]:
-                    ssl = "true"
-                query_params["ssl"] = [ssl]
+                from omniload.source.sql_database.odbc import known_sslmode
+
+                # Refused here, before reflection connects: the rewrite takes any
+                # other mode as no TLS, and would send the password in plaintext.
+                cratedb_sslmode = known_sslmode(
+                    query_params.pop("sslmode")[0], "The source URI's 'sslmode'"
+                )
+                # The HTTP client cannot negotiate TLS, so `allow` and `prefer` go
+                # without it.
+                ssl = cratedb_sslmode in ("require", "verify-ca", "verify-full")
+                query_params["ssl"] = [str(ssl).lower()]
 
             # Rebuild URI
             uri = parsed_uri._replace(
