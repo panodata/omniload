@@ -8,6 +8,8 @@
   Campaigns no longer rely on the undocumented `updated_since` parameter, and
   `leads` reads its ads without date bounds so leads of ads changed outside the
   interval are not missed.
+- Documentation: Expanded installation guidance into its own section with
+  PyPI package and container variants, covering both Docker and Podman.
 - Monday.com: Honour `--interval-start` and `--interval-end` on `boards` and
   `updates` through their `updated_at` incremental cursor, including the end
   bound. `updates` now reads every page without Monday's creation-date filter,
