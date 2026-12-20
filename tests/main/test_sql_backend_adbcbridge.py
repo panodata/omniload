@@ -351,6 +351,11 @@ def test_several_hosts_are_refused(uri):
         ("postgresql+psycopg://u:p@h/d?conninfo=hostaddr%3D192.0.2.1", "'conninfo'"),
         ("crate+psycopg://u:p@h:5432/doc?user=admin", "'user'"),
         (
+            "crate+psycopg://u:p@h:5432/doc"
+            "?service=x&dbname=other&database=x&conninfo=host%3Dother",
+            "'conninfo', 'database', 'dbname', 'service'",
+        ),
+        (
             "crate+psycopg://u:p@h:5432/doc?hostaddr=192.0.2.1&options=-c%20role%3Dadmin",
             "'hostaddr', 'options'",
         ),
@@ -569,7 +574,15 @@ def test_a_missing_driver_for_a_given_string_is_not_told_to_give_one(monkeypatch
 
 
 @pytest.mark.parametrize(
-    "uri", ["mssql://u:p@/shop", "mssql://u:p@/shop?TrustServerCertificate=yes"]
+    "uri",
+    [
+        "mssql://u:p@/shop",
+        "mssql://u:p@/shop?TrustServerCertificate=yes",
+        # One of a database, a login or a query is enough.
+        "mssql:///shop",
+        "mssql://u:p@",
+        "mssql:///?TrustServerCertificate=yes",
+    ],
 )
 def test_a_uri_without_a_host_is_not_taken_for_an_access_token(uri):
     """It reads from the local server, as pyodbc's empty `Server` does."""
