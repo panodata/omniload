@@ -174,5 +174,6 @@ redirects = {
     # Pages moved to section folders
     "install/managed/index": "/deploy/managed/index.html",
     "install/managed/aws-lambda": "/deploy/managed/aws-lambda.html",
-    "sandbox": "/contributing/index.html",
+    "sandbox": "/contribute/index.html",
+    "contributing/index": "/contribute/index.html",
 }

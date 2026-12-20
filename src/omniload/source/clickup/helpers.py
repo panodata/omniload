@@ -36,12 +36,21 @@ class ClickupClient:
         data = self.get("/team")
         return data.get("teams", [])
 
-    def get_spaces(self):
+    def get_spaces(self) -> Iterable[dict]:
+        """Yield the spaces of all workspaces."""
         for team in self.get_teams():
-            for space in self.paginated(f"/team/{team['id']}/space", "spaces"):
-                yield space
+            yield from self.get(f"/team/{team['id']}/space")["spaces"]
 
-    def get_lists(self):
+    def get_lists(self) -> Iterable[dict]:
+        """Yield the lists of all spaces, inside and outside folders.
+
+        Spaces, folders, and lists come as one complete reply each. They do not
+        know the `page` parameter, so do not use `paginated` here: it would request
+        a reply of 100 items or more again and again.
+        """
         for space in self.get_spaces():
-            for lst in self.paginated(f"/space/{space['id']}/list", "lists"):
-                yield lst
+            # This endpoint leaves out the lists in folders.
+            yield from self.get(f"/space/{space['id']}/list")["lists"]
+            # Subfolders are part of this flat reply.
+            for folder in self.get(f"/space/{space['id']}/folder")["folders"]:
+                yield from self.get(f"/folder/{folder['id']}/list")["lists"]
