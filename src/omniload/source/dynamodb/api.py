@@ -2,6 +2,8 @@ import re
 from typing import Optional
 from urllib.parse import ParseResult, parse_qs, urlparse
 
+from omniload.util.network import host_for_url
+
 
 class DynamoDBSource:
     AWS_ENDPOINT_PATTERN = re.compile(r".*\.(.+)\.amazonaws\.com")
@@ -20,7 +22,7 @@ class DynamoDBSource:
 
     def get_endpoint_url(self, url: ParseResult) -> str:
         if self.AWS_ENDPOINT_PATTERN.match(url.netloc) is not None:
-            return f"https://{url.hostname}"
+            return f"https://{host_for_url(url.hostname or '')}"
         return f"http://{url.netloc}"
 
     def handles_incrementality(self) -> bool:

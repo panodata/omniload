@@ -37,7 +37,8 @@ URI parameters:
 - `database-file`: the path to the database file. As with `sqlite://`, three slashes
   start a relative path and four an absolute one (`turso:////var/data/app.db`).
 - `host`, `port`: the database's host. For Turso Cloud, this is the hostname of the
-  database's URL, such as `my-db-my-org.turso.io`.
+  database's URL, such as `my-db-my-org.turso.io`. Bracket an IPv6 literal, for
+  example `turso://[::1]:8080?tls=false`.
 - `authToken` (or `auth_token`): the database's auth token, sent as an
   `Authorization: Bearer` header. A self-hosted sync server may need none.
 - `tls`: `true` (the default) connects over HTTPS; `tls=false` uses plain HTTP, for a

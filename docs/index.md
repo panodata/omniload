@@ -17,11 +17,11 @@ you need fresh data.
 
 ## Why omniload
 
-omniload is a polyglot data loader built on [dlt]. It turns a source URI, a
+omniload is a polyglot data loader built on dlt. It turns a source URI, a
 source table, and a destination URI into one repeatable load, from the command
 line or from Python.
 
-omniload provides the loading strategies built on [dlt]:
+omniload provides the major loading strategies from [dlt]:
 {ref}`incremental loading <incremental-loading>`, which updates a destination
 from new or changed rows, and {ref}`change data capture (CDC)
 <change-data-capture>`, which mirrors a SQL source table including deletions.
