@@ -10,6 +10,11 @@
   `--incremental-strategy replace` is ignored and boards deleted in Monday stay
   in the destination until `--full-refresh`. Replace tables refuse an interval
   instead of ignoring it.
+- Fluxx: Honour `--interval-start`/`--interval-end` by filtering items on
+  `updated_at` (falling back to `created_at`) and loading the interval as a
+  merge by `id`, so a windowed load keeps rows outside the interval instead of
+  replacing the table with only the selected window. Full loads without an
+  interval keep replace semantics.
 - Fluxx: Resolve instance domains with the bundled Public Suffix List instead of
   downloading and caching it, so concurrent processes no longer fail on the
   `tldextract` cache lock.
