@@ -109,7 +109,6 @@ linkcheck_ignore = [
     r"https://www.linkedin.com/developers.*",
     r"https://github.com/",
     r"https://web.archive.org/",
-    r"https://images.minimus.io/",
     r"https://medium.com/",
     r"https://www.ibm.com/",
     r"https://developers.hubspot.com/",

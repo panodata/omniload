@@ -31,7 +31,9 @@ SQL
 ```
 
 `id` identifies each customer, and `updated_at` records when the row last
-changed.
+changed. Because SQLite stores `updated_at` as `TEXT`, the incremental cursor
+compares strings: keep one ISO 8601 format in the column, since a timestamp
+written in another format can sort below the stored cursor and be skipped.
 
 ## Run the first ingestion
 
@@ -110,9 +112,18 @@ duckdb warehouse.duckdb "select * from raw.customers order by id"
 | 2  | Grace        | 2026-12-01T09:00:00 |
 | 3  | Linus        | 2026-12-02T09:00:00 |
 
-The destination still has three rows instead of duplicated history. Omitting
-`--incremental-key` also works: `merge` then reads the whole source table on
-every run and updates or inserts rows by `--primary-key`.
+The destination still has three rows instead of duplicated history. Running
+the same command a third time without changing the source loads no new rows:
+the table stays at three rows, no new load is recorded in `raw._dlt_loads`, and
+omniload still reports a successful finish. Omitting `--incremental-key` also
+works: `merge` then reads the whole source table on every run and updates or
+inserts rows by `--primary-key`.
+
+:::{note}
+From the second run on, dlt may log a warning that the restored state contains
+the same `dataset_name` (`raw`) as the current run. This is harmless; omniload
+continues with the current dataset.
+:::
 
 ## Next steps
 

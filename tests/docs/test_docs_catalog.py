@@ -182,7 +182,7 @@ def test_filesystem_support_table_links_every_filesystem_page_once() -> None:
 
 
 def test_redirects_target_existing_documentation_pages() -> None:
-    """Every sphinx-reredirects entry resolves to an existing Markdown page."""
+    """Every internal redirect target resolves to an existing Markdown page."""
     module_path = DOCS_ROOT / "redirects" / "__init__.py"
     spec = importlib.util.spec_from_file_location("docs_redirects", module_path)
     assert spec and spec.loader
@@ -191,6 +191,8 @@ def test_redirects_target_existing_documentation_pages() -> None:
 
     missing: list[str] = []
     for source, target in module.redirects.items():
+        if target.startswith(("http://", "https://")):
+            continue
         # Targets are absolute HTML paths relative to the docs root.
         relative = target.removeprefix("/")
         if relative.endswith("/index.html"):
