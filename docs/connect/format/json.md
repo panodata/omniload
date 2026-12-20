@@ -47,6 +47,11 @@ because records are the fallback once the document does not parse as one value.
 For a file that is always line-delimited, prefer {ref}`JSONL <jsonl>`. An empty
 JSON file yields no rows.
 
+Within a record, an object or array loads as one JSON column (DuckDB type
+`JSON`), not as flattened child columns or tables. A top-level array of scalars
+such as `[1, 2, 3]` loads into one column named `value`. Input files must be
+UTF-8; a file in another encoding fails with a decode error.
+
 ## Examples
 
 ### Load a local JSON file into DuckDB
@@ -86,10 +91,14 @@ shape the reader expects.
 
 ## Extended-type handling
 
-JSON has no native binary or decimal type. Nested maps and arrays are written as
-JSON objects and arrays. Binary values are written as base64-encoded strings,
-and decimals are written as text that keeps their scale rather than dropping it
-through a float.
+JSON has no native binary or decimal type. When the source delivers nested maps
+and arrays as nested values, they are written as JSON objects and arrays;
+through the default `pyarrow` SQL backend, some source types such as PostgreSQL
+`jsonb` and `text[]` arrive as strings and are written as escaped JSON strings
+instead. Use `--sql-backend sqlalchemy` when the source values should stay
+structured. Binary values are written as base64-encoded strings, and decimals
+are written as text that keeps their scale rather than dropping it through a
+float.
 
 The staging format between source and writer also affects what the writer
 receives; see {ref}`file-load-types` for the shared rules across file formats.

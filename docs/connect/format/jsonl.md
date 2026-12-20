@@ -37,9 +37,14 @@ destination <file-destination>` for the shared path grammar and options.
 ## Reading behavior
 
 `.jsonl` is always read as one JSON record per line, independent of the total
-file length. Each line holds one JSON record. Records are pulled in batches
-until the reader reaches end-of-file, and each file is flushed so a multi-file
-glob never drops a partial final chunk. An empty JSONL file yields no rows.
+file length. Each line holds one JSON record. An empty JSONL file yields no rows.
+
+The JSONL reader is stricter than the `.json` fallback: a blank line, including
+a trailing one at the end of the file, fails the whole load, as do a UTF-8 BOM
+and a malformed line. Files must be UTF-8; a file in another encoding fails with
+a decode error. Within a record, an object or array loads as one JSON column
+(DuckDB type `JSON`), not as flattened child columns or tables; an array of
+scalars such as `[1, 2, 3]` loads into one column named `value`.
 
 ## Examples
 
@@ -80,10 +85,14 @@ expects.
 
 ## Extended-type handling
 
-JSON has no native binary or decimal type. Nested maps and arrays are written as
-JSON objects and arrays. Binary values are written as base64-encoded strings,
-and decimals are written as text that keeps their scale rather than dropping it
-through a float.
+JSON has no native binary or decimal type. When the source delivers nested maps
+and arrays as nested values, they are written as JSON objects and arrays;
+through the default `pyarrow` SQL backend, some source types such as PostgreSQL
+`jsonb` and `text[]` arrive as strings and are written as escaped JSON strings
+instead. Use `--sql-backend sqlalchemy` when the source values should stay
+structured. Binary values are written as base64-encoded strings, and decimals
+are written as text that keeps their scale rather than dropping it through a
+float.
 
 The staging format between source and writer also affects what the writer
 receives; see {ref}`file-load-types` for the shared rules across file formats.

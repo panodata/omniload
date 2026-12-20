@@ -570,13 +570,13 @@ decoding.
 
 | Format              | Library                 | Description                        |
 |:--------------------|:------------------------|:-----------------------------------|
-| CSV (`#csv`), JSONL          | `polars` / `pyarrow`    | Built-ins.                         |
+| CSV (`#csv`)                | `polars` / `pyarrow`    | Built-ins.                         |
 | CSV (`#csv_duckdb`)          | `duckdb`                | DuckDB-backed CSV reader.          |
 | Avro                | `polars`                | Whole-file format.                 |
 | BSON                | Dedicated in-tree codec | Needs extended-type normalization. |
 | CBOR                | `cbor`                  | Whole-file format.                 |
 | Feather             | `pyarrow`               | Batched reader and writer.         |
-| JSON                | `meteorjson`            | Whole-document parse.              |
+| JSON, JSONL         | `meteorjson`            | Whole-document parse; JSONL decodes line by line. |
 | MessagePack         | `iterabledata`          | Streamed record-by-record.         |
 | ODS                 | `polars`                | Whole-file format.                 |
 | ORC                 | `pyarrow`               | Striped reader and writer.         |
