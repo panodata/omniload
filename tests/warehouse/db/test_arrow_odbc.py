@@ -1008,6 +1008,30 @@ def test_cratedb_over_the_postgresql_wire(cratedb, monkeypatch, pages):
 
 
 @needs_psqlodbc
+def test_cratedb_rows_of_many_sized_text_columns_fit_the_read_buffer(
+    cratedb, monkeypatch
+):
+    """The driver describes each at the size limit, 130 MiB a row, past the floor."""
+    size = 1024 * 1024
+    monkeypatch.setenv(
+        "OMNILOAD_SQL_ODBC_URI",
+        f"{cratedb['odbc_uri']}MaxVarcharSize={size};MaxLongVarcharSize={size};",
+    )
+    table, width = "doc.arrow_odbc_wide", 130
+    definitions = ", ".join(f"c{i} VARCHAR(15)" for i in range(width))
+    values = ", ".join(f"'v{i}'" for i in range(width))
+    execute(
+        cratedb["http"],
+        f"CREATE TABLE {table} (id INTEGER PRIMARY KEY, {definitions})",
+        f"INSERT INTO {table} VALUES (1, {values})",
+        f"REFRESH TABLE {table}",
+    )
+    load(cratedb["http"], table, "arrow_odbc_crate.wide")
+    (row,) = rows("arrow_odbc_crate.wide", "c0, c129")
+    assert row == ("v0", "v129")
+
+
+@needs_psqlodbc
 def test_cratedb_values_that_would_change_are_refused(cratedb, monkeypatch):
     monkeypatch.setenv("OMNILOAD_SQL_ODBC_URI", cratedb["odbc_uri"])
     table = "doc.arrow_odbc_refused"

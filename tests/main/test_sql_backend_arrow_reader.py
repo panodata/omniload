@@ -653,6 +653,21 @@ def test_sized_text_takes_four_bytes_a_character_in_the_read_buffer(driver, name
 
 
 @pytest.mark.parametrize(
+    "sql_type",
+    [sa.String(15), sa.CHAR(5), sa.Numeric(10, 2)],
+    ids=["varchar", "char", "numeric"],
+)
+def test_sized_text_from_cratedb_takes_the_size_limit_in_the_read_buffer(
+    driver, sql_type
+):
+    """CrateDB sends no length, so the driver describes such a column at the limit."""
+    width = 300
+    conn = driver(PLENTY.slice(0, 0))
+    list(loader({f"c{i}": sql_type for i in range(width)}, "crate").load_rows())
+    assert conn.read["max_bytes_per_batch"] > width * 2 * (1 << 20)
+
+
+@pytest.mark.parametrize(
     "dialect, encoding",
     [
         ("postgresql", None),

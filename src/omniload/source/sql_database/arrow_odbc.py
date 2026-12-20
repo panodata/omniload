@@ -177,7 +177,7 @@ class ArrowOdbcTableLoader(BaseTableLoader):
             "max_bytes_per_batch": max(
                 MAX_BYTES_PER_BATCH,
                 sum(
-                    _widest(_declared_type(column.type), text_size, binary_size)
+                    _widest(_declared_type(column.type), family, text_size, binary_size)
                     for column in selected
                 ),
             ),
@@ -475,17 +475,20 @@ NARROW_TYPES = (
 )
 
 
-def _widest(sql_type: t.Any, text_size: int, binary_size: int) -> int:
+def _widest(
+    sql_type: t.Any, family: str | None, text_size: int, binary_size: int
+) -> int:
     """An upper bound of the bytes a value of a column takes in the read buffer.
 
     A driver describes text or binary without a declared length, or a type it does
     not know, at the size limit, and text at two bytes per unit where it hands over
-    UTF-16. Every other column takes a few bytes.
+    UTF-16. Every other column takes a few bytes. CrateDB never tells the driver a
+    length, whatever the column declares.
     """
     overhead = 1024
     if isinstance(sql_type, NARROW_TYPES):
         return overhead
-    length = getattr(sql_type, "length", None)
+    length = None if family == "cratedb" else getattr(sql_type, "length", None)
     if isinstance(sql_type, (sa.String, sa.LargeBinary, sa.BINARY, sa.VARBINARY)) and (
         length is not None
     ):

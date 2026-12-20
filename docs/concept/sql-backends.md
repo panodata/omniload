@@ -175,7 +175,8 @@ cut. For text that is 1 MiB of UTF-8 on PostgreSQL and CrateDB outside Windows, 
 1,048,576 UTF-16 units, about as many characters, on Windows and on any other
 database.
 Two read buffers hold at least a row each, with every column at its limit, and a load
-whose buffers do not fit in memory fails. `--sql-exclude-columns` leaves wide columns
+whose buffers do not fit in memory fails. On CrateDB that goes for a `VARCHAR(n)` too,
+whose length the driver does not learn. `--sql-exclude-columns` leaves wide columns
 out, and the limits are set with `OMNILOAD_ARROW_ODBC_MAX_TEXT_SIZE` and
 `OMNILOAD_ARROW_ODBC_MAX_BINARY_SIZE`. A connection string given with `--sql-odbc-uri`
 needs `MaxVarcharSize` and `MaxLongVarcharSize` as well for PostgreSQL and CrateDB.
