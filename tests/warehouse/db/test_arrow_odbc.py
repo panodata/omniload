@@ -296,12 +296,16 @@ def test_postgresql_a_number_that_loads_as_text_is_no_incremental_key(
 
 
 @needs_psqlodbc
+@pytest.mark.parametrize("rows", [2, 0], ids=["rows", "empty"])
 @pytest.mark.parametrize("level", ["minimal", "full"])
 @pytest.mark.parametrize("kind", ["progress", "citext"])
 def test_postgresql_text_of_another_order_is_no_incremental_key(
-    postgresql, kind, level
+    postgresql, kind, level, rows
 ):
-    """An enum sorts as it is declared, and `citext` without regard to case."""
+    """An enum sorts as it is declared, and `citext` without regard to case.
+
+    An empty table is refused as well, or the first run would pass and a later fail.
+    """
     execute(
         postgresql,
         "CREATE EXTENSION IF NOT EXISTS citext",
@@ -309,10 +313,14 @@ def test_postgresql_text_of_another_order_is_no_incremental_key(
         "DROP TYPE IF EXISTS progress",
         "CREATE TYPE progress AS ENUM ('pending', 'active')",
         f"CREATE TABLE ordered_keys (id INTEGER PRIMARY KEY, val {kind})",
-        "INSERT INTO ordered_keys VALUES (1, 'pending'), (2, 'active')",
+        *(
+            ["INSERT INTO ordered_keys VALUES (1, 'pending'), (2, 'active')"]
+            * bool(rows)
+        ),
     )
     options = {"reflection_level": level}
-    assert batches(postgresql, "public", "ordered_keys", **options)[0].num_rows == 2
+    loaded = batches(postgresql, "public", "ordered_keys", **options)
+    assert sum(batch.num_rows for batch in loaded) == rows
     cursor = dlt.sources.incremental("val")
     with pytest.raises(Exception, match="'val' loads as text"):
         batches(postgresql, "public", "ordered_keys", incremental=cursor, **options)
@@ -339,18 +347,24 @@ def test_mssql_a_uuid_is_no_incremental_key(mssql, level):
 
 
 @needs_mssql
-def test_mssql_a_rowversion_is_no_incremental_key(mssql):
-    """Refused in the first run, as the second could not send the stored bytes."""
+@pytest.mark.parametrize("rows", [2, 0], ids=["rows", "empty"])
+def test_mssql_a_rowversion_is_no_incremental_key(mssql, rows):
+    """Refused in the first run, as the second could not send the stored bytes.
+
+    Also when the table is empty, where the first run reads no row.
+    """
     uri, schema = mssql
+    table = f"versions_{rows}"
     execute(
         uri,
-        f"CREATE TABLE {schema}.versions (id INT PRIMARY KEY, val ROWVERSION)",
-        f"INSERT INTO {schema}.versions (id) VALUES (1), (2)",
+        f"DROP TABLE IF EXISTS {schema}.{table}",
+        f"CREATE TABLE {schema}.{table} (id INT PRIMARY KEY, val ROWVERSION)",
+        *([f"INSERT INTO {schema}.{table} (id) VALUES (1), (2)"] * bool(rows)),
     )
-    assert batches(uri, schema, "versions")[0].num_rows == 2
+    assert sum(batch.num_rows for batch in batches(uri, schema, table)) == rows
     cursor = dlt.sources.incremental("val")
     with pytest.raises(Exception, match="'val' is binary"):
-        batches(uri, schema, "versions", incremental=cursor)
+        batches(uri, schema, table, incremental=cursor)
 
 
 @needs_psqlodbc

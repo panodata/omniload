@@ -199,6 +199,16 @@ class ArrowOdbcTableLoader(BaseTableLoader):
         try:
             _set_up_session(conn, family)
             reader = conn.read_arrow_batches(sql, **read)
+            if self.cursor_column is not None:
+                # An empty table yields no batch, and dlt casts no empty column. A
+                # row of nulls in the columns the driver describes takes the path of
+                # a row, so the incremental key is refused as it is with rows.
+                nulls = [pa.nulls(1, field.type) for field in reader.schema]
+                self._as_reflected(
+                    pa.RecordBatch.from_arrays(nulls, names=reader.schema.names),
+                    columns,
+                    family,
+                )
             for batch in reader:
                 if batch.num_rows:
                     yield self._as_reflected(batch, columns, family)

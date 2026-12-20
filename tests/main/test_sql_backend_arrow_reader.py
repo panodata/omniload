@@ -45,11 +45,26 @@ class DriverError(Exception):
     """Stands in for ``arrow_odbc.Error``."""
 
 
+class FakeReader:
+    """Describes the columns before the first batch, as ``arrow_odbc`` does."""
+
+    def __init__(self, batches, schema, error):
+        self.batches = batches
+        self.schema = schema
+        self.error = error
+
+    def __iter__(self):
+        yield from self.batches
+        if self.error:
+            raise self.error
+
+
 class FakeConnection:
     """Records what reaches the driver, and answers with the given batches."""
 
-    def __init__(self, batches, session_error=None, read_error=None):
+    def __init__(self, batches, schema=None, session_error=None, read_error=None):
         self.batches = batches
+        self.schema = schema
         self.session_error = session_error
         self.read_error = read_error
         self.uri = None
@@ -64,9 +79,8 @@ class FakeConnection:
     def read_arrow_batches(self, query, **options):
         self.calls.append("read")
         self.read = {"query": query, **options}
-        yield from self.batches
-        if self.read_error:
-            raise self.read_error
+        schema = self.schema or (self.batches[0] if self.batches else PLENTY).schema
+        return FakeReader(self.batches, schema, self.read_error)
 
 
 @pytest.fixture(autouse=True)
@@ -79,8 +93,9 @@ def _no_pgsslmode(monkeypatch):
 def driver(monkeypatch):
     """Install a stub ``arrow_odbc`` package; returns a function that arms it."""
 
-    def arm(*batches, **errors):
-        conn = FakeConnection(batches or [PLENTY], **errors)
+    def arm(*batches, schema=None, **errors):
+        """Answer with the batches, or with none for a ``schema`` alone."""
+        conn = FakeConnection(batches or ([] if schema else [PLENTY]), schema, **errors)
         module = types.ModuleType("arrow_odbc")
 
         def connect(uri):
@@ -469,7 +484,7 @@ def test_an_incremental_range_reaches_the_driver_in_order(driver):
 )
 def test_a_sql_server_bound_is_compared_in_microseconds(driver, sql_type, bound):
     """`datetime` and `smalldatetime` refuse text finer than they are."""
-    conn = driver(PLENTY.slice(0, 0))
+    conn = driver(schema=pa.schema([("seen", pa.timestamp("us"))]))
     start = dt.datetime(2022, 1, 1, 0, 0, 0, 123456)
     incremental = dlt.sources.incremental("seen", initial_value=start)
     list(loader({"seen": sql_type}, "mssql", incremental=incremental).load_rows())
@@ -1023,6 +1038,12 @@ def test_a_time_with_an_offset_is_no_cursor(driver, level, sql_type):
     assert len(list(loader(columns, level=level, incremental=cursor).load_rows())) == 1
 
 
+def arm(driver, batch, rows):
+    """Arm the driver with the batch, or, for an empty table, with its columns."""
+    return driver(batch) if rows else driver(schema=batch.schema)
+
+
+@pytest.mark.parametrize("rows", [1, 0], ids=["rows", "empty"])
 @pytest.mark.parametrize(
     ("sql_type", "text", "level", "refused"),
     [
@@ -1045,10 +1066,10 @@ def test_a_time_with_an_offset_is_no_cursor(driver, level, sql_type):
     ],
 )
 def test_text_is_a_cursor_only_where_it_sorts_alike(
-    driver, sql_type, text, level, refused
+    driver, sql_type, text, level, refused, rows
 ):
     """Among texts `9` is later than `100`, which the next run would drop."""
-    driver(pa.record_batch({"val": [text], "id": [1]}))
+    arm(driver, pa.record_batch({"val": [text], "id": [1]}), rows)
     columns = {"val": sql_type, "id": sa.Integer}
 
     def load(cursor):
@@ -1061,10 +1082,11 @@ def test_text_is_a_cursor_only_where_it_sorts_alike(
         with pytest.raises(ValidationError, match="'val' loads as text"):
             load("val")
     else:
-        assert load("val") == 1
-    assert load("id") == 1
+        assert load("val") == rows
+    assert load("id") == rows
 
 
+@pytest.mark.parametrize("rows", [1, 0], ids=["rows", "empty"])
 @pytest.mark.parametrize("level", ["minimal", "full"])
 @pytest.mark.parametrize(
     ("family", "sql_type"),
@@ -1077,9 +1099,11 @@ def test_text_is_a_cursor_only_where_it_sorts_alike(
         ("mysql", mysql.SET("pending", "active")),
     ],
 )
-def test_a_type_with_an_order_of_its_own_is_no_cursor(driver, family, sql_type, level):
+def test_a_type_with_an_order_of_its_own_is_no_cursor(
+    driver, family, sql_type, level, rows
+):
     """Only PostgreSQL is known to sort a UUID as its text."""
-    driver(pa.record_batch({"val": ["active"], "id": [1]}))
+    arm(driver, pa.record_batch({"val": ["active"], "id": [1]}), rows)
     columns = {"val": sql_type, "id": sa.Integer}
 
     def load(cursor):
@@ -1090,9 +1114,10 @@ def test_a_type_with_an_order_of_its_own_is_no_cursor(driver, family, sql_type, 
 
     with pytest.raises(ValidationError, match="'val' loads as text"):
         load("val")
-    assert len(load("id")) == 1
+    assert len(load("id")) == rows
 
 
+@pytest.mark.parametrize("rows", [1, 0], ids=["rows", "empty"])
 @pytest.mark.parametrize("level", ["minimal", "full"])
 @pytest.mark.parametrize(
     ("family", "sql_type", "arrow_type"),
@@ -1102,9 +1127,10 @@ def test_a_type_with_an_order_of_its_own_is_no_cursor(driver, family, sql_type, 
         ("postgresql", postgresql.BYTEA(), pa.large_binary()),
     ],
 )
-def test_binary_is_no_cursor(driver, family, sql_type, arrow_type, level):
+def test_binary_is_no_cursor(driver, family, sql_type, arrow_type, level, rows):
     """The next run could not pass the stored bytes to the database."""
-    driver(pa.record_batch({"val": pa.array([b"12345678"], arrow_type), "id": [1]}))
+    batch = pa.record_batch({"val": pa.array([b"12345678"], arrow_type), "id": [1]})
+    arm(driver, batch, rows)
     columns = {"val": sql_type, "id": sa.Integer}
 
     def load(cursor):
@@ -1115,7 +1141,7 @@ def test_binary_is_no_cursor(driver, family, sql_type, arrow_type, level):
 
     with pytest.raises(ValidationError, match="'val' is binary"):
         load("val")
-    assert len(load("id")) == 1
+    assert len(load("id")) == rows
 
 
 def test_a_cursor_that_is_no_time_may_have_any_value(driver):
