@@ -10,6 +10,10 @@ from dlt.common import json
 FLUXX_OAUTH_TOKEN_PATH = "/oauth/token"  # noqa: S105
 FLUXX_API_V2_PATH = "/api/rest/v2"
 
+# Use the bundled Public Suffix List snapshot without HTTP downloads or disk
+# caching, which otherwise contend on a cache lock across concurrent processes.
+_TLD_EXTRACTOR = tldextract.TLDExtract(cache_dir=None, suffix_list_urls=())
+
 
 def _get_base_url(instance: str) -> str:
     """Get the base URL for Fluxx API.
@@ -28,7 +32,7 @@ def _get_base_url(instance: str) -> str:
     scheme = parsed.scheme or "https"
     host = parsed.netloc or instance
 
-    extracted = tldextract.extract(host)
+    extracted = _TLD_EXTRACTOR(host)
     if extracted.suffix:
         return f"{scheme}://{extracted.fqdn}"
     return f"{scheme}://{host}.fluxxlabs.com"
