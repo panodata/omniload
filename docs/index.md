@@ -165,7 +165,8 @@ deploy/index
 :maxdepth: 1
 :hidden:
 :glob:
-contributing/index
+contribute/index
+decisions/*
 changelog
 contributors
 backlog
