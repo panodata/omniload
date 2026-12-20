@@ -9,6 +9,24 @@
   interval, merge resources merge all rows so edits to records with a creation
   or send-time cursor are loaded; `--incremental-strategy replace` is ignored
   and deleted records stay in the destination until `--full-refresh`.
+- Core: Handle bracketed IPv6 literal hosts when rebuilding URLs and connection
+  strings for InfluxDB, Elasticsearch, DynamoDB, CrateDB, rsync, and Databricks
+  OAuth. rsync and IBM MQ over mq-bridge also accept IPv6 literals in their URIs
+  now.
+- Documentation: Document how to address IPv6 literal hosts in source and
+  destination URIs, including brokers and listen addresses.
+- Snapchat Ads: Honour `--interval-start` and `--interval-end` through the
+  incremental cursor, including end-only and older intervals, and merge interval
+  loads of `transactions` by `id` instead of replacing the table. Use
+  `last_modified` as the `invoices` incremental key so real API responses no
+  longer fail with `IncrementalCursorPathMissing`, and cover the whole final day
+  in the `transactions` `end_time` parameter. Compare interval bounds with
+  millisecond precision so rows at the start of an interval are loaded. Keep
+  accounts outside the invoice interval when fetching invoices for all ad
+  accounts, and request a single ad account's invoices with its ID rather than
+  the ID list in the path. Paginated endpoints no longer send `limit` unless the
+  API documents it, while still following the next-page cursor; `members` and
+  `roles` refuse an interval instead of ignoring it.
 - Kafka: Made the mq-bridge Kafka source (`kafka+mqb://`) canonical with its
   `format=json` and `format=text` payload layouts, replacing the native source as
   the recommended connector. Empty payloads and non-JSON messages no longer stall

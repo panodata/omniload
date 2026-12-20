@@ -15,7 +15,8 @@ elasticsearch://username:password@host:port?secure=<secure>&verify_certs=<verify
 URI parameters:
 - `username`: The username used to authenticate with Elasticsearch (optional).
 - `password`: The password associated with the specified username (optional).
-- `host`: The host address of the Elasticsearch server.
+- `host`: The host address of the Elasticsearch server. Bracket an IPv6 literal,
+  for example `elasticsearch://[2001:db8::1]:9200?secure=false`.
 - `port`: The port number used by the Elasticsearch server (default: 9200).
 - `secure`: Enables HTTPS when set to true. By default, it is true. Set to false for HTTP connections.
 - `verify_certs`: Verifies TLS certificates when set to true. By default, it is true. Only used for sources.
