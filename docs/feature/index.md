@@ -12,7 +12,7 @@ These pages describe the main features of omniload.
   Slack, ntfy, email, GitHub, or any other Apprise target.
 
 How each run reads and updates the destination is covered under
-{ref}`Incremental loading <incremental-loading>` in Concepts.
+{ref}`Loading strategies <loading-strategies>` in Concepts.
 
 ```{toctree}
 :maxdepth: 1

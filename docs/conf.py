@@ -59,6 +59,9 @@ html_title = "omniload"
 
 html_theme_options = {
     "sidebar_hide_name": False,
+    "source_repository": "https://github.com/panodata/omniload/",
+    "source_branch": "main",
+    "source_directory": "docs/",
     # https://github.com/pradyunsg/furo/blob/main/src/furo/assets/styles/variables/_colors.scss
 }
 
@@ -148,10 +151,28 @@ copybutton_prompt_text = (
 copybutton_prompt_is_regexp = True
 
 # Configure sphinxext-opengraph
+#
+# Static social preview image (1200x630), rendered from
+# docs/_static/social/omniload.svg with docs/_static/brand/omniload.svg. The
+# explicit dimensions and MIME type help Signal, Telegram, and Discourse render
+# a large preview card.
 ogp_site_url = "https://omniload.readthedocs.io/"
+ogp_description_length = 300
+ogp_site_name = "omniload"
+ogp_image = "_static/social/omniload.jpg"
+ogp_image_alt = (
+    "omniload logo with six colored connector nodes around a central hub above the "
+    "connector categories API, database, filesystem, stream, and format"
+)
+ogp_use_first_image = False
+ogp_type = "website"
 ogp_enable_meta_description = True
-# ogp_image = "http://example.org/image.png"
-# ogp_description_length = 300
+ogp_custom_meta_tags = [
+    '<meta property="og:image:width" content="1200" />',
+    '<meta property="og:image:height" content="630" />',
+    '<meta property="og:image:type" content="image/jpeg" />',
+    '<meta name="twitter:card" content="summary_large_image" />',
+]
 
 # Configure sphinx-sitemap
 sitemap_url_scheme = "{link}"
