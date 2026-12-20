@@ -71,13 +71,20 @@ OVERRIDING_KEYWORDS: dict[str, tuple[str, ...]] = {
         "user",
         "username",
     ),
+    # Connector/Python's `password1` to `password3` are the factors of signing in, and
+    # `dns_srv` looks the host up. `named_pipe` connects to a local server on Windows.
     "mysql": (
         "database",
         "db",
+        "dns_srv",
         "host",
+        "named_pipe",
         "option_files",
         "passwd",
         "password",
+        "password1",
+        "password2",
+        "password3",
         "port",
         "read_default_file",
         "read_default_group",
@@ -90,6 +97,61 @@ OVERRIDING_KEYWORDS: dict[str, tuple[str, ...]] = {
     # the driver much as they stand, as they do here.
     "mssql": ("database", "dsn", "host", "odbc_connect", "password", "port", "user"),
 }
+
+#: libpq's keywords for TLS, GSSAPI encryption and the ways of signing in, other than
+#: ``sslmode``. psycopg hands them to libpq, and the derived string hands them to the
+#: libpq under psqlodbc in its ``pqopt``, so that both connect alike. One that libpq
+#: does not know fails the connection.
+LIBPQ_SECURITY_KEYWORDS = (
+    "channel_binding",
+    "gssdelegation",
+    "gssencmode",
+    "gsslib",
+    "krbsrvname",
+    "oauth_client_id",
+    "oauth_client_secret",
+    "oauth_issuer",
+    "oauth_scope",
+    "passfile",
+    "require_auth",
+    "requirepeer",
+    "scram_client_key",
+    "scram_server_key",
+    "ssl_max_protocol_version",
+    "ssl_min_protocol_version",
+    "sslcert",
+    "sslcertmode",
+    "sslcompression",
+    "sslcrl",
+    "sslcrldir",
+    "sslkey",
+    "sslkeylogfile",
+    "sslnegotiation",
+    "sslpassword",
+    "sslrootcert",
+    "sslsni",
+)
+
+#: Query keywords for TLS or a way of signing in that the derived string cannot carry,
+#: so the ODBC driver would connect without them: the CrateDB client's certificate,
+#: and those of PyMySQL, mysqlclient and MySQL Connector/Python, with any MySQL keyword
+#: that starts with ``ssl`` or ``tls``. Those drivers differ in what checks a
+#: certificate.
+UNPROTECTED_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "cratedb": ("cert_file", "key_file"),
+    "mysql": (
+        "auth_plugin",
+        "auth_plugin_map",
+        "kerberos_auth_mode",
+        "krb_service_principal",
+        "oci_config_file",
+        "oci_config_profile",
+        "openid_token_file",
+        "server_public_key",
+        "server_public_key_path",
+    ),
+}
+UNPROTECTED_PREFIXES: dict[str, tuple[str, ...]] = {"mysql": ("ssl", "tls")}
 
 #: Query keywords the driver reads in any case, which the derived string leaves out:
 #: SQL Server's ``Authentication`` signs in with Microsoft Entra ID, not as ``Uid``.
@@ -187,8 +249,10 @@ def odbc_uri_from_url(
     an ``mssql://`` URI other than ``driver`` are passed through
     (``TrustServerCertificate=yes``, ``Encrypt=no``, ...). A query that would have
     SQLAlchemy connect elsewhere or as someone else is refused: see
-    ``OVERRIDING_KEYWORDS``. psqlodbc is asked for TLS as libpq would be, where its
-    own default is ``disable``: see ``_sslmode``.
+    ``OVERRIDING_KEYWORDS``, as is one for TLS or signing in that the string cannot
+    carry: see ``UNPROTECTED_KEYWORDS``. psqlodbc is asked for TLS as libpq would be,
+    where its own default is ``disable``: see ``_sslmode``. libpq's other keywords for
+    TLS and signing in reach the libpq under psqlodbc: see ``LIBPQ_SECURITY_KEYWORDS``.
 
     ``text_cap`` is for a reader that takes the driver's description of a column at
     its word. psqlodbc describes text without a declared length as 8 KB or less, and
@@ -198,6 +262,7 @@ def odbc_uri_from_url(
     url = make_url(url) if isinstance(url, str) else url
     family = _family(url, backend_name)
     _refuse_overriding_keywords(url, family, backend_name)
+    _refuse_unprotected_keywords(url, family, backend_name)
     if family == "mssql" and not (
         url.host or url.database or url.username or url.query
     ):
@@ -253,7 +318,19 @@ def odbc_uri_from_url(
             parts.append(_psqlodbc_name("Database", url.database))
         if url.username:
             parts.append(_psqlodbc_name("Uid", url.username))
-    parts.append(_keyword("SSLmode", _sslmode(url, sslmode)))
+    mode = _sslmode(url, sslmode)
+    parts.append(_keyword("SSLmode", mode))
+    settings = {
+        key: str(_query_value(url, key))
+        for key in LIBPQ_SECURITY_KEYWORDS
+        if key in url.query
+    }
+    if family == "cratedb":
+        root_certificate = _cratedb_root_certificate(url, mode)
+        if root_certificate:
+            settings["sslrootcert"] = root_certificate
+    if settings:
+        parts.append(_pqopt(settings))
     if url.password:
         parts.append(_psqlodbc_password(url.password))
     # psqlodbc on Windows turns each `\n` of a text value into `\r\n` unless told not to.
@@ -287,6 +364,58 @@ def _refuse_overriding_keywords(url: URL, family: str, backend_name: str) -> Non
         )
 
 
+def _refuse_unprotected_keywords(url: URL, family: str, backend_name: str) -> None:
+    """Refuse a query that asks for TLS or a way of signing in the string cannot carry.
+
+    Keywords are matched in their own case, as the drivers take them.
+    """
+    keywords = UNPROTECTED_KEYWORDS.get(family, ())
+    prefixes = UNPROTECTED_PREFIXES.get(family, ())
+    found = sorted(
+        key
+        for key in url.query
+        if key in keywords or (prefixes and key.startswith(prefixes))
+    )
+    if found:
+        names = ", ".join(f"'{key}'" for key in found)
+        raise ValidationError(
+            f"The '{backend_name}' SQL backend cannot derive an ODBC connection string "
+            f"from a source URI whose query sets {names}, for TLS or for signing in, "
+            "which the derived string cannot carry: the ODBC driver would connect "
+            "without it. Pass the ODBC connection string explicitly with "
+            "'--sql-odbc-uri'."
+        )
+
+
+def _pqopt(settings: dict[str, str]) -> str:
+    """Render libpq keywords as psqlodbc's ``pqopt``, which it hands to libpq.
+
+    Each value is quoted as libpq reads it. The braces keep psqlodbc from URL-decoding
+    the value, and a ``}`` inside them is doubled.
+    """
+    quoted = {
+        key: value.replace("\\", "\\\\").replace("'", "\\'")
+        for key, value in settings.items()
+    }
+    text = " ".join(f"{key}='{value}'" for key, value in quoted.items())
+    return "pqopt={" + text.replace("}", "}}") + "};"
+
+
+def _cratedb_root_certificate(url: URL, mode: str) -> str | None:
+    """The CAs the CrateDB client checks a certificate with, as libpq names them.
+
+    Its ``ca_cert``, else the ``REQUESTS_CA_BUNDLE`` it also reads, else the system's,
+    which libpq takes only to check the host name as well. Not for
+    ``crate+psycopg://``, whose libpq keywords are its own.
+    """
+    if url.get_driver_name() == "psycopg" or mode not in ("verify-ca", "verify-full"):
+        return None
+    bundle = _query_value(url, "ca_cert") or os.environ.get("REQUESTS_CA_BUNDLE")
+    if bundle:
+        return bundle
+    return "system" if mode == "verify-full" else None
+
+
 def _query_value(url: URL, key: str) -> str | None:
     value = url.query.get(key)
     if value is None or isinstance(value, str):
@@ -299,8 +428,10 @@ def _sslmode(url: URL, sslmode: str | None = None) -> str:
     says, else where the server offers it.
 
     psqlodbc's own default is to never ask, and it reads no environment. A CrateDB URI
-    may ask with ``ssl=true``, which is at least ``require``: a ``PGSSLMODE`` that also
-    checks the certificate stands. ``sslmode`` is the URI's own where the URL has lost it.
+    may ask with ``ssl=true``, with which its client checks the certificate and the
+    host name: ``verify-full``. The client takes ``verify_ssl_cert`` from a URI as text,
+    which is true. As libpq does, a ``sslrootcert`` of ``system`` asks for
+    ``verify-full`` too. ``sslmode`` is the URI's own where the URL has lost it.
     """
     sslmode = sslmode or _query_value(url, "sslmode")
     if sslmode:
@@ -308,7 +439,10 @@ def _sslmode(url: URL, sslmode: str | None = None) -> str:
     environment = os.environ.get("PGSSLMODE")
     environment = known_sslmode(environment, "PGSSLMODE") if environment else None
     if url.get_backend_name() == "crate" and _cratedb_ssl(url):
-        return environment if environment in ("verify-ca", "verify-full") else "require"
+        return "verify-full"
+    root_certificate = _query_value(url, "sslrootcert")
+    if (root_certificate or os.environ.get("PGSSLROOTCERT")) == "system":
+        return environment or "verify-full"
     return environment or "prefer"
 
 

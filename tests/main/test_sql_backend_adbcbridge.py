@@ -29,6 +29,9 @@ from omniload.source.sql_database.adbcbridge import (
 def _no_pgsslmode(monkeypatch):
     """The derived string reads libpq's environment, which the host may set."""
     monkeypatch.delenv("PGSSLMODE", raising=False)
+    # The CrateDB client's CAs, and libpq's, which the derivation reads.
+    monkeypatch.delenv("REQUESTS_CA_BUNDLE", raising=False)
+    monkeypatch.delenv("PGSSLROOTCERT", raising=False)
 
 
 def test_backend_is_a_cli_choice():
@@ -58,7 +61,8 @@ def test_backend_is_a_cli_choice():
         (
             "crate://admin:pw@cluster.example.net:15432/?ssl=true",
             "Driver={PostgreSQL Unicode};Server=cluster.example.net;Port=15432;"
-            "Database=doc;Uid=admin;SSLmode=require;Pwd=pw;LFConversion=0;",
+            "Database=doc;Uid=admin;SSLmode=verify-full;pqopt={sslrootcert='system'};"
+            "Pwd=pw;LFConversion=0;",
         ),
         (
             "mssql://sa:pw@sql.example.org:1433/master"
@@ -157,7 +161,7 @@ def test_a_name_psqlodbc_cannot_be_given_is_refused(scheme, name):
         ("postgresql://u@h/d?sslmode=verify-full", "verify-full"),
         ("crate://u@h/", "prefer"),
         ("crate://u@h/?ssl=false", "prefer"),
-        ("crate://u@h/?ssl=true", "require"),
+        ("crate://u@h/?ssl=true", "verify-full"),
         ("crate://u@h/?sslmode=verify-ca", "verify-ca"),
     ],
 )
@@ -182,21 +186,152 @@ def test_pgsslmode_applies_where_the_uri_names_no_tls(monkeypatch, uri, mode):
     assert f";SSLmode={mode};" in odbc_uri_from_url(uri)
 
 
+@pytest.mark.parametrize("pgsslmode", ["verify-ca", "require", "prefer", "disable"])
+@pytest.mark.parametrize("verify", ["", "&verify_ssl_cert=false", "&verify_ssl_cert=0"])
+def test_cratedb_ssl_true_checks_the_certificate_as_its_client_does(
+    monkeypatch, pgsslmode, verify
+):
+    """The client checks the certificate and the host name, whatever PGSSLMODE says.
+
+    `verify_ssl_cert` reaches it from a URI as text, which it takes as true.
+    """
+    monkeypatch.setenv("PGSSLMODE", pgsslmode)
+    derived = odbc_uri_from_url(f"crate://u@h/?ssl=true{verify}")
+    assert ";SSLmode=verify-full;pqopt={sslrootcert='system'};" in derived
+
+
 @pytest.mark.parametrize(
-    ("pgsslmode", "mode"),
+    ("uri", "bundle", "expected"),
     [
-        ("verify-ca", "verify-ca"),
-        ("Verify-Full", "verify-full"),
-        ("require", "require"),
-        ("prefer", "require"),
-        ("allow", "require"),
-        ("disable", "require"),
+        ("crate://u@h/?ssl=true&ca_cert=/ca.pem", None, "/ca.pem"),
+        ("crate://u@h/?ssl=true&ca_cert=/ca.pem", "/bundle.pem", "/ca.pem"),
+        ("crate://u@h/?ssl=true", "/bundle.pem", "/bundle.pem"),
+        ("crate://u@h/?ssl=true", None, "system"),
+        ("crate://u@h/?sslmode=verify-full&ca_cert=/ca.pem", None, "/ca.pem"),
+        ("crate://u@h/?sslmode=verify-ca&ca_cert=/ca.pem", None, "/ca.pem"),
+        # libpq takes the system's CAs only to check the host name as well.
+        ("crate://u@h/?sslmode=verify-ca", None, None),
+        # Without a check, a CA would have libpq check the certificate after all.
+        ("crate://u@h/?sslmode=require&ca_cert=/ca.pem", None, None),
+        ("crate://u@h/?ca_cert=/ca.pem", None, None),
+        # libpq's own keywords, as psycopg takes them.
+        ("crate+psycopg://u@h:5432/doc?sslmode=verify-full", "/bundle.pem", None),
+        ("crate+psycopg://u@h:5432/doc?sslrootcert=/ca.pem", None, "/ca.pem"),
     ],
 )
-def test_cratedb_ssl_true_asks_for_at_least_require(monkeypatch, pgsslmode, mode):
-    """A weaker PGSSLMODE does not undo the URI's `ssl=true`; a stricter one stands."""
-    monkeypatch.setenv("PGSSLMODE", pgsslmode)
-    assert f";SSLmode={mode};" in odbc_uri_from_url("crate://u@h/?ssl=true")
+def test_cratedb_certificates_are_checked_with_the_cas_of_its_client(
+    monkeypatch, uri, bundle, expected
+):
+    """Its `ca_cert`, else the `REQUESTS_CA_BUNDLE` it reads, else the system's."""
+    if bundle:
+        monkeypatch.setenv("REQUESTS_CA_BUNDLE", bundle)
+    derived = odbc_uri_from_url(uri)
+    if expected is None:
+        assert "pqopt" not in derived
+    else:
+        assert f";pqopt={{sslrootcert='{expected}'}};" in derived
+
+
+@pytest.mark.parametrize(
+    ("query", "pqopt"),
+    [
+        ("gssencmode=require", "gssencmode='require'"),
+        ("channel_binding=require", "channel_binding='require'"),
+        (
+            "sslmode=verify-full&sslrootcert=/ca.pem&sslcrl=/crl.pem",
+            "sslcrl='/crl.pem' sslrootcert='/ca.pem'",
+        ),
+        (
+            "sslcert=/c.pem&sslkey=/k.pem&sslpassword=pw",
+            "sslcert='/c.pem' sslkey='/k.pem' sslpassword='pw'",
+        ),
+        (
+            "require_auth=scram-sha-256&krbsrvname=pg&gsslib=gssapi",
+            "gsslib='gssapi' krbsrvname='pg' require_auth='scram-sha-256'",
+        ),
+        ("ssl_min_protocol_version=TLSv1.3", "ssl_min_protocol_version='TLSv1.3'"),
+        (
+            "passfile=/pgpass&requirepeer=postgres",
+            "passfile='/pgpass' requirepeer='postgres'",
+        ),
+        # Quoted as libpq reads it, in the braces psqlodbc does not URL-decode.
+        (
+            "sslrootcert=/a%20b/it's%5Cx%7Dy%2B.pem",
+            r"sslrootcert='/a b/it\'s\\x}}y+.pem'",
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "scheme", ["postgresql", "postgresql+psycopg", "crate+psycopg", "postgres"]
+)
+def test_libpq_keywords_for_tls_and_signing_in_reach_its_libpq(scheme, query, pqopt):
+    """psqlodbc hands its `pqopt` to libpq, which reads them as psycopg's does."""
+    derived = odbc_uri_from_url(f"{scheme}://u@h:5432/d?{query}")
+    assert f";pqopt={{{pqopt}}};" in derived
+
+
+@pytest.mark.parametrize(
+    ("uri", "pgsslmode", "pgsslrootcert", "mode"),
+    [
+        ("postgresql://u@h/d?sslrootcert=system", None, None, "verify-full"),
+        ("postgresql://u@h/d", None, "system", "verify-full"),
+        # As libpq, which refuses a weaker one.
+        ("postgresql://u@h/d?sslrootcert=system", "require", None, "require"),
+        (
+            "postgresql://u@h/d?sslrootcert=system&sslmode=verify-ca",
+            None,
+            None,
+            "verify-ca",
+        ),
+        ("postgresql://u@h/d?sslrootcert=/ca.pem", None, "system", "prefer"),
+    ],
+)
+def test_the_system_cas_ask_for_verify_full_as_in_libpq(
+    monkeypatch, uri, pgsslmode, pgsslrootcert, mode
+):
+    """libpq's default mode with `sslrootcert=system`, where psqlodbc's is `disable`."""
+    if pgsslmode:
+        monkeypatch.setenv("PGSSLMODE", pgsslmode)
+    if pgsslrootcert:
+        monkeypatch.setenv("PGSSLROOTCERT", pgsslrootcert)
+    assert f";SSLmode={mode};" in odbc_uri_from_url(uri)
+
+
+@pytest.mark.parametrize(
+    ("uri", "keywords"),
+    [
+        (
+            "crate://u@h/?ssl=true&cert_file=/c.pem&key_file=/k.pem",
+            "'cert_file', 'key_file'",
+        ),
+        ("mysql://u:p@h/d?ssl_ca=/ca.pem", "'ssl_ca'"),
+        (
+            "mysql+pymysql://u:p@h/d?ssl_verify_cert=true&ssl_verify_identity=true",
+            "'ssl_verify_cert', 'ssl_verify_identity'",
+        ),
+        ("mysql+pymysql://u:p@h/d?ssl_disabled=true", "'ssl_disabled'"),
+        ("mysql+mysqldb://u:p@h/d?ssl_mode=VERIFY_IDENTITY", "'ssl_mode'"),
+        ("mysql+mysqlconnector://u:p@h/d?tls_versions=TLSv1.3", "'tls_versions'"),
+        (
+            "mysql+mysqlconnector://u:p@h/d?auth_plugin=mysql_clear_password",
+            "'auth_plugin'",
+        ),
+        ("mysql+pymysql://u:p@h/d?server_public_key=k", "'server_public_key'"),
+        (
+            "mysql+mysqlconnector://u:p@h/d?krb_service_principal=x",
+            "'krb_service_principal'",
+        ),
+        ("mysql+mysqlconnector://u:p@h/d?openid_token_file=/t", "'openid_token_file'"),
+        ("mariadb://u:p@h/d?ssl=true", "'ssl'"),
+    ],
+)
+def test_tls_or_signing_in_the_string_cannot_carry_is_refused(uri, keywords):
+    """The ODBC driver would connect without the protection the URI asks for."""
+    with pytest.raises(
+        ValidationError,
+        match=f"query sets {keywords}, for TLS or for signing in.*--sql-odbc-uri",
+    ):
+        odbc_uri_from_url(uri)
 
 
 @pytest.mark.parametrize(
@@ -342,6 +477,9 @@ def test_several_hosts_are_refused(uri):
         ("mysql://u:p@h/d?read_default_group=other", "'read_default_group'"),
         ("mysql://u:p@h/d?option_files=/etc/my.cnf", "'option_files'"),
         ("mysql+mysqlconnector://:p@h/d?username=admin", "'username'"),
+        ("mysql+mysqlconnector://u:p@h/d?password1=other", "'password1'"),
+        ("mysql+mysqlconnector://u:p@h/d?dns_srv=true", "'dns_srv'"),
+        ("mysql+pymysql://u:p@h/d?named_pipe=true", "'named_pipe'"),
         pytest.param(
             "mssql://u:p@h/d?odbc_connect=DSN%3Dother",
             "'odbc_connect'",
@@ -384,6 +522,11 @@ def test_a_query_that_connects_elsewhere_is_refused(uri, keywords):
         "postgresql://u:p@h/d?connect_timeout=5&application_name=x",
         "crate://u:p@h/?schema=other&timeout=5",
         "mysql://u:p@h/d?charset=utf8mb4",
+        "crate://u:p@h/?ssl=true&ssl_relax_minimum_version=true",
+        (
+            "mssql://u:p@h/d?Encrypt=strict&TrustServerCertificate=no"
+            "&HostNameInCertificate=db.example&ServerCertificate=/c.pem"
+        ),
         "mssql://u:p@h/d?TrustServerCertificate=yes&UID=u",
         # pyodbc reads only the lower-case `dsn` and `database` as its own.
         "mssql://u:p@h/d?DSN=x&Database=d",

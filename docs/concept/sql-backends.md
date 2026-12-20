@@ -223,15 +223,32 @@ with it and the ODBC driver read without it: `user`, `password`, `dbname`,
 Server, and a few others. Give the user, password, host and database in the URI
 itself, and anything else in the whole connection string with `--sql-odbc-uri`.
 
+A URI whose query string asks for TLS or a way of signing in that the string cannot
+carry is refused as well, as the ODBC driver would connect without it: any MySQL
+parameter that starts with `ssl` or `tls` (`ssl_ca`, `ssl_verify_cert`, `ssl_mode`,
+`tls_versions`, ...), MySQL's `auth_plugin`, `server_public_key` and the like, and
+the `cert_file` and `key_file` of a CrateDB client certificate.
+
 For PostgreSQL and CrateDB:
 
 - TLS is asked for as libpq would ask for it. The URI's `sslmode` comes first, that
-  of a `cratedb://` URI included. A `crate://` URI's `ssl=true` asks for at least
-  `SSLmode=require`, so a `PGSSLMODE` of `verify-ca` or `verify-full` stands.
-  Without either, the string takes `PGSSLMODE` from the environment, or else has
-  `SSLmode=prefer`: TLS where the server offers it. A mode goes to the driver in
-  lower case, and one libpq does not know is refused, since psqlodbc before
-  18.00.0007 reads a mode in another case, and most it does not know, as `disable`.
+  of a `cratedb://` URI included. A `crate://` URI's `ssl=true` asks for
+  `SSLmode=verify-full`, as its client checks the certificate and the host name, with
+  the CAs in its `ca_cert`, else in `REQUESTS_CA_BUNDLE`, else the system's
+  (`sslrootcert=system`, which needs libpq 16 or later under the driver). Its
+  `verify_ssl_cert` reaches the client as text, which it takes as true. Without
+  either, the string takes `PGSSLMODE` from the environment, or else has
+  `SSLmode=prefer`: TLS where the server offers it, or `verify-full` where
+  `sslrootcert` is `system`, as in libpq. A mode goes to the driver in lower case,
+  and one libpq does not know is refused, since psqlodbc before 18.00.0007 reads a
+  mode in another case, and most it does not know, as `disable`.
+- libpq's parameters for TLS, GSSAPI encryption and signing in (`sslrootcert`,
+  `sslcert`, `sslkey`, `sslcrl`, `channel_binding`, `gssencmode`, `require_auth`,
+  `krbsrvname`, `passfile`, ...) reach the libpq under the driver as they reach
+  psycopg's, in the driver's `pqopt`:
+  `postgresql://u@host/db?sslmode=verify-full&sslrootcert=/ca.pem` gives
+  `SSLmode=verify-full;pqopt={sslrootcert='/ca.pem'};`. A parameter that libpq does
+  not know fails the connection.
 - A host and port in a PostgreSQL URI's query string (`?host=db&port=6432`,
   `?host=db:6432`, or a socket directory) are where the driver connects. Several
   hosts, in the query string or before the path (`postgresql://u@a,b/db`), need
@@ -242,8 +259,6 @@ For PostgreSQL and CrateDB:
   text (`1048576` by default), so that the driver describes long text at its length.
 - A user or database name the driver may read as another, which is one with a `;` or
   with a `{` at its start, is refused.
-- The URI's `sslrootcert`, `sslcert`, `sslkey` and `sslcrl` do not reach the driver.
-  Name the files in `PGSSLROOTCERT`, `PGSSLCERT`, `PGSSLKEY` and `PGSSLCRL`.
 
 Two overrides cover everything else:
 

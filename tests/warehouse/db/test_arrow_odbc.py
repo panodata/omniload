@@ -18,6 +18,7 @@ from omniload.source.sql_database.arrow_odbc import (
     ArrowOdbcTableLoader,
     register,
 )
+from omniload.source.sql_database.odbc import odbc_uri_from_url
 from tests.util import invoke_ingest_command
 from tests.util.common import get_random_string
 from tests.util.db import get_query_result
@@ -324,6 +325,37 @@ def test_postgresql_text_of_another_order_is_no_incremental_key(
     cursor = dlt.sources.incremental("val")
     with pytest.raises(Exception, match="'val' loads as text"):
         batches(postgresql, "public", "ordered_keys", incremental=cursor, **options)
+
+
+@needs_psqlodbc
+@pytest.mark.parametrize(
+    ("method", "connects"), [("scram-sha-256", True), ("password", False)]
+)
+def test_postgresql_a_sign_in_requirement_reaches_libpq(postgresql, method, connects):
+    """The URI's `require_auth` goes to psqlodbc's libpq, as to psycopg's.
+
+    The server asks for SCRAM, so a requirement of a cleartext password fails both.
+    """
+    import arrow_odbc
+
+    uri = sa.make_url(postgresql).update_query_dict({"require_auth": method})
+
+    def through_the_dialect():
+        with sa.create_engine(uri, poolclass=sa.NullPool).connect() as conn:
+            return conn.exec_driver_sql("SELECT 1").scalar()
+
+    def through_odbc():
+        conn = arrow_odbc.connect(odbc_uri_from_url(uri))
+        return next(iter(conn.read_arrow_batches("SELECT 1"))).column(0)[0].as_py()
+
+    if connects:
+        assert through_the_dialect() == through_odbc() == 1
+    else:
+        refused = "authentication method requirement"
+        with pytest.raises(sa.exc.OperationalError, match=refused):
+            through_the_dialect()
+        with pytest.raises(arrow_odbc.Error, match=refused):
+            through_odbc()
 
 
 @needs_mssql
