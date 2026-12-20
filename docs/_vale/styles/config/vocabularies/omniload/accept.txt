@@ -31,6 +31,7 @@ Microsoft SQL Server
 SQLAlchemy
 ingest
 SAP
+date_updated
 updated_at
 Rudderstack
 deduplicated
@@ -62,6 +63,7 @@ Apprise
 cron
 ntfy
 [Uu]pserts?
+[Ss]ubtasks?
 [Pp]odman
 uv
 uvx

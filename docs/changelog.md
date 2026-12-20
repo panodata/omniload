@@ -8,6 +8,20 @@
   for `ibm-db`.
 - OCI: Included the Apache Pulsar mq-bridge plugin through `omniload[full,pulsar]`
   on both image architectures.
+- Kafka: Made the mq-bridge Kafka source (`kafka+mqb://`) canonical with its
+  `format=json` and `format=text` payload layouts, replacing the native source as
+  the recommended connector. Empty payloads and non-JSON messages no longer stall
+  consumption, and the Kafka page maps the native options to mq-bridge
+  equivalents. Legacy connection options fail with a pointer to that table,
+  and `consumer_options` keeps dotted librdkafka setting names intact. Binary
+  payloads are documented as unsupported. The native `kafka://` source remains
+  available for jobs that need its event layouts or the Kafka key and timestamp.
+- Facebook Ads: Honour `--interval-start` and `--interval-end` on `campaigns`
+  and `leads` through their dlt incremental, including an end without a start,
+  keeping older rows in newest-first responses and bounding the end date.
+  Campaigns no longer rely on the undocumented `updated_since` parameter, and
+  `leads` reads its ads without date bounds so leads of ads changed outside the
+  interval are not missed.
 - Documentation: Expanded installation guidance into its own section with
   PyPI package and container variants, covering both Docker and Podman.
 - Monday.com: Honour `--interval-start` and `--interval-end` on `boards` and
