@@ -81,6 +81,13 @@ Guidelines for any project.
   ## References
   - GH-xxx
   ```
+- Add an entry to `docs/changelog.md` under `## Unreleased` for features and
+  important user-visible changes, adhering to the [Keep a Changelog] conventions.
+  Prefix the past-tense summary with the affected area,
+  e.g. `Core: ...`, `SQL: ...`, `Oracle: ...`, `Masking: ...`, or
+  `Security: ...`; the list is not exhaustive. Do not add entries for minor
+  changes or refactorings, but _do_ add entries for bugfixes.
+  Example format: `Area: Past-tense summary`.
 
 ### Programming Anything
 
@@ -293,12 +300,6 @@ tests/rsync/               Rsync connector tests
   category's index. For features, add a page or section under `docs/feature`.
 - Verify documentation with `poe docs-html`. Run `poe docs-lint` for prose and
   `poe docs-linkcheck` when changing links.
-- Add an entry to `docs/changelog.md` under `## in progress` for features and
-  important user-visible changes. Prefix the past-tense summary with the affected area,
-  e.g. `Core: ...`, `SQL: ...`, `Oracle: ...`, `Masking: ...`, or
-  `Security: ...`; the list is not exhaustive. Do not add entries for minor
-  changes or refactorings, but _do_ add entries for bugfixes.
-  Example format: `Area: Past-tense summary`.
 - Do not hand-edit generated files under `docs/_build` or `dist`.
 - Do not forget to populate `docs/redirects/__init__.py` about all relocations
   accordingly, when possible.
@@ -337,6 +338,7 @@ tests/rsync/               Rsync connector tests
 [Conventional Commits]: https://www.conventionalcommits.org/en/v1.0.0/
 [dlt]: https://github.com/dlt-hub/dlt
 [dlt-filesystem]: https://github.com/dlt-contrib/dlt-filesystem
+[Keep a Changelog]: https://keepachangelog.com/en/1.1.0/
 [PyPI]: https://pypi.org/
 [uv]: https://docs.astral.sh/uv/
 [Vale]: https://vale.sh/docs/install
