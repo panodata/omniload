@@ -6,22 +6,35 @@
 Copy data between any source and any destination.
 :::
 
-omniload is a polyglot data loader built on [dlt]. It turns a source URI, a
-source table, and a destination URI into one repeatable load, from the command
-line or from Python.
-
-omniload provides the loading strategies built on [dlt]:
-{ref}`incremental loading <incremental-loading>`, which updates a destination
-from new or changed rows, and {ref}`change data capture (CDC)
-<change-data-capture>`, which mirrors a SQL source table including deletions.
-See {ref}`Loading strategies <loading-strategies>` to choose between them.
+omniload moves data from one place to another. Tell it where your data already
+lives, such as a table in a database, an online service like Stripe, or a
+folder of CSV files, and where you want a copy, such as a data warehouse,
+another database, or a local DuckDB file. It reads the selected data and
+writes it to the destination, so you can repeat the same transfer whenever
+you need fresh data.
 
 [![Patchwork of omniload connector grids for API, database, filesystem, stream, and format connectors](media/connector-patchwork.webp){.landing-hero}](connect/index.md)
 
 ## Why omniload
 
+omniload is a polyglot data loader built on dlt. It turns a source URI, a
+source table, and a destination URI into one repeatable load, from the command
+line or from Python.
+
+omniload provides the major loading strategies from [dlt]:
+{ref}`incremental loading <incremental-loading>`, which updates a destination
+from new or changed rows, and {ref}`change data capture (CDC)
+<change-data-capture>`, which mirrors a SQL source table including deletions.
+See {ref}`Loading strategies <loading-strategies>` to choose between them.
+
 ::::{grid} 1 2 2 3
 :gutter: 3
+
+:::{grid-item-card} ETL in a box
+Get connectors, incremental loading, transforms, and notifications in one
+install with `omniload[full]` and in one container image, without assembling a
+pipeline stack.
+:::
 
 :::{grid-item-card} One request, any connector
 Address sources and destinations by URI. Databases, SaaS APIs, filesystems,
@@ -146,6 +159,7 @@ the way down. Kudos.
 :maxdepth: 1
 :hidden:
 start/index
+install/index
 concept/index
 feature/index
 tutorials/index
@@ -166,7 +180,6 @@ deploy/index
 :hidden:
 :glob:
 contribute/index
-decisions/*
 changelog
 contributors
 backlog
