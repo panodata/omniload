@@ -87,7 +87,7 @@ Guidelines for any project.
   e.g. `Core: ...`, `SQL: ...`, `Oracle: ...`, `Masking: ...`, or
   `Security: ...`; the list is not exhaustive. Do not add entries for minor
   changes or refactorings, but _do_ add entries for bugfixes.
-  Example format: `Area: Past-tense summary`.
+  Example format: `*Area:* Past-tense summary`.
 
 ### Programming Anything
 
