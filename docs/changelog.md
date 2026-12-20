@@ -33,10 +33,10 @@
   `verify_ca`, to be refused with every SQL backend and for `query:` sources. It
   connected over plain HTTP and sent the password unencrypted.
 - SQL: Fixed the ODBC connection string `--sql-backend adbcbridge` derives from a
-  PostgreSQL URI to honour a host and port in the query string. Several hosts are
-  refused and need `--sql-odbc-uri`. For PostgreSQL and CrateDB, the driver on
-  Windows no longer changes newlines in text, and a user or database name the driver
-  would read as another is refused.
+  PostgreSQL URI to honour a host and port in the query string. Several hosts, there
+  or before the path, are refused and need `--sql-odbc-uri`. For PostgreSQL and
+  CrateDB, the driver on Windows no longer changes newlines in text, and a user or
+  database name the driver would read as another is refused.
 - Documentation: Restructured the handbook around section landing pages, a new
   "How omniload works" concept page, separate installation and deployment
   sections, and a refreshed tutorial set.

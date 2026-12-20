@@ -225,7 +225,8 @@ For PostgreSQL and CrateDB:
   18.00.0007 reads a mode in another case, and most it does not know, as `disable`.
 - A host and port in a PostgreSQL URI's query string (`?host=db&port=6432`,
   `?host=db:6432`, or a socket directory) are where the driver connects. Several
-  hosts need `--sql-odbc-uri`.
+  hosts, in the query string or before the path (`postgresql://u@a,b/db`), need
+  `--sql-odbc-uri`.
 - `LFConversion=0` keeps the driver on Windows from turning each newline of a text
   value into two characters.
 - `arrow_odbc` adds `MaxLongVarcharSize` and `MaxVarcharSize`, at the size limit of

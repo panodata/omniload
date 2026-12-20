@@ -299,10 +299,19 @@ def test_a_host_in_the_query_string_is_where_the_driver_connects(uri, server):
     assert f";Server={server};" in odbc_uri_from_url(uri)
 
 
-@pytest.mark.parametrize("query", ["host=a,b", "host=a:1&host=b:2", "host=a&port=1,2"])
-def test_several_hosts_are_refused(query):
-    with pytest.raises(ValidationError, match="--sql-odbc-uri"):
-        odbc_uri_from_url(f"postgresql://u@/d?{query}")
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "postgresql://u@/d?host=a,b",
+        "postgresql://u@/d?host=a:1&host=b:2",
+        "postgresql://u@/d?host=a&port=1,2",
+        "postgresql://u@a,b/d",
+        "postgresql://u@a,b:6432/d",
+    ],
+)
+def test_several_hosts_are_refused(uri):
+    with pytest.raises(ValidationError, match="several hosts.*--sql-odbc-uri"):
+        odbc_uri_from_url(uri)
 
 
 def test_an_unknown_scheme_asks_for_an_explicit_odbc_uri():

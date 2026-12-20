@@ -250,7 +250,7 @@ def _postgresql_address(url: URL, backend_name: str) -> tuple[str, int | str | N
     """
     host = _query_value(url, "host")
     port = _query_value(url, "port")
-    if "," in (host or "") + (port or ""):
+    if "," in (host or "") + (port or "") + (url.host or ""):
         raise ValidationError(
             f"The '{backend_name}' SQL backend cannot derive an ODBC connection string "
             "for several hosts. Pass the ODBC connection string explicitly with "
