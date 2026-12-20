@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 240" width="720" height="240" role="img" aria-labelledby="title desc">
+  <title id="title">Proposal 09: Omni Wordmark</title>
+  <desc id="desc">A custom logotype where the first letter o is a gradient ring followed by mniload.</desc>
+  <defs>
+    <linearGradient id="p09-o" x1="166" y1="104" x2="232" y2="170" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#14B8A6"/>
+      <stop offset="0.5" stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#7C3AED"/>
+    </linearGradient>
+  </defs>
+  <rect width="720" height="240" rx="24" fill="#FFFFFF"/>
+  <rect x="1" y="1" width="718" height="238" rx="23" fill="none" stroke="#E2E8F0" stroke-width="2"/>
+
+  <circle cx="198" cy="137" r="27" fill="none" stroke="url(#p09-o)" stroke-width="14"/>
+  <text x="247" y="163" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="76" font-weight="700" letter-spacing="-4" fill="#0B1220">mniload</text>
+  <text x="167" y="203" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="600" letter-spacing="2.2" fill="#64748B">ANY SOURCE · ANY DESTINATION</text>
+</svg>

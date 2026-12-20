@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 240" width="720" height="240" role="img" aria-labelledby="title desc">
+  <title id="title">Proposal 05: Launch Tile</title>
+  <desc id="desc">A blue-violet rounded tile with a white open ring and an arrow launching to the right next to the omniload wordmark.</desc>
+  <defs>
+    <linearGradient id="p05-tile" x1="114" y1="64" x2="226" y2="176" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7C3AED"/>
+      <stop offset="1" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+  <rect width="720" height="240" rx="24" fill="#FFFFFF"/>
+  <rect x="1" y="1" width="718" height="238" rx="23" fill="none" stroke="#E2E8F0" stroke-width="2"/>
+
+  <g transform="translate(24 0)">
+    <rect x="114" y="64" width="112" height="112" rx="30" fill="url(#p05-tile)"/>
+    <path d="M175.8 133.2 A23 23 0 1 1 175.8 106.8" fill="none" stroke="#FFFFFF" stroke-width="10.5" stroke-linecap="round"/>
+    <path d="M157 120 H194" fill="none" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round"/>
+    <path d="M190 108 L206 120 L190 132 Z" fill="#FFFFFF"/>
+  </g>
+
+  <text x="276" y="134" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="58" font-weight="700" letter-spacing="-2.4" fill="#0B1220">omniload</text>
+  <text x="280" y="172" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="600" letter-spacing="2.1" fill="#64748B">ANY SOURCE · ANY DESTINATION</text>
+</svg>

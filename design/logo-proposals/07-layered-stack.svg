@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 240" width="720" height="240" role="img" aria-labelledby="title desc">
+  <title id="title">Proposal 07: Layered Stack</title>
+  <desc id="desc">Three isometric data layers in blue, violet, and teal with a downward loading chevron on the bottom layer next to the omniload wordmark.</desc>
+  <rect width="720" height="240" rx="24" fill="#FFFFFF"/>
+  <rect x="1" y="1" width="718" height="238" rx="23" fill="none" stroke="#E2E8F0" stroke-width="2"/>
+
+  <g transform="translate(24 0)">
+    <g transform="translate(170 78) scale(1 0.36) rotate(45)">
+      <rect x="-39" y="-39" width="78" height="78" rx="18" fill="#3B82F6"/>
+    </g>
+    <g transform="translate(170 120) scale(1 0.36) rotate(45)">
+      <rect x="-39" y="-39" width="78" height="78" rx="18" fill="#7C3AED"/>
+    </g>
+    <g transform="translate(170 162) scale(1 0.36) rotate(45)">
+      <rect x="-39" y="-39" width="78" height="78" rx="18" fill="#14B8A6"/>
+    </g>
+    <path d="M170 151 V164" fill="none" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M159 156 L170 167 L181 156" fill="none" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <text x="276" y="134" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="58" font-weight="700" letter-spacing="-2.4" fill="#0B1220">omniload</text>
+  <text x="280" y="172" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="600" letter-spacing="2.1" fill="#64748B">ANY SOURCE · ANY DESTINATION</text>
+</svg>

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 240" width="720" height="240" role="img" aria-labelledby="title desc">
+  <title id="title">Proposal 02: Endless Loop</title>
+  <desc id="desc">A smooth gradient infinity loop next to the omniload wordmark.</desc>
+  <defs>
+    <linearGradient id="p02-loop" x1="112" y1="96" x2="230" y2="144" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#14B8A6"/>
+      <stop offset="0.5" stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#7C3AED"/>
+    </linearGradient>
+  </defs>
+  <rect width="720" height="240" rx="24" fill="#FFFFFF"/>
+  <rect x="1" y="1" width="718" height="238" rx="23" fill="none" stroke="#E2E8F0" stroke-width="2"/>
+
+  <g transform="translate(24 0)">
+    <path d="M170 120 C154 93 116 91 116 120 C116 149 154 147 170 120 C186 93 224 91 224 120 C224 149 186 147 170 120 Z" fill="none" stroke="url(#p02-loop)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="170" cy="120" r="5" fill="#FFFFFF"/>
+  </g>
+
+  <text x="276" y="134" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="58" font-weight="700" letter-spacing="-2.4" fill="#0B1220">omniload</text>
+  <text x="280" y="172" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="600" letter-spacing="2.1" fill="#64748B">ANY SOURCE · ANY DESTINATION</text>
+</svg>

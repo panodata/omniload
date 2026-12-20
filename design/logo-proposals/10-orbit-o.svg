@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 240" width="720" height="240" role="img" aria-labelledby="title desc">
+  <title id="title">Proposal 10: Orbit O</title>
+  <desc id="desc">A thick gradient circular arrow with an open ring gap next to the omniload wordmark.</desc>
+  <defs>
+    <linearGradient id="p10-orbit" x1="128" y1="76" x2="216" y2="164" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#14B8A6"/>
+      <stop offset="0.55" stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#7C3AED"/>
+    </linearGradient>
+  </defs>
+  <rect width="720" height="240" rx="24" fill="#FFFFFF"/>
+  <rect x="1" y="1" width="718" height="238" rx="23" fill="none" stroke="#E2E8F0" stroke-width="2"/>
+
+  <g transform="translate(24 0)">
+    <path d="M208.1 142 A44 44 0 1 1 201.1 88.9" fill="none" stroke="url(#p10-orbit)" stroke-width="15" stroke-linecap="round"/>
+    <path d="M189.1 98.1 L213.1 100.9 L210.3 76.9 Z" fill="#7C3AED"/>
+  </g>
+
+  <text x="276" y="134" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="58" font-weight="700" letter-spacing="-2.4" fill="#0B1220">omniload</text>
+  <text x="280" y="172" font-family="'Avenir Next', Avenir, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="600" letter-spacing="2.1" fill="#64748B">ANY SOURCE · ANY DESTINATION</text>
+</svg>
