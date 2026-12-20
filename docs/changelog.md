@@ -2,6 +2,8 @@
 
 ## in progress
 
+- Documentation: Defined the connector and ecosystem taxonomy and mapped its
+  categories and related topics to the connector catalog.
 - Kafka: Made the mq-bridge Kafka source (`kafka+mqb://`) canonical with its
   `format=json` and `format=text` payload layouts, replacing the native source as
   the recommended connector. Empty payloads and non-JSON messages no longer stall
