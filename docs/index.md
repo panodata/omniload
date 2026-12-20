@@ -71,7 +71,8 @@ See the [Connectors](connect/index.md) page for the full list.
 omniload also includes these features:
 
 - **SQL backends.** Read SQL sources with SQLAlchemy, PyArrow, ConnectorX, or
-  adbcbridge over ODBC. See [SQL backends](concept/sql-backends.md).
+  adbcbridge and arrow-odbc over ODBC. See
+  [SQL backends](concept/sql-backends.md).
 - **Incremental loading.** Update the destination with `replace`, `append`,
   `merge`, `delete+insert`, `scd2`, or `upsert`. See
   [Incremental loading](concept/incremental-loading.md).
