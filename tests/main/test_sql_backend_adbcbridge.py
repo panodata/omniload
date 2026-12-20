@@ -337,8 +337,12 @@ def test_several_hosts_are_refused(uri):
         ("mysql://u:p@h/d?read_default_file=/etc/my.cnf", "'read_default_file'"),
         ("mysql://u:p@h/d?read_default_group=other", "'read_default_group'"),
         ("mysql://u:p@h/d?option_files=/etc/my.cnf", "'option_files'"),
+        ("mysql+mysqlconnector://:p@h/d?username=admin", "'username'"),
         ("mssql://u:p@h/d?odbc_connect=DSN%3Dother", "'odbc_connect'"),
         ("mssql://u:p@h/d?dsn=other", "'dsn'"),
+        ("mssql://u:p@/d?host=other", "'host'"),
+        ("mssql://u:p@h?database=other", "'database'"),
+        ("mssql://u:p@h/d?user=admin&password=other", "'password', 'user'"),
     ],
 )
 def test_a_query_that_connects_elsewhere_is_refused(uri, keywords):

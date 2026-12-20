@@ -831,12 +831,21 @@ def test_an_engine_without_an_address_is_refused(driver):
     assert conn.uri is None
 
 
-def test_an_mssql_uri_whose_query_names_the_connection_is_refused_for_it(driver):
-    """Without a host, as `odbc_connect` goes, it is not taken for an access token."""
+@pytest.mark.parametrize(
+    ("uri", "keyword"),
+    [
+        ("mssql+pyodbc:///?odbc_connect=DSN%3Dshop", "odbc_connect"),
+        ("mssql+pyodbc://u:p@/shop?host=remote", "host"),
+    ],
+)
+def test_an_mssql_uri_whose_query_names_the_connection_is_refused_for_it(
+    driver, uri, keyword
+):
+    """Without a host, it is not taken for an access token, nor read from localhost."""
     conn = driver()
     reader = loader({"id": sa.Integer}, "mssql")
-    reader.engine.url = sa.make_url("mssql+pyodbc:///?odbc_connect=DSN%3Dshop")
-    with pytest.raises(ValidationError, match="query sets 'odbc_connect'"):
+    reader.engine.url = sa.make_url(uri)
+    with pytest.raises(ValidationError, match=f"query sets '{keyword}'"):
         list(reader.load_rows())
     assert conn.uri is None
 

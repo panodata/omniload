@@ -218,8 +218,9 @@ A URI whose query string names another user, password, server or database than t
 rest of the URI is refused, as SQLAlchemy would reflect with it and the ODBC driver
 read without it: `user`, `password`, `dbname`, `service` or `hostaddr` for
 PostgreSQL, `username`, `password` or `servers` for CrateDB, `user`, `password` or
-`db` for MySQL, `odbc_connect` or `dsn` for SQL Server, and a few others. Name them
-in the URI itself, or give the connection string with `--sql-odbc-uri`.
+`db` for MySQL, `host`, `user`, `password`, `database`, `odbc_connect` or `dsn` for
+SQL Server, and a few others. Name them in the URI itself, or give the connection
+string with `--sql-odbc-uri`.
 
 For PostgreSQL and CrateDB:
 

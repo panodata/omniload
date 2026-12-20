@@ -65,8 +65,11 @@ OVERRIDING_KEYWORDS: dict[str, tuple[str, ...]] = {
         "read_default_group",
         "unix_socket",
         "user",
+        "username",
     ),
-    "mssql": ("dsn", "odbc_connect"),
+    # pyodbc's dialect turns these into `Server`, `Database`, `UID` and `PWD`, or a
+    # DSN; its other query keys reach the driver as they stand, as they do here.
+    "mssql": ("database", "dsn", "host", "odbc_connect", "password", "user"),
 }
 
 #: The TLS modes libpq knows. psqlodbc before 18.00.0007 reads one of these in another
