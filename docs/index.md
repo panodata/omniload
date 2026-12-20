@@ -186,7 +186,6 @@ deploy/index
 :hidden:
 :glob:
 contribute/index
-decisions/*
 changelog
 contributors
 backlog
