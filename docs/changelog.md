@@ -2,7 +2,7 @@
 
 ## in progress
 
-- Documentation: Added OpenGraph preview cards with the new Flow Chevrons logo
+- Documentation: Added OpenGraph preview cards with the new Omni Hub logo
   so link embeds render with a large image on Signal, Telegram, and Discourse.
 - Documentation: Restructured the handbook around section landing pages, a new
   "How omniload works" concept page, separate installation and deployment

@@ -158,8 +158,8 @@ ogp_description_length = 300
 ogp_site_name = "omniload"
 ogp_image = "_static/social/omniload.jpg"
 ogp_image_alt = (
-    "omniload logo with three blue, violet, and teal chevrons above the connector "
-    "categories API, database, filesystem, stream, and format"
+    "omniload logo with six colored connector nodes around a central hub above the "
+    "connector categories API, database, filesystem, stream, and format"
 )
 ogp_use_first_image = False
 ogp_type = "website"
