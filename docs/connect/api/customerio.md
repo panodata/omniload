@@ -1,3 +1,5 @@
+(customerio)=
+
 # Customer\.io
 
 [Customer.io](https://customer.io/) is a customer engagement platform that enables businesses to send automated messages across email, push, SMS, and more.

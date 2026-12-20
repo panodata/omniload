@@ -1,3 +1,5 @@
+(socrata)=
+
 # Socrata
 
 [Socrata](https://dev.socrata.com/) is an open data platform used by governments and organizations to publish and share public datasets. The platform powers thousands of open data portals worldwide, including data.gov and many city, state, and federal government sites.

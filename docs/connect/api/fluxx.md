@@ -1,3 +1,5 @@
+(fluxx)=
+
 # Fluxx
 
 [Fluxx](https://www.fluxx.io/) is a cloud-based grants management platform designed to streamline and automate the entire grantmaking process for foundations, corporations, governments, and other funding organizations.
@@ -297,6 +299,20 @@ Each resource contains numerous fields. You can:
 2. **Select specific fields**: Use colon syntax (e.g., `grant_request:id,name,amount_requested`)
 
 The field selection feature is particularly useful for large resources like `grant_request` which has over 300 fields.
+
+### Date intervals
+
+A full load without `--interval-start`/`--interval-end` replaces the destination
+table. Supplying an interval filters returned items on `updated_at`, falling
+back to `created_at`, and loads the result as a merge keyed by `id`. This keeps
+rows outside the requested interval in the table; an interval that matches no
+items leaves the table unchanged. A date-only interval end covers the whole
+day, and items without a usable timestamp are kept.
+
+Field selection via `resource:id,name` requests the timestamp columns for
+filtering but does not add them to the loaded columns unless you select them.
+Resources that have neither `updated_at` nor `created_at` refuse an interval
+with a validation error instead of ignoring it.
 
 ## Authentication
 

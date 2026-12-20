@@ -1,3 +1,5 @@
+(clickhouse)=
+
 # ClickHouse
 ClickHouse is a fast, open-source, column-oriented database management system that allows for high performance data ingestion and querying.
 

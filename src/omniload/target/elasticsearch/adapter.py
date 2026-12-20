@@ -1,11 +1,16 @@
 """Elasticsearch destination helpers"""
 
 import logging
-from typing import Any, Dict, Iterator, Set
+from typing import Any, Dict, Iterator
 from urllib.parse import urlparse
 
 import dlt
 from dlt.common import json
+from dlt.common.storages.exceptions import CurrentLoadPackageStateNotAvailable
+from dlt.common.storages.load_package import (
+    commit_load_package_state,
+    destination_state,
+)
 from elasticsearch import Elasticsearch
 from elasticsearch.helpers import bulk
 
@@ -13,7 +18,29 @@ from elasticsearch.helpers import bulk
 logging.getLogger("elasticsearch.transport").setLevel(logging.WARNING)
 logging.getLogger("elastic_transport.transport").setLevel(logging.WARNING)
 
-_cleared_indices: Set[str] = set()
+#: Index names already cleared by a replace load, kept in the load package's
+#: destination state so a resumed package remembers what it deleted.
+_REPLACED_STATE_KEY = "elasticsearch_replaced_indices"
+
+#: Bookkeeping for direct destination calls outside a dlt load package, where
+#: there is no load package state to hold or commit it.
+_standalone_replaced_indices: Dict[str, bool] = {}
+
+
+def _replaced_indices() -> Dict[str, bool]:
+    """Return the indices already cleared in the current load package."""
+    try:
+        return destination_state().setdefault(_REPLACED_STATE_KEY, {})
+    except CurrentLoadPackageStateNotAvailable:
+        return _standalone_replaced_indices
+
+
+def _commit_replaced_indices() -> None:
+    """Persist the replace bookkeeping, if a load package state is available."""
+    try:
+        commit_load_package_state()
+    except CurrentLoadPackageStateNotAvailable:
+        pass
 
 
 def process_file_items(file_path: str) -> Iterator[Dict[str, Any]]:
@@ -43,6 +70,10 @@ def process_iterable_items(items: Any) -> Iterator[Dict[str, Any]]:
     loader_file_format="typed-jsonl",
     batch_size=1000,
     naming_convention="snake_case",
+    # Replace must delete the index before any of its batches. Keep every load job
+    # of a run in one worker so that ordering holds; the cleared-index bookkeeping
+    # itself lives in the load package state, so a retried package still knows.
+    loader_parallelism_strategy="sequential",
 )
 def elasticsearch_insert(
     items, table, connection_string: str = dlt.secrets.value
@@ -95,14 +126,27 @@ def elasticsearch_insert(
 
     # Get index name from table metadata
     index_name = table["name"]
+    write_disposition = table.get("write_disposition") or "append"
+    if isinstance(write_disposition, dict):
+        write_disposition = write_disposition.get("disposition", "append")
 
     # Connect to Elasticsearch
     client = Elasticsearch(**es_config)
 
-    if index_name not in _cleared_indices:
-        if client.indices.exists(index=index_name):
-            client.indices.delete(index=index_name)
-        _cleared_indices.add(index_name)
+    if write_disposition == "replace":
+        replaced = _replaced_indices()
+        if index_name not in replaced:
+            if client.indices.exists(index=index_name):
+                client.indices.delete(index=index_name)
+            replaced[index_name] = True
+            # Commit right after the delete: a resumed load package must not clear
+            # the index a second time, even if the rest of this load is retried.
+            _commit_replaced_indices()
+    elif write_disposition != "append":
+        raise ValueError(
+            f"Unsupported write disposition '{write_disposition}' for the "
+            f"Elasticsearch destination."
+        )
 
     # Process and insert documents
     if isinstance(items, str):

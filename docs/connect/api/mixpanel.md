@@ -1,3 +1,5 @@
+(mixpanel)=
+
 # Mixpanel
 
 [Mixpanel](https://mixpanel.com/) is an analytics service for tracking user interactions in web and mobile applications.

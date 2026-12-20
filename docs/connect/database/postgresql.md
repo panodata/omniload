@@ -1,3 +1,5 @@
+(postgresql)=
+
 # PostgreSQL
 
 PostgreSQL is an open source, object-relational database system that provides reliability, data integrity, and correctness.
@@ -18,6 +20,8 @@ URI parameters:
 - `port`: the port number the database server is listening on, the default is 5432
 - `database-name`: the name of the database to connect to
 - `sslmode`: optional, the SSL mode to use when connecting to the database
+
+The shorter `postgres://` scheme is accepted as well.
 
 The same URI structure can be used both for sources and destinations. You can read more about SQLAlchemy's PostgreSQL dialect [here](https://docs.sqlalchemy.org/en/14/dialects/postgresql.html).
 

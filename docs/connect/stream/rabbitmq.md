@@ -1,3 +1,5 @@
+(rabbitmq)=
+
 # RabbitMQ
 
 :::{attention}

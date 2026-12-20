@@ -1,3 +1,5 @@
+(personio)=
+
 # Personio
 [Personio](https://personio.de/) is a human resources management software that helps businesses
 streamline HR processes, including recruitment, employee data management, and payroll, in one

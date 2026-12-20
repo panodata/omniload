@@ -1,3 +1,5 @@
+(quickbooks)=
+
 # QuickBooks
 
 [QuickBooks](https://quickbooks.intuit.com/) is an accounting software package developed and marketed by Intuit.

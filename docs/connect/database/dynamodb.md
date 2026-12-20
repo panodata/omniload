@@ -1,3 +1,5 @@
+(dynamodb)=
+
 # DynamoDB
 
 Amazon [DynamoDB](https://aws.amazon.com/dynamodb/) is a managed NoSQL database service provided by Amazon Web Services (AWS). It supports key-value and document data structures and is designed to handle a wide range of applications requiring scalability and performance. 

@@ -1,7 +1,6 @@
 # ruff: noqa: S311, S324
 import hashlib
 import hmac
-import logging
 import random
 import re
 import string
@@ -10,8 +9,6 @@ import uuid
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any, Callable, Dict, Optional, Tuple, Union
-
-logger = logging.getLogger(__name__)
 
 # Algorithms that draw a fresh value on every run, so one source value does not mask
 # to a stable result across loads. Callers that compare a row against an earlier load
@@ -200,7 +197,36 @@ class MaskingEngine:
         if value is None:
             return value
 
-        if isinstance(value, (int, float)):
+        if isinstance(value, Decimal):
+            # Keep the column's scale and digit count; a long float-derived
+            # decimal would be rejected by DECIMAL destinations.
+            if not value.is_finite():
+                return value
+            _, digits, exponent = value.as_tuple()
+            number = int("".join(map(str, digits)))
+            limit = min(2 * number, 10 ** len(digits) - 1)
+            masked = str(random.randint(0, limit))
+            return Decimal((0, tuple(map(int, masked)), exponent))
+        elif isinstance(value, datetime):
+            # Shift by whole days and seconds, kept a datetime. If the shift
+            # would leave the supported range, apply it in the other direction.
+            shift = timedelta(
+                days=random.randint(1, 365) * random.choice((-1, 1)),
+                seconds=random.randint(1, 86_400) * random.choice((-1, 1)),
+            )
+            try:
+                return value + shift
+            except OverflowError:
+                return value - shift
+        elif isinstance(value, date):
+            # Shift by whole days, kept a date. If the shift would leave the
+            # supported range, apply it in the other direction.
+            shift_days = random.randint(1, 365) * random.choice((-1, 1))
+            try:
+                return value + timedelta(days=shift_days)
+            except OverflowError:
+                return value - timedelta(days=shift_days)
+        elif isinstance(value, (int, float)):
             # Generate random number in similar range
             if isinstance(value, int):
                 magnitude = len(str(abs(value)))
@@ -234,92 +260,122 @@ class MaskingEngine:
         return int(self.token_cache[val_str])
 
     # Numeric masking
-    def _round_number(self, value: Any, precision: int) -> Any:
-        if value is None:
-            return value
+    def _as_number(self, value: Any, algorithm: str) -> float:
+        """Read `value` as a number, or fail without printing the value."""
+        number = None
+        # Raised after the `except` block: dlt follows `__context__`, which an
+        # error raised while handling another one would set to that one, whose
+        # message can name the value.
         try:
-            num = float(value)
-            return round(num / precision) * precision
+            number = float(value)
         except (ValueError, TypeError):
+            pass
+        if number is None:
+            raise ValueError(
+                f"Cannot apply {algorithm!r} mask: the value is not a number "
+                f"(got {type(value).__name__})"
+            )
+        return number
+
+    def _round_number(self, value: Any, precision: int) -> Any:
+        if _is_empty_string(value):
+            return None
+        if _loads_as_null(value):
             return value
+        num = self._as_number(value, "round")
+        return round(num / precision) * precision
 
     def _range_mask(self, value: Any, bucket_size: int) -> Any:
-        if value is None:
+        if _is_empty_string(value):
+            return None
+        if _loads_as_null(value):
             return value
-        try:
-            num = float(value)
-            lower = int(num // bucket_size) * bucket_size
-            upper = lower + bucket_size
-            return f"{lower}-{upper}"
-        except (ValueError, TypeError):
-            return value
+        num = self._as_number(value, "range")
+        lower = int(num // bucket_size) * bucket_size
+        upper = lower + bucket_size
+        return f"{lower}-{upper}"
 
     def _add_noise(self, value: Any, noise_level: float) -> Any:
-        if value is None:
+        if _is_empty_string(value):
+            return None
+        if _loads_as_null(value):
             return value
-        try:
-            num = float(value)
-            noise = random.uniform(-noise_level, noise_level) * abs(num)
-            result = num + noise
-            if isinstance(value, int):
-                return int(result)
-            return result
-        except (ValueError, TypeError):
-            return value
+        num = self._as_number(value, "noise")
+        noise = random.uniform(-noise_level, noise_level) * abs(num)
+        result = num + noise
+        if isinstance(value, int):
+            return int(result)
+        return result
 
     # Date masking
-    def _date_shift(self, value: Any, max_days: int) -> Any:
-        if value is None:
-            return value
+    def _as_date(self, value: Any, algorithm: str) -> datetime:
+        """Read `value` as a date, or fail without printing the value.
 
+        An eight-digit integer or digit-only string reads as `%Y%m%d`, as a CSV
+        reader may hand `19900515` over; other strings go to dateutil.
+        """
+        from dateutil import parser
+
+        parsed = None
+        # Raised after the `except` block, for the reason `_as_number` gives.
+        try:
+            if (
+                isinstance(value, int)
+                and not isinstance(value, bool)
+                and 10_000_000 <= value <= 99_999_999
+            ) or (isinstance(value, str) and len(value) == 8 and value.isdigit()):
+                parsed = datetime.strptime(str(value), "%Y%m%d")
+            elif isinstance(value, str):
+                parsed = parser.parse(value)
+            else:
+                raise TypeError("not a date")
+        except (ValueError, TypeError):
+            pass
+        if parsed is None:
+            raise ValueError(
+                f"Cannot apply {algorithm!r} mask: the value is not a date "
+                f"(got {type(value).__name__})"
+            )
+        return parsed
+
+    def _date_shift(self, value: Any, max_days: int) -> Any:
         if isinstance(value, (date, datetime)):
             shift_days = random.randint(-max_days, max_days)
             return value + timedelta(days=shift_days)
 
-        # Try to parse string dates
-        try:
-            from dateutil import parser
-
-            dt = parser.parse(str(value))
-            shift_days = random.randint(-max_days, max_days)
-            result = dt + timedelta(days=shift_days)
-            if isinstance(value, str):
-                return result.strftime("%Y-%m-%d")
-            return result
-        except Exception:
+        if _is_empty_string(value):
+            return None
+        if _loads_as_null(value):
             return value
+
+        dt = self._as_date(value, "date_shift")
+        shift_days = random.randint(-max_days, max_days)
+        # An out-of-range shift fails the run rather than loading the date in clear.
+        result = dt + timedelta(days=shift_days)
+        return result.strftime("%Y-%m-%d")
 
     def _year_only(self, value: Any) -> Any:
-        if value is None:
-            return value
-
         if isinstance(value, (date, datetime)):
             return value.year
 
-        # Try to parse string dates
-        try:
-            from dateutil import parser
-
-            dt = parser.parse(str(value))
-            return dt.year
-        except Exception:
+        if _is_empty_string(value):
+            return None
+        if _loads_as_null(value):
             return value
+
+        return self._as_date(value, "year_only").year
 
     def _month_year(self, value: Any) -> Any:
-        if value is None:
-            return value
-
         if isinstance(value, (date, datetime)):
             return f"{value.year}-{value.month:02d}"
 
-        # Try to parse string dates
-        try:
-            from dateutil import parser
-
-            dt = parser.parse(str(value))
-            return f"{dt.year}-{dt.month:02d}"
-        except Exception:
+        if _is_empty_string(value):
+            return None
+        if _loads_as_null(value):
             return value
+
+        dt = self._as_date(value, "month_year")
+        return f"{dt.year}-{dt.month:02d}"
 
 
 def non_deterministic_masks(mask_configs: list[str]) -> list[str]:
@@ -338,6 +394,14 @@ def non_deterministic_masks(mask_configs: list[str]) -> list[str]:
         if algorithm.lower() in NON_DETERMINISTIC_ALGORITHMS:
             unstable.append(config)
     return unstable
+
+
+def _is_empty_string(value: Any) -> bool:
+    """Whether `value` is an empty string, which has nothing to hide.
+
+    The numeric and date masks load it as NULL rather than failing the run.
+    """
+    return isinstance(value, str) and not value
 
 
 def _loads_as_null(value: Any) -> bool:
@@ -672,8 +736,11 @@ def create_masking_mapper(
                         if isinstance(data[column], timedelta):
                             # Left in place, the interval would load unmasked.
                             raise _interval_left_unmasked(column) from e
-                        logger.warning("Failed to mask column %s: %s", column, e)
-                        continue
+                        # Left in place, the value would load in clear. Fail the
+                        # run rather than exit successfully with unmasked data.
+                        raise ValueError(
+                            f"Failed to mask column {column!r}: {e}"
+                        ) from e
                     if isinstance(masked, timedelta):
                         raise _interval_left_unmasked(column)
                     data[column] = masked

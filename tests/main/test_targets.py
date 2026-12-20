@@ -545,11 +545,48 @@ def test_a_bare_name_with_no_default_schema_says_so_rather_than_restating_the_fo
     [
         (ElasticsearchDestination(), "filebeat-2026.03.15"),
         (ElasticsearchDestination(), ".kibana"),
-        (MongoDBDestination(), "database.collection.with.dots"),
     ],
 )
 def test_opaque_destinations_preserve_dotted_names(destination, table):
     assert destination.dlt_run_params("", table) == {"table_name": table}
+
+
+@pytest.mark.parametrize(
+    ("table", "expected"),
+    [
+        ("customers", {"table_name": "customers"}),
+        ("mydb.customers", {"table_name": "customers"}),
+        # Only the first dot separates the database; the collection stays whole.
+        ("mydb.audit.2026", {"table_name": "audit.2026"}),
+    ],
+)
+def test_mongodb_destination_routes_database_and_collection(table, expected):
+    assert (
+        MongoDBDestination().dlt_run_params("mongodb://localhost:27017", table)
+        == expected
+    )
+
+
+def test_mongodb_destination_passes_the_table_database(monkeypatch):
+    calls = []
+
+    def mongodb_insert(uri, database=None):
+        calls.append((uri, database))
+        return "destination"
+
+    monkeypatch.setattr(
+        "omniload.source.mongodb.adapter.mongodb_insert", mongodb_insert
+    )
+    destination = MongoDBDestination()
+
+    assert (
+        destination.dlt_dest("mongodb://localhost:27017", dest_table="mydb.audit.2026")
+        == "destination"
+    )
+    assert calls[-1] == ("mongodb://localhost:27017", "mydb")
+
+    destination.dlt_dest("mongodb://localhost:27017", dest_table="audit2026")
+    assert calls[-1] == ("mongodb://localhost:27017", None)
 
 
 @pytest.mark.parametrize(

@@ -112,7 +112,7 @@ redirects = {
     "supported-sources/deltalake": "/connect/filesystem/deltalake.html",
     "supported-sources/dropbox": "/connect/filesystem/dropbox.html",
     "supported-sources/file": "/connect/filesystem/file.html",
-    "supported-sources/filesystem": "/connect/filesystem/filesystem.html",
+    "supported-sources/filesystem": "/connect/filesystem/index.html",
     "supported-sources/ftp": "/connect/filesystem/ftp.html",
     "supported-sources/google-cloud-storage": (
         "/connect/filesystem/google-cloud-storage.html"
@@ -160,4 +160,20 @@ redirects = {
     "supported-sources/sqs": "/connect/stream/sqs.html",
     "supported-sources/websocket": "/connect/stream/websocket.html",
     "supported-sources/zeromq": "/connect/stream/zeromq.html",
+    # Pages moved from getting-started
+    "getting-started/core-concepts": "/concept/index.html",
+    "getting-started/quickstart": "/start/quickstart.html",
+    "getting-started/python-api": "/start/python-api.html",
+    "getting-started/sql-backends": "/concept/sql-backends.html",
+    "getting-started/incremental-loading": "/concept/incremental-loading.html",
+    "getting-started/data-masking": "/feature/mask/index.html",
+    "getting-started/reshape-transforms": "/feature/transform/index.html",
+    "getting-started/notifications": "/feature/notify/index.html",
+    # Merged into category pages
+    "connect/filesystem/filesystem": "/connect/filesystem/index.html",
+    # Pages moved to section folders
+    "install/managed/index": "/deploy/managed/index.html",
+    "install/managed/aws-lambda": "/deploy/managed/aws-lambda.html",
+    "sandbox": "/contribute/index.html",
+    "contributing/index": "/contribute/index.html",
 }

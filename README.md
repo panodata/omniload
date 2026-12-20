@@ -19,8 +19,11 @@ state); omniload wraps it behind a single CLI and a URI scheme, so you
 can copy data between any source and any destination without writing
 pipeline code, either from your shell or the Python API.
 
-omniload provides the same efficient incremental data loading modes
-inherited by dlt: `append`, `merge`, and `delete+insert`.
+omniload provides the loading strategies built on [dlt]:
+incremental loading (`replace`, `append`, `merge`, `delete+insert`, `scd2`,
+and `upsert`) for new or changed rows, and change data capture (`cdc`) for
+mirroring a SQL source table including deletions. See the
+[loading strategies documentation] to choose between them.
 
 ## Install
 
@@ -94,7 +97,7 @@ list of supported [sources and destinations].
 
 ### Contribute
 
-Contributions are very much welcome. Please visit the [sandbox documentation]
+Contributions are very much welcome. Please visit the [contributing documentation]
 to learn how to spin up a development environment on your workstation and submit
 patches, or create a [ticket][Issues] to report a bug or propose a feature.
 
@@ -120,13 +123,14 @@ the way down. Kudos.
 
 
 [dlt]: https://github.com/dlt-hub/dlt
-[quickstart documentation]: https://omniload.readthedocs.io/getting-started/quickstart.html
-[Python API documentation]: https://omniload.readthedocs.io/getting-started/python-api.html
+[quickstart documentation]: https://omniload.readthedocs.io/start/quickstart.html
+[Python API documentation]: https://omniload.readthedocs.io/start/python-api.html
+[loading strategies documentation]: https://omniload.readthedocs.io/concept/loading-strategies.html
 [ingestr]: https://bruin-data.github.io/ingestr/
 [Issues]: https://github.com/panodata/omniload/issues
 [LICENSE]: https://github.com/panodata/omniload/blob/main/LICENSE
 [NOTICE]: https://github.com/panodata/omniload/blob/main/NOTICE
-[sandbox documentation]: https://omniload.readthedocs.io/sandbox.html
+[contributing documentation]: https://omniload.readthedocs.io/contribute/
 [sources and destinations]: https://omniload.readthedocs.io/connect/
 [SQLAlchemy]: https://www.sqlalchemy.org/
 [uv]: https://docs.astral.sh/uv/

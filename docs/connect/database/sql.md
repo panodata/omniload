@@ -1,3 +1,5 @@
+(sql)=
+
 # SQL: Custom Queries
 
 omniload has primarily supported table replication for SQL sources due to that being a common use case. However, there are certain scenarios where loading a table only is not possible:

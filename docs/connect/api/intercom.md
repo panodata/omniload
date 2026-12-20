@@ -1,3 +1,5 @@
+(intercom)=
+
 # Intercom
 
 [Intercom](https://www.intercom.com/) is a customer messaging platform that helps businesses connect with customers through targeted, behavior-driven messages.

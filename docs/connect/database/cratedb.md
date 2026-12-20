@@ -1,3 +1,5 @@
+(cratedb)=
+
 # CrateDB
 
 [CrateDB] is a distributed and scalable SQL database for storing and analyzing
@@ -121,9 +123,15 @@ uvx crash -c 'SELECT * FROM doc.sample'
 <img alt="CrateDB_img" src="../../media/cratedb-destination.png" />
 
 :::{warning}
-CrateDB supports the `replace` incremental materialization strategy, but
-currently does not support the `cdc`, `delete+insert`, `merge`, `scd2`, or `upsert`
-strategies.
+CrateDB supports the `replace` and `append` write dispositions, and the
+`delete+insert`, `merge`, and `scd2` merge strategies. The `cdc` and `upsert`
+strategies are not supported and are rejected before loading.
+:::
+
+:::{note}
+Lists arriving from document sources, for example MongoDB arrays, can land as
+CrateDB objects with an `array` key (`{"array": [...]}`) because dlt-cratedb
+serializes list values as `OBJECT(DYNAMIC)`.
 :::
 
 ## Appendix
@@ -133,7 +141,7 @@ use Docker or Podman.
 ```shell
 docker run --rm -it --name=cratedb \
   --publish=4200:4200 --publish=5432:5432 \
-  --env=CRATE_HEAP_SIZE=2g crate/crate:nightly \
+  --env=CRATE_HEAP_SIZE=2g crate/crate:6.5.3 \
   -Cdiscovery.type=single-node
 ```
 

@@ -1,3 +1,5 @@
+(pipedrive)=
+
 # Pipedrive
 [Pipedrive](https://www.pipedrive.com/) is a cloud-based sales Customer Relationship Management (CRM) tool designed to help businesses manage leads and deals, track communication, and automate sales processes.
 

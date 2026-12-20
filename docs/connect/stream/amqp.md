@@ -11,7 +11,7 @@ publish-and-subscribe), reliability and security.
 Message Queuing Protocol (AMQP). It is widely used for building distributed
 systems, microservices communication, and asynchronous task processing.
 
-omniload uses [mq-bridge] to consume from AMQP brokers.
+omniload uses {ref}`mq-bridge <mq-bridge>` to consume from AMQP brokers.
 
 ## URI format
 
@@ -23,7 +23,7 @@ amqp+mqb://localhost:5672/vhost
 parameter overrides it.
 Common options: `queue`, `exchange`, `prefetch_count`, `subscribe_mode` (fan-out),
 `no_declare_queue`, `no_persistence`, `username` / `password`.
-See [mq-bridge] for the full option reference, TLS, and delivery semantics.
+See {ref}`mq-bridge <mq-bridge>` for the full option reference, TLS, and delivery semantics.
 
 ## Sample command
 
@@ -41,4 +41,3 @@ columns containing the message data and metadata.
 
 [AMQP]: https://en.wikipedia.org/wiki/Advanced_Message_Queuing_Protocol
 [RabbitMQ]: https://www.rabbitmq.com/ 
-[mq-bridge]: mqbridge.md

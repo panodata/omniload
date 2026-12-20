@@ -1,3 +1,5 @@
+(tiktok-ads)=
+
 # TikTok Ads
 TikTok Ads is an advertising platform that enables businesses and marketers to create, manage, and analyze ad campaigns targeting TikTok's user base.
 

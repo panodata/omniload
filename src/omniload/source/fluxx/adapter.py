@@ -9983,6 +9983,11 @@ def fluxx_source(
 
         # Filter fields if custom field selection is specified
         fields_to_extract: Dict[str, Any] = config["fields"]  # type: ignore
+        timestamp_fields = [
+            field_name
+            for field_name in ("updated_at", "created_at")
+            if field_name in fields_to_extract
+        ]
         if resource_name in custom_fields:
             custom_field_names = custom_fields[resource_name]
             # Always include 'id' field for primary key
@@ -10007,6 +10012,7 @@ def fluxx_source(
             start_date=start_date,
             end_date=end_date,
             fields_to_extract=fields_to_extract,
+            timestamp_fields=timestamp_fields,
         )
         resource_list.append(resource)
 

@@ -15,6 +15,7 @@
 """Mongo database source helpers and destination utilities"""
 
 import re
+from decimal import InvalidOperation
 from itertools import islice
 from typing import (
     TYPE_CHECKING,
@@ -65,6 +66,20 @@ except ImportError:
     PYMONGOARROW_AVAILABLE = False
 
 
+_OBJECT_ID_HEX_PATTERN = re.compile(r"[0-9a-fA-F]{24}")
+
+
+def _coerce_cursor_bound(value: Any, reference: Any) -> Any:
+    """Convert an end bound to the BSON type of its `$or` branch."""
+    if isinstance(reference, ObjectId):
+        return value if isinstance(value, ObjectId) else ObjectId(value)
+    if isinstance(reference, Decimal128):
+        return value if isinstance(value, Decimal128) else Decimal128(value)
+    if isinstance(reference, str) and isinstance(value, (ObjectId, Decimal128)):
+        return str(value)
+    return value
+
+
 class CollectionLoader:
     def __init__(
         self,
@@ -79,6 +94,7 @@ class CollectionLoader:
         self.collection = collection
         self.incremental = incremental
         self.chunk_size = chunk_size
+        self._cursor_is_decimal: Optional[bool] = None
 
         if incremental:
             self.cursor_field = incremental.cursor_path
@@ -112,11 +128,59 @@ class CollectionLoader:
 
         return []
 
+    def _cursor_field_is_decimal(self) -> bool:
+        """Whether the incremental cursor field holds BSON Decimal128 values.
+
+        The loaders stringify Decimal128 values before yielding them, so dlt
+        stores a string as the incremental cursor. MongoDB compares values by
+        BSON type, so a string bound does not match Decimal128 documents. Probe
+        the collection once per loader instead of once per loaded batch.
+        """
+        if self._cursor_is_decimal is None:
+            self._cursor_is_decimal = False
+            find_one = getattr(self.collection, "find_one", None)
+            if callable(find_one):
+                self._cursor_is_decimal = (
+                    find_one(
+                        {self.cursor_field: {"$type": "decimal"}},
+                        projection={"_id": 1},
+                    )
+                    is not None
+                )
+        return self._cursor_is_decimal
+
+    def _cursor_filter_values(self, value: Any) -> List[Any]:
+        """Return the BSON values that can match a stored dlt cursor value.
+
+        The loaders convert ObjectId and Decimal128 values to strings before
+        yielding them, and dlt stores the converted value as the incremental
+        cursor. A single string bound therefore misses documents whose field
+        still holds the original BSON type. Return both representations so the
+        caller can build an `$or` over them.
+        """
+        if not isinstance(value, str):
+            return [value]
+
+        if _OBJECT_ID_HEX_PATTERN.fullmatch(value):
+            return [value, ObjectId(value)]
+
+        if self._cursor_field_is_decimal():
+            try:
+                return [value, Decimal128(value)]
+            except (InvalidOperation, TypeError, ValueError) as exc:
+                logger.warning(
+                    f"Could not convert cursor value `{value}` to Decimal128: {exc}"
+                )
+
+        return [value]
+
     @property
     def _filter_op(self) -> Dict[str, Any]:
         """Build a filtering operator.
 
-        Includes a field and the filtering condition for it.
+        Includes a field and the filtering condition for it. When the stored
+        cursor value has multiple BSON representations (ObjectId or
+        Decimal128), one `$or` branch is emitted per representation.
 
         Returns:
             Dict[str, Any]: A dictionary with the filter operator.
@@ -124,18 +188,25 @@ class CollectionLoader:
         if not (self.incremental and self.last_value):
             return {}
 
-        filt = {}
         if self.incremental.last_value_func is max:
-            filt = {self.cursor_field: {"$gte": self.last_value}}
-            if self.incremental.end_value:
-                filt[self.cursor_field]["$lt"] = self.incremental.end_value
-
+            start_op, end_op = "$gte", "$lt"
         elif self.incremental.last_value_func is min:
-            filt = {self.cursor_field: {"$lte": self.last_value}}
-            if self.incremental.end_value:
-                filt[self.cursor_field]["$gt"] = self.incremental.end_value
+            start_op, end_op = "$lte", "$gt"
+        else:
+            return {}
 
-        return filt
+        branches = []
+        for value in self._cursor_filter_values(self.last_value):
+            conditions = {start_op: value}
+            if self.incremental.end_value:
+                conditions[end_op] = _coerce_cursor_bound(
+                    self.incremental.end_value, value
+                )
+            branches.append({self.cursor_field: conditions})
+
+        if len(branches) == 1:
+            return branches[0]
+        return {"$or": branches}
 
     def _projection_op(
         self, projection: Optional[Union[Mapping[str, Any], Iterable[str]]]
@@ -156,23 +227,44 @@ class CollectionLoader:
         projection_dict = dict(_fields_list_to_dict(projection, "projection"))
 
         if self.incremental:
-            # this is an inclusion projection
-            if any(v == 1 for v in projection_dict.values()):
-                # ensure primary_key is included
-                projection_dict.update(m={self.incremental.primary_key: 1})
+            fields = self._incremental_projection_fields()
+
+            # this is an inclusion projection; expressions and `1` include,
+            # while `0`/`False`, `$slice`, and `$meta` exclude.
+            if any(_includes_field(v) for v in projection_dict.values()):
+                # ensure the cursor and primary key are included
+                for field, _label in fields:
+                    _include_projection_path(projection_dict, field)
             # this is an exclusion projection
             else:
-                try:
-                    # ensure primary_key isn't excluded
-                    projection_dict.pop(self.incremental.primary_key)  # ty: ignore[invalid-argument-type]
-                except KeyError:
-                    pass  # primary_key was properly not included in exclusion projection
-                else:
-                    dlt.common.logger.warn(
-                        f"Primary key `{self.incremental.primary_key}` was removed from exclusion projection"
-                    )
+                for field, label in fields:
+                    removed = _exclude_projection_path(projection_dict, field)
+                    for key in removed:
+                        detail = f" `{key}`" if key != field else ""
+                        dlt.common.logger.warn(
+                            f"{label.capitalize()} `{field}`{detail} was removed "
+                            "from exclusion projection"
+                        )
 
         return projection_dict
+
+    def _incremental_projection_fields(self) -> List[Tuple[str, str]]:
+        """Return the cursor and primary-key paths an incremental load needs."""
+        incremental = self.incremental
+        if incremental is None:
+            return []
+
+        fields: List[Tuple[str, str]] = []
+        seen = set()
+        candidates = [(incremental.cursor_path, "cursor")]
+        candidates.extend(
+            (key, "primary key") for key in _primary_key_fields(incremental.primary_key)
+        )
+        for field, label in candidates:
+            if field and field not in seen:
+                fields.append((field, label))
+                seen.add(field)
+        return fields
 
     def _limit(self, cursor: Cursor, limit: Optional[int] = None) -> TCursor:
         """Apply a limit to the cursor, if needed.
@@ -364,9 +456,8 @@ class CollectionArrowLoader(CollectionLoader):
 
         projection_op = self._projection_op(projection)
 
-        # NOTE the `filter_op` isn't passed
         cursor = self.collection.find_raw_batches(
-            filter_, batch_size=self.chunk_size, projection=projection_op
+            filter=filter_op, batch_size=self.chunk_size, projection=projection_op
         )
         if self._sort_op:
             cursor = cursor.sort(self._sort_op)  # ty: ignore[invalid-argument-type]
@@ -859,6 +950,76 @@ def client_from_credentials(connection_url: str) -> TMongoClient:
     return client
 
 
+def _include_projection_path(projection: Dict[str, Any], field: str) -> None:
+    """Include `field` unless a projection path already covers or refines it.
+
+    Adding `_id` when the projection contains `_id.n` makes MongoDB reject the
+    query with a path collision. A parent path such as `nested` already includes
+    `nested.field`, so neither needs a second entry.
+    """
+    if any(
+        key == field or key.startswith(f"{field}.") or field.startswith(f"{key}.")
+        for key in projection
+    ):
+        return
+    projection[field] = 1
+
+
+def _is_exclusion_value(value: Any) -> bool:
+    """Whether a MongoDB projection value excludes its field."""
+    return value is False or (
+        isinstance(value, (int, float)) and not isinstance(value, bool) and value == 0
+    )
+
+
+def _includes_field(value: Any) -> bool:
+    """Whether a projection value includes its field rather than excluding it.
+
+    `$slice` and `$meta` on their own keep all other fields, so they are
+    exclusion-shaped projections. A nested mapping without operators is a nested
+    projection: any included value makes it an inclusion, while all-excluded
+    values keep it an exclusion.
+    """
+    if isinstance(value, Mapping):
+        if "$slice" in value or "$meta" in value:
+            return False
+        if not any(key.startswith("$") for key in value):
+            return any(_includes_field(item) for item in value.values())
+    return not _is_exclusion_value(value)
+
+
+def _exclude_projection_path(projection: Dict[str, Any], field: str) -> List[str]:
+    """Remove exclusions that would hide `field`; return the removed paths.
+
+    Projection expressions, such as ``{"updated_at": "$updated_at"}``, are not
+    exclusions and must be left alone.
+    """
+    removed = [
+        key
+        for key in projection
+        if (key == field or field.startswith(f"{key}."))
+        and _is_exclusion_value(projection[key])
+    ]
+    for key in removed:
+        del projection[key]
+    return removed
+
+
+def _primary_key_fields(primary_key: Any) -> List[str]:
+    """Normalize an incremental primary key to its field names.
+
+    `incremental.primary_key` is a single field name, a sequence of field names
+    for a composite key, a callable that derives the key from each item, or
+    `None` when no primary key was configured. A projection cannot resolve a
+    callable before seeing the data, so there is nothing to add for it.
+    """
+    if primary_key is None or callable(primary_key):
+        return []
+    if isinstance(primary_key, str):
+        return [primary_key]
+    return list(primary_key)
+
+
 def _raise_if_intersection(filter1: Dict[str, Any], filter2: Dict[str, Any]) -> None:
     """
     Raise an exception, if the given filters'
@@ -870,8 +1031,17 @@ def _raise_if_intersection(filter1: Dict[str, Any], filter2: Dict[str, Any]) -> 
     """
     field_inter = filter1.keys() & filter2.keys()
     for field in field_inter:
-        if filter1[field].keys() & filter2[field].keys():
-            str_repr = str({field: filter1[field]})
+        operator1 = filter1[field]
+        operator2 = filter2[field]
+        if not isinstance(operator1, dict) or not isinstance(operator2, dict):
+            # A top-level `$or` (a list) or an equality operand cannot be
+            # combined with the incremental operator without changing it.
+            intersecting = True
+        else:
+            intersecting = bool(operator1.keys() & operator2.keys())
+
+        if intersecting:
+            str_repr = str({field: operator1})
             raise ValueError(
                 (
                     f"Filtering operator {str_repr} is already used by the "

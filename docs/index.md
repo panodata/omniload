@@ -1,88 +1,163 @@
----
-outline: deep
----
+(omniload)=
 
-# Introduction
+# omniload
 
-omniload is a polyglot data loader framework based on dlt.
-It allows you to load data from any source into any destination,
-either using a concise CLI from your shell,
-or the Python API from your own applications.
+:::{div} sd-text-muted
+Copy data between any source and any destination.
+:::
 
-omniload provides the same efficient incremental data loading modes
-inherited by [dlt]: `append`, `merge`, and `delete+insert`.
+omniload is a polyglot data loader built on [dlt]. It turns a source URI, a
+source table, and a destination URI into one repeatable load, from the command
+line or from Python.
 
-## Installation
+omniload provides the loading strategies built on [dlt]:
+{ref}`incremental loading <incremental-loading>`, which updates a destination
+from new or changed rows, and {ref}`change data capture (CDC)
+<change-data-capture>`, which mirrors a SQL source table including deletions.
+See {ref}`Loading strategies <loading-strategies>` to choose between them.
 
-We recommend using [uv](https://github.com/astral-sh/uv) to run `omniload`.
+[![Patchwork of omniload connector grids for API, database, filesystem, stream, and format connectors](media/connector-patchwork.webp){.landing-hero}](connect/index.md)
 
-```bash
-pip install uv
-uvx omniload
-```
+## Why omniload
 
-Alternatively, if you'd like to install it globally:
+::::{grid} 1 2 2 3
+:gutter: 3
 
-```bash
-uv pip install --system omniload
-```
+:::{grid-item-card} One request, any connector
+Address sources and destinations by URI. Databases, SaaS APIs, filesystems,
+file formats, and streams all share the same ingest interface.
+:::
 
-While installation with vanilla `pip` is possible, it's an order of magnitude slower.
+:::{grid-item-card} CLI and Python API
+Run `omniload ingest` from your shell, or call `run_ingest` with the same
+options from your own application.
+:::
 
-## Next Steps
+:::{grid-item-card} Incremental by default when you need it
+Select new rows with an incremental key and choose how each run updates the
+destination: `replace`, `append`, `merge`, `delete+insert`, `scd2`, or `upsert`.
+Or mirror a SQL source table, including deletions, with `cdc`.
+:::
 
-Check out the {ref}`Quickstart` guide to get started with omniload.
+:::{grid-item-card} Transforms on the way
+Mask sensitive columns, reshape nested documents, and send run reports to
+your alerting targets without writing a pipeline.
+:::
+::::
 
-### License
+## Batteries included
 
-The project is licensed under the MIT License, see the [LICENSE] file for details.
-Some components are licensed under the Apache 2.0 license, see the [NOTICE]
-file for details.
+omniload connects databases, warehouses, SaaS APIs, message streams,
+filesystems, and file formats through one interface.
 
-### Acknowledgements
+The [connector catalog](connect/index.md) lists more than 100 connectors and
+formats in five groups:
+
+| Group | Examples |
+|:------|:---------|
+| [API](connect/api/index.md) | Stripe, Salesforce, HubSpot, Shopify, Slack |
+| [Database](connect/database/index.md) | BigQuery, CrateDB, DuckDB, PostgreSQL, Snowflake |
+| [Filesystem](connect/filesystem/index.md) | S3, Google Cloud Storage, HDFS, local files, SFTP |
+| [Stream](connect/stream/index.md) | Kafka, Kinesis, AMQP, MQTT, NATS |
+| [Format](connect/format/index.md) | Avro, CSV, ORC, Parquet, XLSX, XML, YAML |
+
+Adapters connect to sources and destinations. Formats are separate: the
+general-purpose filesystem and object-storage adapters share one set of readers
+and can read every format, while writing is available for some filesystems and
+formats. Delta Lake is an open table format with its own reader and writer.
+omniload chooses the format from the file extension or an explicit format hint.
+See the [Connectors](connect/index.md) page for the full list.
+
+omniload also includes these features:
+
+- **SQL backends.** Read SQL sources with SQLAlchemy, PyArrow, ConnectorX, or
+  adbcbridge over ODBC. See [SQL backends](concept/sql-backends.md).
+- **Incremental loading.** Update the destination with `replace`, `append`,
+  `merge`, `delete+insert`, `scd2`, or `upsert`. See
+  [Incremental loading](concept/incremental-loading.md).
+- **Change data capture.** Mirror a SQL source table exactly, including
+  deletions, with `cdc`. See
+  [Change data capture](concept/change-data-capture.md).
+- **Data masking and reshaping.** Mask sensitive columns with `--mask`. Reshape
+  documents with `--reshape` using Python, jq, or Polars. See
+  [Data masking](feature/mask/index.md) and
+  [Reshape transforms](feature/transform/index.md).
+- **Notifications.** Send a short report about each run to an
+  [Apprise](https://github.com/caronc/apprise) target. See
+  [Notifications](feature/notify/index.md).
+- **CLI and Python API.** Run `omniload ingest` from the shell or call
+  `run_ingest` from Python with the same options and defaults. See the
+  [Python API](start/python-api.md).
+- **Optional dependencies.** Install `omniload[full]` to add optional connector
+  and feature dependencies.
+
+Every source and destination is addressed by a URI, so switching to another one
+mostly means changing the URI and the table name.
+
+## Get started
+
+::::{grid} 1 2 2 3
+:gutter: 3
+
+:::{grid-item-card} Quickstart
+:link: quickstart
+:link-type: ref
+Load public data into a local DuckDB database in a few minutes.
+:::
+
+:::{grid-item-card} Installation
+:link: installation
+:link-type: ref
+Install the package or run it on demand with `uv`.
+:::
+
+:::{grid-item-card} Python API
+:link: python-api
+:link-type: ref
+Embed the same ingestion in your own application with `run_ingest`.
+:::
+::::
+
+## Explore the handbook
+
+- {ref}`How omniload works <how-it-works>` and the other
+  {ref}`concepts <concepts>` behind a load.
+- The {ref}`connector catalog <connectors>` for every supported source,
+  destination, filesystem, format, and stream transport.
+- {ref}`Features <features>` such as {ref}`data masking <data-masking>`,
+  {ref}`reshape transforms <reshape-transforms>`, and
+  {ref}`notifications <notifications>`.
+- {ref}`Tutorials <tutorials>` for complete tasks with a specific source and
+  destination.
+- The {ref}`CLI reference <commands>` and the {ref}`deployment guide <deploy>`.
+
+## License and acknowledgements
+
+The project is licensed under the MIT License, see the [LICENSE] file for
+details. Some components are licensed under the Apache 2.0 license, see the
+[NOTICE] file for details.
 
 This project would not have been possible without the amazing work by the
 authors and contributors to [SQLAlchemy], [dlt], and [ingestr], turtles all
 the way down. Kudos.
 
 ```{toctree}
-:caption: Commands and adapters
+:caption: Start
 :maxdepth: 1
 :hidden:
-:glob:
-commands/ingest
-commands/*
+start/index
+concept/index
+feature/index
+tutorials/index
 ```
 
 ```{toctree}
 :caption: Handbook
 :maxdepth: 1
 :hidden:
-:glob:
-getting-started/core-concepts
-getting-started/quickstart
-getting-started/python-api
-getting-started/incremental-loading
-getting-started/sql-backends
-getting-started/data-masking
-getting-started/reshape-transforms
-getting-started/notifications
 connect/index
-```
-
-```{toctree}
-:caption: Deployment
-:maxdepth: 1
-:hidden:
-install/managed/index
-```
-
-```{toctree}
-:caption: Tutorials
-:maxdepth: 1
-:hidden:
-:glob:
-tutorials/*
+commands/index
+deploy/index
 ```
 
 ```{toctree}
@@ -90,11 +165,19 @@ tutorials/*
 :maxdepth: 1
 :hidden:
 :glob:
+contribute/index
 decisions/*
-sandbox
 changelog
 contributors
 backlog
+```
+
+```{toctree}
+:caption: ADR
+:maxdepth: 1
+:hidden:
+:glob:
+decisions/*
 ```
 
 [dlt]: https://github.com/dlt-hub/dlt

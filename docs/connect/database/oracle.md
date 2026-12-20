@@ -1,3 +1,5 @@
+(oracle)=
+
 # Oracle
 Oracle is a powerful, fully integrated stack of cloud applications and platform services, known for its comprehensive capabilities in database management.
 

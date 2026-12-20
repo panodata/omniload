@@ -1,10 +1,12 @@
+(redis-streams)=
+
 # Redis Streams
 
 [Redis Streams](https://redis.io/docs/latest/develop/data-types/streams/) is Redis' append-only
 log data type, with consumer groups that track per-consumer delivery and a pending-entries list
 (PEL) for messages that were read but never acknowledged.
 
-omniload consumes from Redis Streams via [mq-bridge](mqbridge.md).
+omniload consumes from Redis Streams via {ref}`mq-bridge <mq-bridge>`.
 
 ## URI format
 
@@ -20,7 +22,7 @@ wins over the authority.
 `--source-table` supplies the **stream** key. Common options: `group` (consumer group),
 `consumer_name`, `block_ms` (how long `XREADGROUP` blocks), `read_from_start`,
 `redelivery_timeout_ms` (reclaim stale PEL entries), `username` / `password`,
-`subscriber_mode` (fan-out instead of a shared group). See [mq-bridge](mqbridge.md) for the
+`subscriber_mode` (fan-out instead of a shared group). See {ref}`mq-bridge <mq-bridge>` for the
 full option reference, TLS, and delivery semantics.
 
 > Without a `group`, the consumer reads the stream directly and nothing tracks acknowledgement

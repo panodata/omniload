@@ -191,6 +191,11 @@ class SqlSourceRouter:
                 raise ValueError("Token is required for MotherDuck connection")
             uri = f"duckdb:///md:{db_path}?motherduck_token={token}"
 
+        if uri.startswith("postgres://"):
+            # SQLAlchemy 1.4 dropped the `postgres` dialect name. Rewrite only the
+            # scheme, as a query value may hold the same text.
+            uri = uri.replace("postgres://", "postgresql://", 1)
+
         if uri.startswith("mysql://"):
             uri = uri.replace("mysql://", "mysql+pymysql://")
 

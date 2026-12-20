@@ -15,10 +15,10 @@ from tests.util import invoke_ingest_command
 @pytest.mark.skipif(
     not all(
         [
-            os.getenv("SNAPCHAT_REFRESH_TOKEN"),
-            os.getenv("SNAPCHAT_CLIENT_ID"),
-            os.getenv("SNAPCHAT_CLIENT_SECRET"),
-            os.getenv("SNAPCHAT_ORGANIZATION_ID"),
+            os.getenv("OMNILOAD_TEST_SNAPCHAT_REFRESH_TOKEN"),
+            os.getenv("OMNILOAD_TEST_SNAPCHAT_CLIENT_ID"),
+            os.getenv("OMNILOAD_TEST_SNAPCHAT_CLIENT_SECRET"),
+            os.getenv("OMNILOAD_TEST_SNAPCHAT_ORGANIZATION_ID"),
         ]
     ),
     reason="Snapchat credentials not set in environment",
@@ -33,10 +33,10 @@ def test_snapchat_ads_merge_strategy(tmp_path):
     """
 
     # Get Snapchat credentials from environment
-    refresh_token = os.getenv("SNAPCHAT_REFRESH_TOKEN")
-    client_id = os.getenv("SNAPCHAT_CLIENT_ID")
-    client_secret = os.getenv("SNAPCHAT_CLIENT_SECRET")
-    organization_id = os.getenv("SNAPCHAT_ORGANIZATION_ID")
+    refresh_token = os.getenv("OMNILOAD_TEST_SNAPCHAT_REFRESH_TOKEN")
+    client_id = os.getenv("OMNILOAD_TEST_SNAPCHAT_CLIENT_ID")
+    client_secret = os.getenv("OMNILOAD_TEST_SNAPCHAT_CLIENT_SECRET")
+    organization_id = os.getenv("OMNILOAD_TEST_SNAPCHAT_ORGANIZATION_ID")
 
     # Build source URI
     source_uri = (

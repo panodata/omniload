@@ -1,3 +1,5 @@
+(plusvibeai)=
+
 # Plus Vibe AI
 
 [Plus Vibe AI](https://plusvibe.ai/) is an email marketing and outreach platform that helps businesses automate their email campaigns, manage leads, and track engagement metrics.

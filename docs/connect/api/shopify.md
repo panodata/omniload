@@ -1,3 +1,5 @@
+(shopify)=
+
 # Shopify
 [Shopify](https://www.shopify.com/) is a comprehensive e-commerce platform that enables individuals and businesses to create online stores.
 

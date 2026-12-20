@@ -1,3 +1,5 @@
+(linkedin_ads)=
+
 # LinkedIn Ads
 LinkedIn Ads is a platform that allows businesses and marketers to create, manage, and analyze advertising campaigns.
 

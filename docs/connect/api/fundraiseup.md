@@ -1,3 +1,5 @@
+(fundraiseup)=
+
 # FundraiseUp
 
 [FundraiseUp](https://fundraiseup.com/) is a modern donation platform that helps non-profits increase their online fundraising revenue.
