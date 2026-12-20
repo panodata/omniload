@@ -270,7 +270,7 @@ An interval column that reaches the mask as a `timedelta` value or an Arrow
 `sha256`, `md5`, `hmac`, `redact`, `stars`, `fixed`, `uuid` and `sequential`.
 Any other mask on it fails the run. `round`, `range` and `noise` would hand the
 interval back as it is, the date masks would read its text as a time of day, and
-`random` would return its text, so none of them would mask it. `partial`,
+`random` has no random replacement for it, so none of them would mask it. `partial`,
 `email`, `phone`, `credit_card`, `ssn` and `first_letter` would mask pieces of a
 nonzero interval's text and hand a zero interval back as it is, so they fail the
 run too. An Arrow month, day and nanosecond interval column is not checked:
@@ -303,8 +303,9 @@ integer column, and `--mask "income:range:10000"` loads a number column as text.
   which have no random value of their own type. Use a mask from the text group
   there.
 - Give a `fixed` value for a date or timestamp column in ISO form, such as
-  `1900-01-01`. The `sqlalchemy` backend reads a number there as seconds after
-  1970-01-01, and the `pyarrow` backend fails the run.
+  `1900-01-01`. The `sqlalchemy` backend reads a number there as a date of its
+  own, such as `0` as 1970-01-01 and `2024` as 2024-01-01, and the `pyarrow`
+  backend fails the run.
 - An existing destination table keeps its column types. Loading a mask's result
   into a column of another type fails the run, or, on destinations that cast it,
   loads the cast value, such as `sequential` tokens as TRUE in a boolean column.
