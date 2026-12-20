@@ -2,6 +2,10 @@
 
 ## in progress
 
+- Documentation: Added a credential-free tutorial that loads a SQLite table into
+  DuckDB, changes a row, and runs the same `merge` ingestion again. Removed the
+  duplicate feature list from the landing page and replaced the public backlog
+  page with issues.
 - Documentation: Restructured the handbook around section landing pages, a new
   "How omniload works" concept page, separate installation and deployment
   sections, and a refreshed tutorial set.
