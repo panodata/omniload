@@ -21,7 +21,7 @@ from .helpers import (
 from .settings import STATS_METRICS_COLUMNS, STATS_PRIMARY_KEY
 
 BASE_URL = "https://adsapi.snapchat.com/v1"
-EARLY_START = "1970-01-01T00:00:00Z"
+EARLY_START = "1970-01-01T00:00:00.000Z"
 
 
 def _interval_bound(value, end: bool = False) -> str | None:
@@ -34,7 +34,9 @@ def _interval_bound(value, end: bool = False) -> str | None:
     moment = ensure_datetime_utc(value)
     if end and moment.time().isoformat() == "00:00:00":
         moment = moment.end_of("day")
-    return moment.in_timezone("UTC").to_iso8601_string()
+    # Snapchat returns millisecond timestamps; dlt compares them as text, so a
+    # bound without milliseconds sorts after the first second of the interval.
+    return moment.in_timezone("UTC").format("YYYY-MM-DDTHH:mm:ss.SSS[Z]")
 
 
 def _incremental_bounds(start_date, end_date) -> tuple[str | None, str | None]:
