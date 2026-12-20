@@ -74,7 +74,7 @@ class AthenaDestination(GenericSqlDestination):
 
         return dlt.destinations.athena(
             query_result_bucket=query_result_path,
-            athena_work_group=source_params.get("workgroup", [None])[0],  # type: ignore
+            athena_work_group=source_params.get("workgroup", [None])[0],
             credentials=credentials,
             destination_name=bucket,
             force_iceberg=True,
