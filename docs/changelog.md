@@ -2,6 +2,10 @@
 
 ## in progress
 
+- Documentation: Added a credential-free tutorial that loads a SQLite table into
+  DuckDB, changes a row, and runs the same `merge` ingestion again. Removed the
+  duplicate feature list from the landing page and replaced the public backlog
+  page with issues.
 - Mailchimp: Honour `--interval-start` and `--interval-end` on merge resources
   using the resource's incremental cursor, including intervals with only a start
   or only an end,
