@@ -20,5 +20,5 @@
 - Sanju Shah Gupta ([@sanjushahgupta](https://github.com/sanjushahgupta))
 - Saravjeet 'Aman' Singh ([@turtleDev](https://github.com/turtleDev))
 - Tanay Bensu Yurttürk ([@TanayBensuYurtturk](https://github.com/TanayBensuYurtturk))
-- TiM ([@hampsterx](https://github.com/hampsterx))
+- Tim van der Hulst ([@hampsterx](https://github.com/hampsterx))
 - Yuvraj Yadav ([@y-bruin](https://github.com/y-bruin))
