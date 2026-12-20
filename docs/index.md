@@ -89,10 +89,10 @@ omniload also includes these features:
   `run_ingest` from Python with the same options and defaults. See the
   [Python API](start/python-api.md).
 - **Optional dependencies.** Install `omniload[full]` to add optional connector
-  and feature dependencies on every supported platform. Native plugins with
-  narrower platform coverage, such as `pulsar`, use separate extras that combine
-  with `full` as `omniload[full,pulsar]`; see
-  [Installation](start/install.md).
+  and feature dependencies. On Linux x86_64, `omniload[full]` needs glibc 2.34,
+  or a compiler and libxml2, for `ibm-db`. Native plugins with narrower platform
+  coverage, such as `pulsar`, use separate extras that combine with `full` as
+  `omniload[full,pulsar]`; see [Installation](start/install.md).
 
 Every source and destination is addressed by a URI, so switching to another one
 mostly means changing the URI and the table name.

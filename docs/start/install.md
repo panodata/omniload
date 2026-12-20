@@ -51,8 +51,8 @@ pip install 'omniload[notify]'
 
 The {ref}`feature pages <features>` and each {ref}`connector page <connectors>`
 name the extra they need. `omniload[full]` includes the common optional
-connectors, features, and drivers in one install and stays installable on every
-platform supported by the base distribution.
+connectors, features, and drivers in one install. On Linux x86_64,
+`omniload[full]` needs glibc 2.34, or a compiler and libxml2, for `ibm-db`.
 
 Some native plugins publish wheels for fewer platforms than the base
 distribution, and standard environment markers cannot describe every platform

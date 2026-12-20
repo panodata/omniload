@@ -2,9 +2,10 @@
 
 ## in progress
 
-- Documentation: Documented the optional dependency policy that keeps
-  `omniload[full]` installable on every supported platform, and explained how
-  to combine `full` with platform-limited extras such as `pulsar`.
+- Documentation: Documented the optional dependency policy for
+  platform-limited extras such as `pulsar` and how to combine them with `full`.
+  On Linux x86_64, `omniload[full]` needs glibc 2.34, or a compiler and libxml2,
+  for `ibm-db`.
 - OCI: Included the Apache Pulsar mq-bridge plugin through `omniload[full,pulsar]`
   on both image architectures.
 - Monday.com: Honour `--interval-start` and `--interval-end` on `boards` and
