@@ -14,6 +14,31 @@
 - **CLI:** Rendered `example-uris` output with Rich in terminal colors instead of
   raw markup, corrected the DuckDB and SQLite example URIs, and listed the
   current streaming source schemes.
+- **Documentation:** Added a credential-free tutorial that loads a SQLite table into
+  DuckDB, changes a row, and runs the same `merge` ingestion again. Removed the
+  duplicate feature list from the landing page and replaced the public backlog
+  page with issues.
+- **Documentation:** Added JSON and JSONL format pages and linked them from the
+  format catalog and the filesystem format table.
+- **Documentation:** Added OpenGraph preview cards with the new Omni Hub logo
+  so link embeds render with a large image on Signal, Telegram, and Discourse.
+- **Documentation:** Defined the connector and ecosystem taxonomy and mapped its
+  categories and related topics to the connector catalog.
+- **Documentation:** Document how to address IPv6 literal hosts in source and
+  destination URIs, including brokers and listen addresses.
+- **Documentation:** Documented the optional dependency policy for
+  platform-limited extras such as `pulsar` and how to combine them with `full`.
+  On Linux x86_64, `omniload[full]` needs glibc 2.34, or a compiler and libxml2,
+  for `ibm-db`.
+- **Documentation:** Expanded installation guidance into its own section with
+  PyPI package and container variants, covering both Docker and Podman.
+- **Documentation:** Restructured the handbook around section landing pages, a new
+  "How omniload works" concept page, separate installation and deployment
+  sections, and a refreshed tutorial set.
+- **Documentation:** Split change data capture out of the incremental loading page,
+  added a loading strategies overview comparing incremental loading and CDC,
+  and updated the documentation, README, CLI reference, and Python API links to
+  present both modes as peers.
 - **Kafka:** Made the mq-bridge Kafka source (`kafka+mqb://`) canonical with its
   `format=json` and `format=text` payload layouts, replacing the native source as
   the recommended connector. Empty payloads and non-JSON messages no longer stall
