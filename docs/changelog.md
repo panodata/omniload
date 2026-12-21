@@ -8,6 +8,17 @@
   for `ibm-db`.
 - OCI: Included the Apache Pulsar mq-bridge plugin through `omniload[full,pulsar]`
   on both image architectures.
+- Documentation: Added a credential-free tutorial that loads a SQLite table into
+  DuckDB, changes a row, and runs the same `merge` ingestion again. Removed the
+  duplicate feature list from the landing page and replaced the public backlog
+  page with issues.
+- Mailchimp: Honour `--interval-start` and `--interval-end` on merge resources
+  using the resource's incremental cursor, including intervals with only a start
+  or only an end,
+  and refuse an interval for replace resources that cannot apply it. Without an
+  interval, merge resources merge all rows so edits to records with a creation
+  or send-time cursor are loaded; `--incremental-strategy replace` is ignored
+  and deleted records stay in the destination until `--full-refresh`.
 - Core: Handle bracketed IPv6 literal hosts when rebuilding URLs and connection
   strings for InfluxDB, Elasticsearch, DynamoDB, CrateDB, rsync, and Databricks
   OAuth. rsync and IBM MQ over mq-bridge also accept IPv6 literals in their URIs
@@ -88,6 +99,31 @@
 - CLI: Rendered `example-uris` output with Rich in terminal colors instead of
   raw markup, corrected the DuckDB and SQLite example URIs, and listed the
   current streaming source schemes.
+- Masking: Fixed the type of masked columns from SQL sources. A masked column kept
+  the type of the source column, so `year_only` on a `DATE` column loaded
+  1970-01-01 through the `sqlalchemy` backend and failed the load through
+  `pyarrow`. Masks that return text, such as `hash` or `range`, on date, number,
+  boolean, or JSON columns failed the same way, or loaded into a second column
+  such as `birth_date__v_text`. The column now takes the type of the mask's
+  result: an integer for `year_only`, text for `month_year`, `hash` and `range`.
+  A destination table loaded before this fix keeps its old column type, and
+  loading into it fails, after emptying the table when the run replaces it. Run
+  once with `--full-refresh`. Some destinations cast instead of failing, such as
+  DuckDB loading `sequential` tokens as TRUE into a boolean column. Loads that
+  succeeded before change type too: a text mask on a binary column, now text; a
+  text column with a declared length, which a hash or a `sequential` token can
+  outgrow, now text without the length; `sequential` on a JSON or boolean column
+  and `round` on a boolean column, now an integer; and `month_year` through `sqlalchemy`, which
+  loaded the first day of the month. Add `--columns "purchase_date:date"` to keep
+  that date. On every source that yields Arrow data, a page whose only column is
+  masked and holds only NULL takes the type the mask gives a value, as it already
+  did for `hash` and `sequential`: an integer for `round` and `year_only`, and
+  text for `month_year`, `range`, and `date_shift` on a column that holds no
+  dates. Such a page failed the load beside the pages after it.
+- Masking: Refused `random` on a value it has no random replacement for, such as
+  a time, binary data or a JSON object. It loaded a time as it was, and binary
+  data or a JSON object as the value's own text. The run now fails, as it does
+  for an interval.
 
 ## 2026/12/18 v0.27.0
 

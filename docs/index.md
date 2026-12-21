@@ -81,32 +81,6 @@ formats. Delta Lake is an open table format with its own reader and writer.
 omniload chooses the format from the file extension or an explicit format hint.
 See the [Connectors](connect/index.md) page for the full list.
 
-omniload also includes these features:
-
-- **SQL backends.** Read SQL sources with SQLAlchemy, PyArrow, ConnectorX, or
-  adbcbridge over ODBC. See [SQL backends](concept/sql-backends.md).
-- **Incremental loading.** Update the destination with `replace`, `append`,
-  `merge`, `delete+insert`, `scd2`, or `upsert`. See
-  [Incremental loading](concept/incremental-loading.md).
-- **Change data capture.** Mirror a SQL source table exactly, including
-  deletions, with `cdc`. See
-  [Change data capture](concept/change-data-capture.md).
-- **Data masking and reshaping.** Mask sensitive columns with `--mask`. Reshape
-  documents with `--reshape` using Python, jq, or Polars. See
-  [Data masking](feature/mask/index.md) and
-  [Reshape transforms](feature/transform/index.md).
-- **Notifications.** Send a short report about each run to an
-  [Apprise](https://github.com/caronc/apprise) target. See
-  [Notifications](feature/notify/index.md).
-- **CLI and Python API.** Run `omniload ingest` from the shell or call
-  `run_ingest` from Python with the same options and defaults. See the
-  [Python API](start/python-api.md).
-- **Optional dependencies.** Install `omniload[full]` to add optional connector
-  and feature dependencies. On Linux x86_64, `omniload[full]` needs glibc 2.34,
-  or a compiler and libxml2, for `ibm-db`. Native plugins with narrower platform
-  coverage, such as `pulsar`, use separate extras that combine with `full` as
-  `omniload[full,pulsar]`; see [Installation](install/package.md).
-
 Every source and destination is addressed by a URI, so switching to another one
 mostly means changing the URI and the table name.
 
@@ -185,7 +159,6 @@ deploy/index
 contribute/index
 changelog
 contributors
-backlog
 ```
 
 ```{toctree}
