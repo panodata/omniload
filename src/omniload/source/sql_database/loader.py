@@ -98,9 +98,9 @@ class DecimalColumn:
     def fit(self, value: Any) -> Any:
         """The same number with as many decimals as the type has.
 
-        Fails on one that cannot be written so. Only a decimal or a text can have digits
-        that Arrow loses without noticing. Any other value is returned as it is, as is one that
-        Arrow refuses for being no number.
+        Fails on one that cannot be written so. Only a decimal or a text is checked. Any
+        other value is returned as it is, as is one that Arrow refuses for being no number.
+        That includes a binary value, whose digits Arrow reads as well, and can lose.
         """
         if isinstance(value, str):
             is_number = NUMBER.fullmatch(value) is not None
