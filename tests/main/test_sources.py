@@ -884,12 +884,6 @@ class FluxxSourceTest(unittest.TestCase):
             "other:app1",
             None,
         ),
-        (
-            "omniload.source.google_sheets.api.GoogleSheetsSource",
-            "gsheets://?credentials_base64=e30=",
-            "spreadsheet_id.'Q3.2026'!A1:D5",
-            "spreadsheet_info",
-        ),
     ],
 )
 def test_declared_merge_key_resource(source_path, uri, table, resource):
@@ -898,3 +892,40 @@ def test_declared_merge_key_resource(source_path, uri, table, resource):
     module_path, class_name = source_path.rsplit(".", 1)
     source = getattr(importlib.import_module(module_path), class_name)()
     assert source.declared_merge_key_resource(uri, table) == resource
+
+
+def test_google_sheets_has_no_declared_merge_key():
+    assert not hasattr(GoogleSheetsSource(), "declared_merge_key_resource")
+
+
+def test_couchbase_default_write_disposition_is_replace(monkeypatch):
+    from omniload.source.couchbase import adapter
+
+    monkeypatch.setattr(adapter, "client_from_credentials", lambda *a: object())
+    resource = adapter.couchbase_collection(
+        connection_string="couchbase://localhost",
+        username="u",
+        password="p",  # noqa: S106
+        bucket="b",
+        scope="s",
+        collection="c",
+    )
+    assert resource.write_disposition == "replace"
+
+
+def test_couchbase_default_load_does_not_build_a_missing_schema(tmp_path, monkeypatch):
+    from omniload import run_ingest
+    from omniload.source.couchbase import adapter
+
+    def fetch_documents(**_kwargs):
+        yield [{"id": 1, "name": "Alice"}]
+
+    monkeypatch.setattr(adapter, "client_from_credentials", lambda *a: object())
+    monkeypatch.setattr(adapter, "fetch_documents", fetch_documents)
+    run_ingest(
+        source_uri="couchbase://user:pass@localhost/bucket",
+        source_table="scope.collection",
+        dest_uri=f"duckdb:///{tmp_path / 'warehouse.duckdb'}",
+        dest_table="out.rows",
+        progress="log",
+    )

@@ -126,7 +126,7 @@ Here's how the merge strategy works:
 - If the row with the `primary_key` exists in the destination table but not in the source table, it will remain in the destination table.
 - If the row with the `primary_key` doesn't exist in the destination table but exists in the source table, it will be inserted into the destination table.
 
-Some sources declare a `merge_key` on their own resources, for example to replace all rows of a day. The destination's merge strategy must use that key. Where dlt selects `upsert` instead, such as on Delta Lake, it ignores the key; omniload refuses the run before loading, `--dry-run` included. Use a destination or table format that supports the `delete-insert` merge strategy.
+Some sources declare a `merge_key` on their own resources, for example to replace all rows of a day. The destination's merge strategy must use that key. Where dlt selects `upsert` instead, such as on Delta Lake, or the destination has no merge strategy for the table, such as a bucket destination or MongoDB, it ignores the key; omniload refuses the run before loading, `--dry-run` included. Use a destination or table format that supports the `delete-insert` merge strategy, or `--full-refresh` to drop and reload the table. The local single-file `file://` and `csv://` destinations rewrite their output file on each run and are allowed.
 
 ### Example
 

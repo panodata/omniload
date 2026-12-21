@@ -99,6 +99,10 @@ NAMED_MERGE_STRATEGIES = (
     IncrementalStrategy.cdc,
 )
 
+#: Destinations that write one local output file per run, replacing it after the load.
+#: A source-declared merge key needs no destination merge strategy there.
+SINGLE_FILE_DESTINATIONS = ("csv", "file")
+
 #: What each strategy that reads absence as deletion does to a record a run leaves out.
 _UNREAD_RECORD_FATE = {
     IncrementalStrategy.scd2: "retires",
@@ -1162,6 +1166,10 @@ def _assemble_and_run(
 
     def refuse_ignored_merge_key(resource_name, disposition) -> None:
         """Refuse a merge resource whose source-declared merge key is ignored or unsupported."""
+        if jr.full_refresh:
+            # The table is dropped before the load, so there is nothing for the
+            # source-declared merge key to replace.
+            return
         if not (callable(disposition) or _is_merge(disposition)):
             return
         strategies = table_merge_strategies()
@@ -1175,13 +1183,28 @@ def _assemble_and_run(
                 f"The '{factory.destination_scheme}' destination uses the '{strategy}' "
                 f"merge strategy for resource '{resource_name}', which ignores the merge "
                 "key declared by the source. Use a destination or table format that "
-                "supports the 'delete-insert' merge strategy."
+                "supports the 'delete-insert' merge strategy, or '--full-refresh' to "
+                "drop and reload the table."
             )
         if strategies and strategy is not None and strategy not in strategies:
             raise ValidationError(
                 f"The '{factory.destination_scheme}' destination does not support the "
                 f"'{strategy}' merge strategy declared by resource '{resource_name}'. "
-                f"Supported merge strategies for this table: {', '.join(strategies)}."
+                f"Supported merge strategies for this table: {', '.join(strategies)}. "
+                "Use a destination or table format that supports it, or '--full-refresh' "
+                "to drop and reload the table."
+            )
+        if (
+            not strategies
+            and supports_merge
+            and factory.destination_scheme not in SINGLE_FILE_DESTINATIONS
+        ):
+            raise ValidationError(
+                f"The '{factory.destination_scheme}' destination has no merge strategy "
+                f"for this table, so it cannot use the merge key declared by resource "
+                f"'{resource_name}'. Use a destination or table format that supports the "
+                "'delete-insert' merge strategy, or '--full-refresh' to drop and reload "
+                "the table."
             )
 
     if jr.dry_run:
@@ -1267,12 +1290,12 @@ def _assemble_and_run(
         raise ValidationError(str(exc)) from exc
 
     def check_source_merge_key(x):
+        disposition = write_disposition or getattr(x, "write_disposition", None)
+        if not (callable(disposition) or _is_merge(disposition)):
+            return
         if not _has_merge_key(x):
             return
-        refuse_ignored_merge_key(
-            getattr(x, "name", repr(x)),
-            write_disposition or getattr(x, "write_disposition", None),
-        )
+        refuse_ignored_merge_key(getattr(x, "name", repr(x)), disposition)
 
     resource.for_each(dlt_source, check_source_merge_key)
 

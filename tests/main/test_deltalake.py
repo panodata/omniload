@@ -464,7 +464,7 @@ def test_delta_rejects_a_source_declared_merge_key(tmp_path, monkeypatch):
         "The 'file+delta' destination uses the 'upsert' merge strategy for resource "
         "'events', which ignores the merge key declared by the source. Use a "
         "destination or table format that supports the 'delete-insert' merge "
-        "strategy."
+        "strategy, or '--full-refresh' to drop and reload the table."
     )
     assert not (tmp_path / "lake" / "out" / "events").exists()
 
@@ -490,7 +490,7 @@ def test_delta_rejects_a_source_declared_merge_key_in_a_dry_run(tmp_path, monkey
         "The 'file+delta' destination uses the 'upsert' merge strategy for resource "
         "'events', which ignores the merge key declared by the source. Use a "
         "destination or table format that supports the 'delete-insert' merge "
-        "strategy."
+        "strategy, or '--full-refresh' to drop and reload the table."
     )
     assert not (tmp_path / "lake").exists()
 
@@ -578,5 +578,83 @@ def test_delta_rejects_an_unsupported_source_declared_merge_strategy(
     assert str(exc.value) == (
         "The 'file+delta' destination does not support the 'delete-insert' merge "
         "strategy declared by resource 'events'. Supported merge strategies for "
-        "this table: upsert, insert-only, cdc."
+        "this table: upsert, insert-only, cdc. Use a destination or table format "
+        "that supports it, or '--full-refresh' to drop and reload the table."
+    )
+
+
+@pytest.mark.parametrize(
+    ("dest_uri", "dest_scheme"),
+    [
+        ("s3://bucket/lake", "s3"),
+        ("mongodb://localhost:27017", "mongodb"),
+    ],
+)
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_destination_without_merge_strategy_rejects_a_source_declared_merge_key(
+    tmp_path, monkeypatch, dest_uri, dest_scheme, dry_run
+):
+    source = _SourceWithDeclaredMergeKey(
+        [{"id": 1, "day": "2024-01-01", "name": "old"}]
+    )
+    with pytest.raises(ValidationError) as exc:
+        _run_stub_source(tmp_path, monkeypatch, source, dest_uri, dry_run=dry_run)
+    assert str(exc.value) == (
+        f"The '{dest_scheme}' destination has no merge strategy for this table, so it "
+        "cannot use the merge key declared by resource 'events'. Use a destination or "
+        "table format that supports the 'delete-insert' merge strategy, or "
+        "'--full-refresh' to drop and reload the table."
+    )
+
+
+@pytest.mark.parametrize("scheme", ["csv", "file"])
+def test_local_single_file_destination_accepts_a_source_declared_merge_key(
+    tmp_path, monkeypatch, scheme
+):
+    output = tmp_path / "out.csv"
+    dest_uri = f"{scheme}://{output}"
+    source = _SourceWithDeclaredMergeKey(
+        [
+            {"id": 1, "day": "2024-01-01", "name": "old"},
+            {"id": 2, "day": "2024-01-01", "name": "other"},
+        ]
+    )
+    _run_stub_source(tmp_path, monkeypatch, source, dest_uri)
+    source.rows = [{"id": 2, "day": "2024-01-01", "name": "new"}]
+    _run_stub_source(tmp_path, monkeypatch, source, dest_uri)
+    assert output.read_text().splitlines() == ["id,day,name", "2,2024-01-01,new"]
+
+
+def test_delta_full_refresh_loads_a_source_declared_merge_key(tmp_path, monkeypatch):
+    import polars as pl
+
+    dest_uri = f"file+delta://{tmp_path / 'lake'}"
+    source = _SourceWithDeclaredMergeKey(
+        [{"id": 1, "day": "2024-01-01", "name": "old"}]
+    )
+    _run_stub_source(tmp_path, monkeypatch, source, dest_uri, full_refresh=True)
+    source.rows = [{"id": 2, "day": "2024-01-01", "name": "new"}]
+    _run_stub_source(tmp_path, monkeypatch, source, dest_uri, full_refresh=True)
+    table = pl.read_delta(str(tmp_path / "lake" / "out" / "events"))
+    assert table.select(["id", "day", "name"]).to_dicts() == [
+        {"id": 2, "day": "2024-01-01", "name": "new"}
+    ]
+
+
+def test_delta_full_refresh_dry_run_accepts_a_source_declared_merge_key(
+    tmp_path, monkeypatch
+):
+    source = _SourceWithDeclaredMergeKey(
+        [{"id": 1, "day": "2024-01-01", "name": "old"}]
+    )
+    assert (
+        _run_stub_source(
+            tmp_path,
+            monkeypatch,
+            source,
+            f"file+delta://{tmp_path / 'lake'}",
+            dry_run=True,
+            full_refresh=True,
+        )
+        is None
     )

@@ -258,8 +258,12 @@ batch size.
   rejected before loading.
 - A source that declares its own `merge_key` on a merge resource cannot load into
   a Delta Lake destination, because dlt uses its `upsert` strategy for Delta and
-  ignores `merge_key`. Use a destination or table format that supports the
-  `delete-insert` merge strategy.
+  ignores `merge_key`. This includes Adjust, AppsFlyer, AppLovin, AppLovin Max,
+  Facebook Ads, Google Analytics, Indeed, and Jira `issue_comments`. Bucket
+  destinations and MongoDB likewise refuse these resources because they have no
+  merge strategy for the table. Use a destination or table format that supports
+  the `delete-insert` merge strategy, or `--full-refresh` to drop and reload the
+  table.
 
 [Delta Lake]: https://delta.io/
 [`polars.scan_delta`]: https://docs.pola.rs/api/python/stable/reference/api/polars.scan_delta.html

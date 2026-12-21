@@ -22,10 +22,6 @@ class GoogleSheetsSource:
     def handles_incrementality(self) -> bool:
         return False
 
-    def declared_merge_key_resource(self, uri: str, table: str) -> str | None:
-        """Return the metadata resource whose source-declared merge key is loaded."""
-        return "spreadsheet_info"
-
     def dlt_source(self, uri: str, table: str, **kwargs):
         if kwargs.get("incremental_key"):
             raise ValueError("Incremental loads are not supported for Google Sheets")

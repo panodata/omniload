@@ -54,13 +54,11 @@ You can pass explicit ranges to the `google_spreadsheet`:
 3. any range in Google Sheet format ie. **sheet 1!A1:B7**
 
 
-## The `spreadsheet_info` table
-This table is repopulated after every load and keeps the information on loaded ranges:
-* id and title of the spreadsheet
-* name of the range as passed to the source
-* string representation of the loaded range
-* range above in parsed representation
-
+        yield dlt.resource(
+            process_range(rows_data, headers=headers, data_types=data_types),
+            name=name,
+            write_disposition="replace",
+        )
 ## Running on Airflow (and some under the hood information)
 Internally, the source loads all the data immediately in the `google_spreadsheet` before execution of the pipeline in `run`. No matter how many ranges you request, we make just two calls to the API to retrieve data. This works very well with typical scripts that create a dlt source with `google_spreadsheet` and then run it with `pipeline.run`.
 
