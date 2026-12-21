@@ -163,6 +163,9 @@ def test_a_name_psqlodbc_cannot_be_given_is_refused(scheme, name):
         ("crate://u@h/?ssl=false", "prefer"),
         ("crate://u@h/?ssl=true", "verify-full"),
         ("crate://u@h/?sslmode=verify-ca", "verify-ca"),
+        # The dialect lets a `sslmode` of its own win over `ssl`.
+        ("crate://u@h/?ssl=true&sslmode=require", "require"),
+        ("crate://u@h/?ssl=true&sslmode=disable", "disable"),
     ],
 )
 def test_tls_is_asked_for_as_the_source_uri_asks_for_it(uri, mode):
@@ -175,7 +178,7 @@ def test_tls_is_asked_for_as_the_source_uri_asks_for_it(uri, mode):
         ("postgresql://u@h/d", "verify-full"),
         ("postgresql://u@h/d?sslmode=disable", "disable"),
         ("crate://u@h/", "verify-full"),
-        # `ssl=true` asks for at least `require`, so a stricter PGSSLMODE stands.
+        # `ssl=true` is `verify-full`, whatever PGSSLMODE says.
         ("crate://u@h/?ssl=true", "verify-full"),
         ("crate://u@h/?sslmode=allow", "allow"),
     ],
@@ -384,7 +387,7 @@ def test_a_cratedb_ssl_that_is_not_a_boolean_is_refused(ssl):
         ("disable", "false", "disable"),
     ],
 )
-def test_a_cratedb_uri_keeps_its_sslmode_through_the_router(
+def test_a_cratedb_uri_asks_for_the_tls_its_client_checks(
     monkeypatch, sslmode, ssl, mode
 ):
     """The router turns `sslmode` into the dialect's `ssl`, which has no levels.

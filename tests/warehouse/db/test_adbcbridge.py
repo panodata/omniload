@@ -34,13 +34,16 @@ from tests.warehouse.manager import registry
 pytestmark = pytest.mark.odbc
 
 
-@pytest.fixture(autouse=True)
-def _no_pgsslmode(monkeypatch):
-    """The derived string reads libpq's environment, which the host may set."""
-    monkeypatch.delenv("PGSSLMODE", raising=False)
-    # The CrateDB client's CAs, and libpq's, which the derivation reads.
-    monkeypatch.delenv("REQUESTS_CA_BUNDLE", raising=False)
-    monkeypatch.delenv("PGSSLROOTCERT", raising=False)
+@pytest.fixture(scope="module", autouse=True)
+def _no_tls_environment():
+    """The derived string reads libpq's environment, which the host may set.
+
+    So does psycopg2 in the module's database fixture, which is set up after this one.
+    """
+    with pytest.MonkeyPatch.context() as patch:
+        for name in ("PGSSLMODE", "PGSSLROOTCERT", "REQUESTS_CA_BUNDLE"):
+            patch.delenv(name, raising=False)
+        yield
 
 
 @pytest.fixture(scope="module")
