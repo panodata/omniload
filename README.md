@@ -30,11 +30,13 @@ mirroring a SQL source table including deletions. See the
 ### Container
 
 For running `omniload` in a container environment, use the provided OCI
-images.
+images with Docker or Podman.
 
 ```shell
 docker run --rm ghcr.io/panodata/omniload:latest version
 ```
+
+Replace `docker` with `podman` when using Podman.
 
 ### Package
 
@@ -130,7 +132,7 @@ the way down. Kudos.
 [Issues]: https://github.com/panodata/omniload/issues
 [LICENSE]: https://github.com/panodata/omniload/blob/main/LICENSE
 [NOTICE]: https://github.com/panodata/omniload/blob/main/NOTICE
-[contributing documentation]: https://omniload.readthedocs.io/contributing/
+[contributing documentation]: https://omniload.readthedocs.io/contribute/
 [sources and destinations]: https://omniload.readthedocs.io/connect/
 [SQLAlchemy]: https://www.sqlalchemy.org/
 [uv]: https://docs.astral.sh/uv/

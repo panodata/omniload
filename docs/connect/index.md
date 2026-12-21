@@ -10,7 +10,9 @@
 Copy data between any source and any destination.
 :::
 
-Browse connectors by category or inspect the connector matrix below.
+Browse connectors by category or inspect the connector matrix below. See
+{ref}`Connector and ecosystem taxonomy <connector-taxonomy>` for the
+definitions behind the categories and related ecosystem topics.
 Feel free to [create an issue][Issues] if you'd like to see support for another source or destination.
 
 ## Categories

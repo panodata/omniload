@@ -2,6 +2,82 @@
 
 ## in progress
 
+- Core: Reject `delete+insert` for destinations without dlt's `delete-insert`
+  strategy, including Delta Lake, MongoDB, plain object-storage destinations
+  (`s3://`, `gs://`, `az://`, `abfss://`, `adls://`), and `file://` or `csv://`
+  destinations, instead of silently falling back to another strategy or
+  appending. Document the supported Delta Lake strategies.
+- Security: Stopped BigQuery, Athena, and Spanner from writing credentials and
+  destination settings into `os.environ`, so they no longer leak into later
+  runs, other connectors, or child processes. Spanner supplies credentials on
+  each SQLAlchemy connection without leaving a temporary credentials file
+  behind, and BigQuery no longer assigns `None` to `os.environ` when building
+  its staging destination.
+- Documentation: Defined the connector and ecosystem taxonomy and mapped its
+  categories and related topics to the connector catalog.
+- Documentation: Added a credential-free tutorial that loads a SQLite table into
+  DuckDB, changes a row, and runs the same `merge` ingestion again. Removed the
+  duplicate feature list from the landing page and replaced the public backlog
+  page with issues.
+- Mailchimp: Honour `--interval-start` and `--interval-end` on merge resources
+  using the resource's incremental cursor, including intervals with only a start
+  or only an end,
+  and refuse an interval for replace resources that cannot apply it. Without an
+  interval, merge resources merge all rows so edits to records with a creation
+  or send-time cursor are loaded; `--incremental-strategy replace` is ignored
+  and deleted records stay in the destination until `--full-refresh`.
+- Core: Handle bracketed IPv6 literal hosts when rebuilding URLs and connection
+  strings for InfluxDB, Elasticsearch, DynamoDB, CrateDB, rsync, and Databricks
+  OAuth. rsync and IBM MQ over mq-bridge also accept IPv6 literals in their URIs
+  now.
+- Documentation: Document how to address IPv6 literal hosts in source and
+  destination URIs, including brokers and listen addresses.
+- Snapchat Ads: Honour `--interval-start` and `--interval-end` through the
+  incremental cursor, including end-only and older intervals, and merge interval
+  loads of `transactions` by `id` instead of replacing the table. Use
+  `last_modified` as the `invoices` incremental key so real API responses no
+  longer fail with `IncrementalCursorPathMissing`, and cover the whole final day
+  in the `transactions` `end_time` parameter. Compare interval bounds with
+  millisecond precision so rows at the start of an interval are loaded. Keep
+  accounts outside the invoice interval when fetching invoices for all ad
+  accounts, and request a single ad account's invoices with its ID rather than
+  the ID list in the path. Paginated endpoints no longer send `limit` unless the
+  API documents it, while still following the next-page cursor; `members` and
+  `roles` refuse an interval instead of ignoring it.
+- Kafka: Made the mq-bridge Kafka source (`kafka+mqb://`) canonical with its
+  `format=json` and `format=text` payload layouts, replacing the native source as
+  the recommended connector. Empty payloads and non-JSON messages no longer stall
+  consumption, and the Kafka page maps the native options to mq-bridge
+  equivalents. Legacy connection options fail with a pointer to that table,
+  and `consumer_options` keeps dotted librdkafka setting names intact. Binary
+  payloads are documented as unsupported. The native `kafka://` source remains
+  available for jobs that need its event layouts or the Kafka key and timestamp.
+- Facebook Ads: Honour `--interval-start` and `--interval-end` on `campaigns`
+  and `leads` through their dlt incremental, including an end without a start,
+  keeping older rows in newest-first responses and bounding the end date.
+  Campaigns no longer rely on the undocumented `updated_since` parameter, and
+  `leads` reads its ads without date bounds so leads of ads changed outside the
+  interval are not missed.
+- Documentation: Expanded installation guidance into its own section with
+  PyPI package and container variants, covering both Docker and Podman.
+- Monday.com: Honour `--interval-start` and `--interval-end` on `boards` and
+  `updates` through their `updated_at` incremental cursor, including the end
+  bound. `updates` now reads every page without Monday's creation-date filter,
+  so older updates edited since the previous run are not missed. Without an
+  interval, `boards` and `updates` now merge instead of replacing, so
+  `--incremental-strategy replace` is ignored and boards deleted in Monday stay
+  in the destination until `--full-refresh`. Replace tables refuse an interval
+  instead of ignoring it.
+- Fluxx: Honour `--interval-start`/`--interval-end` by filtering items on
+  `updated_at` (falling back to `created_at`) and loading the interval as a
+  merge by `id`, so a windowed load keeps rows outside the interval instead of
+  replacing the table with only the selected window. Full loads without an
+  interval keep replace semantics.
+- Fluxx: Resolve instance domains with the bundled Public Suffix List instead of
+  downloading and caching it, so concurrent processes no longer fail on the
+  `tldextract` cache lock.
+- Documentation: Added OpenGraph preview cards with the new Omni Hub logo
+  so link embeds render with a large image on Signal, Telegram, and Discourse.
 - SQL: Added `--sql-backend arrow_odbc`, which reads a SQL source through the
   database's ODBC driver via [arrow-odbc](https://github.com/pacman82/arrow-odbc-py)
   and yields Arrow record batches, without Python rows in between. It is tested
@@ -78,6 +154,31 @@
 - CLI: Rendered `example-uris` output with Rich in terminal colors instead of
   raw markup, corrected the DuckDB and SQLite example URIs, and listed the
   current streaming source schemes.
+- Masking: Fixed the type of masked columns from SQL sources. A masked column kept
+  the type of the source column, so `year_only` on a `DATE` column loaded
+  1970-01-01 through the `sqlalchemy` backend and failed the load through
+  `pyarrow`. Masks that return text, such as `hash` or `range`, on date, number,
+  boolean, or JSON columns failed the same way, or loaded into a second column
+  such as `birth_date__v_text`. The column now takes the type of the mask's
+  result: an integer for `year_only`, text for `month_year`, `hash` and `range`.
+  A destination table loaded before this fix keeps its old column type, and
+  loading into it fails, after emptying the table when the run replaces it. Run
+  once with `--full-refresh`. Some destinations cast instead of failing, such as
+  DuckDB loading `sequential` tokens as TRUE into a boolean column. Loads that
+  succeeded before change type too: a text mask on a binary column, now text; a
+  text column with a declared length, which a hash or a `sequential` token can
+  outgrow, now text without the length; `sequential` on a JSON or boolean column
+  and `round` on a boolean column, now an integer; and `month_year` through `sqlalchemy`, which
+  loaded the first day of the month. Add `--columns "purchase_date:date"` to keep
+  that date. On every source that yields Arrow data, a page whose only column is
+  masked and holds only NULL takes the type the mask gives a value, as it already
+  did for `hash` and `sequential`: an integer for `round` and `year_only`, and
+  text for `month_year`, `range`, and `date_shift` on a column that holds no
+  dates. Such a page failed the load beside the pages after it.
+- Masking: Refused `random` on a value it has no random replacement for, such as
+  a time, binary data or a JSON object. It loaded a time as it was, and binary
+  data or a JSON object as the value's own text. The run now fails, as it does
+  for an interval.
 
 ## 2026/12/18 v0.27.0
 

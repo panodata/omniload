@@ -4,7 +4,8 @@ Mailchimp source for data extraction via REST API.
 This source provides access to Mailchimp account data.
 """
 
-from typing import Any, Iterable, Iterator
+from datetime import datetime
+from typing import Any, Iterable, Iterator, Optional
 
 import dlt
 from dlt.sources import DltResource
@@ -26,6 +27,8 @@ from omniload.util.http import create_client
 def mailchimp_source(
     api_key: str,
     server: str,
+    start_date: Optional[datetime] = None,
+    end_date: Optional[datetime] = None,
 ) -> Iterable[DltResource]:
     """
     Mailchimp data source.
@@ -33,6 +36,8 @@ def mailchimp_source(
     Args:
         api_key: Mailchimp API key for authentication
         server: Server prefix (e.g., 'us10')
+        start_date: Optional lower bound for merge resources' incremental cursor
+        end_date: Optional upper bound for merge resources' incremental cursor
 
     Yields:
         DltResource: Data resources for Mailchimp data
@@ -77,6 +82,8 @@ def mailchimp_source(
                 data_key,
                 primary_key,
                 incremental_key,
+                start_date=start_date,
+                end_date=end_date,
             )
         )
 

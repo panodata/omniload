@@ -82,6 +82,61 @@ def test_endpoint_from_uri_kafka_multiple_brokers_kept_verbatim():
     assert config["kafka"]["url"] == "b1:9092,b2:9092,b3:9092"
 
 
+def test_endpoint_from_uri_kafka_keeps_bracketed_ipv6_brokers():
+    _, config = endpoint_from_uri(
+        "kafka+mqb://[2001:db8::1]:9092,[2001:db8::2]:9092?group_id=g", "events"
+    )
+    assert config["kafka"]["url"] == "[2001:db8::1]:9092,[2001:db8::2]:9092"
+
+
+def test_endpoint_from_uri_nats_brackets_ipv6_host():
+    _, config = endpoint_from_uri("nats+mqb://[2001:db8::1]:4222", "orders")
+    assert config["nats"]["url"] == "nats://[2001:db8::1]:4222"
+
+
+@pytest.mark.parametrize("option", ["key_type", "value_type", "include", "select"])
+def test_endpoint_from_uri_kafka_rejects_legacy_layout_options(option):
+    with pytest.raises(ValueError, match=option):
+        endpoint_from_uri(
+            f"kafka+mqb://localhost:9092?group_id=g&{option}=json", "events"
+        )
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        "bootstrap_servers=localhost%3A9092",
+        "security_protocol=SASL_SSL",
+        "sasl_username=user",
+        "sasl_mechanisms=PLAIN",
+        "batch_timeout=5",
+    ],
+)
+def test_endpoint_from_uri_kafka_rejects_legacy_connection_options(option):
+    with pytest.raises(ValueError, match="migration table"):
+        endpoint_from_uri(f"kafka+mqb://localhost:9092?group_id=g&{option}", "events")
+
+
+def test_endpoint_from_uri_kafka_keeps_dotted_consumer_options():
+    _, config = endpoint_from_uri(
+        "kafka+mqb://localhost:9092?group_id=g"
+        "&consumer_options.client.id=foo"
+        "&consumer_options.sasl.mechanism=PLAIN",
+        "events",
+    )
+    assert config["kafka"]["consumer_options"] == {
+        "client.id": "foo",
+        "sasl.mechanism": "PLAIN",
+    }
+
+
+def test_endpoint_from_uri_source_metadata_boolean_is_coerced():
+    _, config = endpoint_from_uri(
+        "kafka+mqb://localhost:9092?group_id=g&source_metadata=true", "events"
+    )
+    assert config["kafka"]["source_metadata"] is True
+
+
 def test_endpoint_from_uri_dotted_keys_expand_into_nested_tls_block():
     _, config = endpoint_from_uri(
         "kafka+mqb://b:9092?group_id=g"
@@ -164,6 +219,15 @@ def test_endpoint_from_uri_ibmmq_bare_host_and_empty_segment():
     assert config["ibmmq"]["url"] == "mqhost"
 
 
+def test_endpoint_from_uri_ibmmq_unwraps_bracketed_ipv6_host():
+    # URI brackets are stripped for IBM MQ's host(port) connection-name syntax.
+    _, config = endpoint_from_uri(
+        "ibmmq+mqb://[2001:db8::1]:1414,[2001:db8::2]?queue_manager=QM1&channel=C",
+        "Q",
+    )
+    assert config["ibmmq"]["url"] == "2001:db8::1(1414),2001:db8::2"
+
+
 def test_endpoint_from_uri_redis_streams_scheme_maps_to_underscored_config_key():
     # A URI scheme cannot contain an underscore (RFC 3986), so mq-bridge's `redis_streams`
     # endpoint is addressed as `redis-streams+mqb://` and translated back on the way in.
@@ -190,6 +254,11 @@ def test_endpoint_from_uri_websocket_authority_is_a_bare_listen_address():
     assert config == {
         "websocket": {"url": "0.0.0.0:8080", "path": "/ingest", "backlog": 64}
     }
+
+
+def test_endpoint_from_uri_websocket_keeps_bracketed_ipv6_listen_address():
+    _, config = endpoint_from_uri("websocket+mqb://[::]:8080", "/ingest")
+    assert config["websocket"]["url"] == "[::]:8080"
 
 
 def test_endpoint_from_uri_pulsar_builds_pulsar_url():
@@ -297,9 +366,10 @@ def test_dlt_source_rejects_unknown_format():
 
 
 class _FakeMessage:
-    def __init__(self, id_: str, value: int) -> None:
+    def __init__(self, id_: str, value: int, metadata: dict | None = None) -> None:
         self._id = id_
         self._value = value
+        self._metadata = metadata or {}
 
     @property
     def id(self) -> str:
@@ -307,7 +377,7 @@ class _FakeMessage:
 
     @property
     def metadata(self) -> dict:
-        return {}
+        return self._metadata
 
     def json(self) -> dict:
         return {"value": self._value}
@@ -433,6 +503,56 @@ def test_post_load_closes_even_when_the_broker_rejects_the_nack(monkeypatch):
     src.post_load()
     assert fake.acked == [0]  # the loaded batch is still acked
     assert fake.closed
+
+
+def test_kafka_default_layout_remains_payload_row(monkeypatch):
+    # The canonical Kafka source's default is still the mq-bridge payload row.
+    src, _ = _wire_fake_consumer(monkeypatch, [[_FakeMessage("a", 1)]])
+    resource = src.dlt_source("kafka+mqb://localhost:9092?group_id=g", "events")
+    items = list(resource)
+    assert items == [
+        {"_mqb_id": "a", "_mqb_metadata": {}, "value": 1},
+    ]
+
+
+class _EmptyPayloadMessage(_FakeMessage):
+    @property
+    def payload(self):
+        return b""
+
+    def json(self):
+        raise AssertionError("empty payload should not be decoded as JSON")
+
+
+class _InvalidJsonMessage(_FakeMessage):
+    def json(self):
+        raise ValueError("failed to decode JSON payload")
+
+    def text(self):
+        return "not-json"
+
+
+def test_kafka_empty_payload_loads_null_value(monkeypatch):
+    src, _ = _wire_fake_consumer(monkeypatch, [[_EmptyPayloadMessage("a", 0)]])
+    resource = src.dlt_source("kafka+mqb://localhost:9092?group_id=g", "events")
+    items = list(resource)
+    assert items == [{"_mqb_id": "a", "_mqb_metadata": {}, "value": None}]
+
+
+def test_kafka_non_json_payload_loads_as_text(monkeypatch):
+    src, _ = _wire_fake_consumer(monkeypatch, [[_InvalidJsonMessage("a", 0)]])
+    resource = src.dlt_source("kafka+mqb://localhost:9092?group_id=g", "events")
+    items = list(resource)
+    assert items == [{"_mqb_id": "a", "_mqb_metadata": {}, "value": "not-json"}]
+
+
+def test_kafka_rejects_legacy_format(monkeypatch):
+    from omniload.source.mqbridge.api import MqBridgeSource
+
+    with pytest.raises(ValueError, match="format"):
+        MqBridgeSource().dlt_source(
+            "kafka+mqb://localhost:9092?group_id=g&format=standard_v1", "events"
+        )
 
 
 def test_release_nacks_instead_of_acking_after_a_full_batch(monkeypatch):

@@ -75,6 +75,18 @@ def test_backend_is_a_cli_choice():
             "Driver={MySQL ODBC 9.4 Unicode Driver};Server=localhost;Port=3307;"
             "Database=shop;User=root;Password=pw;",
         ),
+        # IPv6 literals are unbracketed for PostgreSQL and MySQL, whose Server
+        # fields take the bare address.
+        (
+            "postgresql://user:secret@[2001:db8::1]:5433/shop",
+            "Driver={PostgreSQL Unicode};Server=2001:db8::1;Port=5433;"
+            "Database=shop;Uid=user;SSLmode=prefer;Pwd=secret;LFConversion=0;",
+        ),
+        (
+            "mysql+pymysql://root:pw@[2001:db8::1]:3307/shop",
+            "Driver={MySQL ODBC 9.4 Unicode Driver};Server=2001:db8::1;Port=3307;"
+            "Database=shop;User=root;Password=pw;",
+        ),
     ],
 )
 def test_odbc_uri_is_derived_from_the_source_uri(uri, expected):
@@ -451,6 +463,37 @@ def test_a_cratedb_servers_that_names_the_uri_s_own_address_is_not_refused(uri):
     derived = odbc_uri_from_url(uri)
     host = sqlalchemy.make_url(uri).host
     assert derived.startswith(f"Driver={{PostgreSQL Unicode}};Server={host};Port=5432;")
+
+
+@pytest.mark.parametrize("name", ["adbcbridge", "arrow_odbc"], ids=["bridge", "reader"])
+@pytest.mark.parametrize(
+    ("uri", "mode"),
+    [
+        ("crate://u:p@[2001:DB8::A]:4200/", "prefer"),
+        ("crate://u:p@[2001:db8::a]/", "prefer"),
+        ("cratedb://u:p@[2001:db8::a]:4200/", "prefer"),
+        ("cratedb://u:p@[2001:db8::a]/?sslmode=verify-full", "verify-full"),
+    ],
+)
+def test_an_ipv6_cratedb_uri_is_read_where_the_router_has_it_reflected(
+    monkeypatch, name, uri, mode
+):
+    """The `servers` the router gives the dialect is not one the derivation refuses."""
+    monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+    seen = {}
+
+    def sql_table(**kwargs):
+        seen.update(kwargs)
+        return types.SimpleNamespace(max_table_nesting=None)
+
+    SqlSourceRouter(table_builder=sql_table).dlt_source(
+        uri=uri, table="doc.t", sql_backend=name
+    )
+    url = sqlalchemy.make_url(seen["credentials"].to_url())
+    assert url.query["servers"] == "[2001:db8::a]:4200"
+    derived = odbc_uri_from_url(url, name, **(seen["backend_kwargs"] or {}))
+    assert ";server=2001:db8::a;port=5432;" in derived.lower()
+    assert f";SSLmode={mode};" in derived
 
 
 def test_newlines_reach_psqlodbc_unconverted():

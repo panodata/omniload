@@ -6,7 +6,7 @@ Data masking is a critical security feature that allows you to protect sensitive
 
 ## Overview
 
-Data masking transforms sensitive data into a protected format while preserving the structure and type of the original data. This is essential for:
+Data masking transforms sensitive data into a protected format while preserving the structure of the original data. A masked column loads with the {ref}`type of the mask's result <data-masking-types>`. This is essential for:
 
 - **Compliance** with regulations like GDPR, CCPA, HIPAA
 - **Security** in development and testing environments
@@ -182,7 +182,9 @@ Replaces with sequential integers starting from 1.
 ```
 
 #### `random`
-Replaces with random data of the same type.
+Replaces a number, date, timestamp or text with random data of the same type.
+Any other value, such as a time, binary data or a JSON object, fails the run
+rather than load unmasked.
 
 **Use cases:** Test data generation, complete randomization
 ```bash
@@ -268,13 +270,51 @@ An interval column that reaches the mask as a `timedelta` value or an Arrow
 `sha256`, `md5`, `hmac`, `redact`, `stars`, `fixed`, `uuid` and `sequential`.
 Any other mask on it fails the run. `round`, `range` and `noise` would hand the
 interval back as it is, the date masks would read its text as a time of day, and
-`random` would return its text, so none of them would mask it. `partial`,
+`random` has no random replacement for it, so none of them would mask it. `partial`,
 `email`, `phone`, `credit_card`, `ssn` and `first_letter` would mask pieces of a
 nonzero interval's text and hand a zero interval back as it is, so they fail the
 run too. An Arrow month, day and nanosecond interval column is not checked:
-`random` loads its text unmasked and the text masks load pieces of it, while a
-mask that hands it back as it is fails the load.
+the text masks load pieces of it, while `random` and a mask that hands it back
+as it is fail the load.
 :::
+
+(data-masking-types)=
+
+## Column types
+
+A masked column loads with the type of the mask's result:
+
+| Algorithm | Result | Keeps the source column's type |
+|-----------|--------|--------------------------------|
+| `year_only`, `sequential`, `round` | integer | integer, decimal and floating-point columns, and text columns without a length |
+| `date_shift` | a date or timestamp shifted, any other value as text (`YYYY-MM-DD`) | date, timestamp and text columns without a length |
+| `fixed` | its value | text columns it fits, and columns whose type reads the value, such as a date column for `fixed:1900-01-01` |
+| `noise`, `random` | a number for a number; `random` also a date for a date and text for text | number, date, timestamp and text columns |
+| all others, such as `hash`, `redact`, `range` and `month_year` | text | text columns without a length |
+
+So `--mask "birth_date:year_only"` loads a `DATE` column of a SQL source as an
+integer column, and `--mask "income:range:10000"` loads a number column as text.
+
+- A type given with `--columns` wins over the mask's result. With
+  `--sql-backend sqlalchemy`, `--columns "purchase_date:date"` beside
+  `--mask "purchase_date:month_year"` loads the first day of the month as a date.
+  Give only a type that can hold the result: a year loaded as a date is 1970-01-01.
+- `random` fails the run on a time or binary column, and on a JSON object,
+  which have no random value of their own type. Use a mask from the text group
+  there.
+- Give a `fixed` value for a date or timestamp column in ISO form, such as
+  `1900-01-01`. The `sqlalchemy` backend reads a number there as a date of its
+  own, such as `0` as 1970-01-01 and `2024` as 2024-01-01, and the `pyarrow`
+  backend fails the run.
+- An existing destination table keeps its column types. Loading a mask's result
+  into a column of another type fails the run, or, on destinations that cast it,
+  loads the cast value, such as `sequential` tokens as TRUE in a boolean column.
+  Load such a table once with `--full-refresh`, which drops it, `scd2` history
+  included. A run that replaces the table empties it before it fails.
+- BigQuery does not partition by a text column. `--partition-by` on a column whose
+  mask returns text creates the table without partitions.
+- A source that declares column types of its own, as some API sources do, keeps
+  them for masked columns.
 
 ## Use Case Examples
 

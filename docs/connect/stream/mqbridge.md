@@ -4,16 +4,12 @@
 
 [mq-bridge](https://github.com/marcomq/mq-bridge) is a generic, transport-agnostic
 message broker binding. omniload uses it to consume messages from
-{ref}`AMQP <amqp>`, {ref}`AWS SQS <sqs>`, {ref}`IBM MQ <ibm-mq>`, {ref}`MQTT <mqtt>`,
-{ref}`NATS <nats>`, {ref}`Apache Pulsar <pulsar>`, {ref}`Redis Streams <redis-streams>`,
-{ref}`WebSocket <websocket>`, {ref}`ZeroMQ <zeromq>`, or an in-memory transport, and load
-them into any omniload destination.
+{ref}`AMQP <amqp>`, {ref}`AWS SQS <sqs>`, {ref}`Apache Kafka <kafka>`, {ref}`IBM MQ <ibm-mq>`,
+{ref}`MQTT <mqtt>`, {ref}`NATS <nats>`, {ref}`Apache Pulsar <pulsar>`,
+{ref}`Redis Streams <redis-streams>`, {ref}`WebSocket <websocket>`, {ref}`ZeroMQ <zeromq>`,
+or an in-memory transport, and load them into any omniload destination.
 
 omniload supports mq-bridge as a source.
-
-> Kafka is also available as a **native** source (`kafka://`, see {ref}`Apache Kafka <kafka>`) with
-> richer event decoding. Use this mq-bridge variant (`kafka+mqb://`) for durable
-> commit-after-load delivery and a single engine shared across all brokers.
 
 ## Installation
 mq-bridge ships as a native wheel and is bundled with omniload, so no extra install step is
@@ -60,6 +56,10 @@ query parameters.
 
 The `--source-table` value supplies the topic-like field for the transport. An explicit
 `?topic=` / `?subject=` / `?queue=` / `?queue_url=` query parameter overrides it.
+
+Bracket an IPv6 literal in the authority, including in comma-separated broker lists such as
+`kafka+mqb://[2001:db8::1]:9092,[2001:db8::2]:9092?group_id=g` or a WebSocket listen address
+such as `websocket+mqb://[::]:8080`.
 
 The authority (the part before `?`) becomes the broker URL; the query string becomes the
 endpoint's config fields. **Kafka and NATS** accept a comma-separated host list in the
@@ -141,10 +141,14 @@ These drive the consume loop and are **not** forwarded to the broker config:
 - `idle_timeout_ms`: how long to wait for new messages before stopping, defaults to 2000.
 - `batch_size`: messages fetched per poll, defaults to 500.
 - `format`: `json` (default) decodes the payload as JSON; `text` stores the raw text under
-  a `value` column. Any other value is rejected.
+  a `value` column. Any other value is rejected. See {ref}`Apache Kafka <kafka>` for
+  migrating from the native Kafka event layouts.
 
 ## Output format
-Each message is stored as a row. The decoded payload becomes the top-level columns, plus:
+Each message is stored as a row. The decoded payload becomes the top-level columns. For
+`format=json`, an empty payload (such as a Kafka tombstone) is stored as `{"value": null}`,
+and a payload that is not valid JSON is stored as raw text under `value`, so neither stalls
+consumption. The row also contains:
 
 | Column | Type | Description |
 |--------|------|-------------|

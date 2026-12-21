@@ -433,7 +433,7 @@ def test_a_name_outside_the_package_vocabulary_now_reaches_the_constructor(tmp_p
     """The named behaviour change: an omniload run option this package does not
     declare is no longer this package's business, so it is no longer stripped here.
 
-    Before this inversion, every name in omniload's fifteen-name run vocabulary was
+    Before this inversion, every name in omniload's run vocabulary was
     stripped inside the package (`RUN_OPTION_KEYS`), whichever carrier it arrived
     on. After it, only the two names this family declares (`filesystem_incremental`,
     `column_types`) are the package's concern; a run option it does not know about,

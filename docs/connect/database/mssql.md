@@ -23,7 +23,8 @@ mssql://user:password@host:port/dbname?driver=ODBC+Driver+18+for+SQL+Server&Trus
 URI parameters:
 - `user`: the username to connect to the SQL Server instance
 - `password`: the password to connect to the SQL Server instance
-- `host`: the hostname of the SQL Server instance
+- `host`: the hostname of the SQL Server instance. Bracket an IPv6 literal, for
+  example `mssql://user:password@[2001:db8::1]:1433/dbname`.
 - `port`: the port of the SQL Server instance
 - `dbname`: the name of the database to connect to
 - `driver`: the ODBC driver to use to connect to the SQL Server instance
