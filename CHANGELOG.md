@@ -24,6 +24,8 @@
   format catalog and the filesystem format table.
 - **Documentation:** Added OpenGraph preview cards with the new Omni Hub logo
   so link embeds render with a large image on Signal, Telegram, and Discourse.
+- **Documentation:** Added square variants of the Omni Hub logo mark as the Sphinx
+  sidebar icon and site favicon.
 - **Documentation:** Defined the connector and ecosystem taxonomy and mapped its
   categories and related topics to the connector catalog.
 - **Documentation:** Document how to address IPv6 literal hosts in source and
