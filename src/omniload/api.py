@@ -253,6 +253,21 @@ def _has_merge_key(resource) -> bool:
     return any(column.get("merge_key") for column in columns.values())
 
 
+def _merge_key_is_primary_key(resource) -> bool:
+    """Return whether ``resource`` declares the same columns as merge and primary key."""
+    from dlt.extract.exceptions import DataItemRequiredForDynamicTableHints
+
+    try:
+        columns = resource.compute_table_schema().get("columns", {})
+    except DataItemRequiredForDynamicTableHints:
+        return False
+    merge_key = {name for name, column in columns.items() if column.get("merge_key")}
+    primary_key = {
+        name for name, column in columns.items() if column.get("primary_key")
+    }
+    return merge_key == primary_key
+
+
 def run_ingest(**kwargs) -> LoadInfo | None:
     """Load data from ``source_uri`` into ``dest_uri`` and return the dlt ``LoadInfo``.
 
@@ -1053,6 +1068,9 @@ def _assemble_and_run(
             write_disposition = {"disposition": "merge", "strategy": strategies[0]}
 
     supports_merge = getattr(destination, "supports_merge", lambda: True)()
+    replaces_by_primary_key = getattr(
+        destination, "replaces_by_primary_key", lambda: False
+    )()
     if not supports_merge and _is_merge(write_disposition):
         # Known from the request alone, so `--dry-run` reports it too. Dispositions a
         # source sets on its own resources are checked once they exist, below.
@@ -1170,9 +1188,17 @@ def _assemble_and_run(
         client_class = getattr(pipeline.destination, "client_class", None)
         return callable(getattr(client_class, "drop_tables", None))
 
-    def refuse_ignored_merge_key(resource_name, disposition) -> str | None:
+    def refuse_ignored_merge_key(
+        resource_name, disposition, equals_primary_key: bool
+    ) -> str | None:
         """Refuse a merge resource whose source-declared merge key is ignored, or
-        return the merge strategy the run will use when it is known."""
+        return the merge strategy the run will use when it is known.
+
+        A merge key equal to the primary key may be ignored where the load replaces
+        rows by primary key, which does the same.
+        """
+        # `--primary-key` replaces the primary key of the resource.
+        replaceable = equals_primary_key and not jr.primary_key
         if jr.full_refresh and full_refresh_drops_tables():
             # The table is dropped before the load, so there is nothing for the
             # source-declared merge key to replace.
@@ -1192,6 +1218,11 @@ def _assemble_and_run(
             if full_refresh_drops_tables()
             else ""
         )
+        if replaceable and (
+            (strategy == "upsert" and strategy in strategies)
+            or (strategy is None and replaces_by_primary_key)
+        ):
+            return strategy
         if strategy in ("upsert", "insert-only"):
             raise ValidationError(
                 f"The '{factory.destination_scheme}' destination uses the '{strategy}' "
@@ -1226,7 +1257,12 @@ def _assemble_and_run(
             source, "declared_merge_key_resource", lambda uri, table: None
         )(jr.source_uri, source_table)
         if declared is not None:
-            refuse_ignored_merge_key(declared, write_disposition or "merge")
+            equals_primary_key = getattr(
+                source, "merge_key_equals_primary_key", lambda uri, table: False
+            )(jr.source_uri, source_table)
+            refuse_ignored_merge_key(
+                declared, write_disposition or "merge", equals_primary_key
+            )
         logger.info("Skipping data transfer, because `--dry-run` was selected.")
         return None
 
@@ -1307,7 +1343,9 @@ def _assemble_and_run(
             return
         if not _has_merge_key(x):
             return
-        strategy = refuse_ignored_merge_key(getattr(x, "name", repr(x)), disposition)
+        strategy = refuse_ignored_merge_key(
+            getattr(x, "name", repr(x)), disposition, _merge_key_is_primary_key(x)
+        )
         # dlt reuses a table's persisted x-merge-strategy when a run names none,
         # so pin the source-declared merge resource to the validated default.
         if (
@@ -1443,6 +1481,21 @@ def _assemble_and_run(
                 incremental.primary_key = ()
 
         resource.for_each(dlt_source, set_primary_key)
+
+    def keep_deduplication(x):
+        """Drop rows dlt has seen where loading them again would do harm."""
+        incremental = resource.loads_newest_rows_again(x)
+        if incremental is None:
+            return
+        # dlt appends to a table it has no merge strategy for, such as plain files in
+        # a bucket. A custom sink declares none and merges on its own.
+        declared = pipeline.destination.capabilities().supported_merge_strategies
+        appends = bool(declared) and not table_merge_strategies()
+        # The rows loaded again would use up a limit, and no load would get past them.
+        if appends or jr.yield_limit:
+            resource.drop_seen_rows(x, incremental, jr.primary_key)
+
+    resource.for_each(dlt_source, keep_deduplication)
 
     if (
         factory.destination_scheme in PARQUET_SUPPORTED_DESTINATIONS

@@ -62,6 +62,15 @@
   and `--interval-end` in the future to load older tasks from folders.
 - **ClickUp:** Fixed a possible endless loop with 100 or more spaces, or 100 or
   more lists outside folders in a space.
+- **Core:** Fixed a second load leaving wrong numbers for the newest day of a daily
+  report. Anthropic `claude_code_usage`, AppsFlyer `custom:`, and Indeed
+  `campaign_stats` kept the old numbers. AppLovin MAX `user_ad_revenue`, AppsFlyer
+  `campaigns` and `creatives`, Facebook Ads `facebook_insights`, and Indeed
+  `traffic_stats` lost unchanged rows. To repair earlier days, load them again with
+  `--interval-start` and `--interval-end`; `claude_code_usage` and `custom:` exclude
+  the end day. In plain files in a bucket, changed numbers still do not replace
+  loaded ones, and loading an interval again adds its rows a second time. A load
+  with `--yield-limit` can leave days incomplete that were complete before.
 - **Core:** Handle bracketed IPv6 literal hosts when rebuilding URLs and
   connection strings for InfluxDB, Elasticsearch, DynamoDB, CrateDB, rsync, and
   Databricks OAuth; rsync and IBM MQ over mq-bridge also accept IPv6 literals.
@@ -73,7 +82,9 @@
 - **Core:** Reject source-declared merge keys when the destination's selected merge
   strategy would ignore them, such as Delta Lake's `upsert` strategy, bucket
   destinations, or MongoDB. `--full-refresh` drops and reloads the table and is
-  allowed where the destination supports dropping tables; MongoDB does not.
+  allowed where the destination supports dropping tables; MongoDB does not. A merge
+  key equal to the primary key, as in Indeed `campaign_stats`, is allowed where a
+  load replaces rows by primary key, as in Delta Lake and MongoDB.
 - **Facebook Ads:** Honour `--interval-start` and `--interval-end` on `campaigns`
   and `leads` through their dlt incremental, including end-only intervals,
   keeping older rows in newest-first responses and bounding the end date.
@@ -87,6 +98,9 @@
 - **Fluxx:** Resolve instance domains with the bundled Public Suffix List instead
   of downloading and caching it, so concurrent processes no longer fail on the
   `tldextract` cache lock.
+- **Indeed:** Fixed `campaign_stats` leaving out older days of campaigns, and
+  deleting the rows of campaigns that are not part of a load, such as paused ones.
+  A day Indeed no longer returns for a campaign now stays in the table.
 - **Mailchimp:** Honour `--interval-start` and `--interval-end` on merge
   resources using their incremental cursor, including start-only and end-only
   intervals, and refuse intervals for replace resources that cannot apply them.
