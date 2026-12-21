@@ -45,6 +45,16 @@
 
 ### Fixed
 
+- **Anthropic:** Fixed `claude_code_usage` keeping the numbers of the newest loaded
+  day as they were. The next load now updates them. Days loaded before stay as
+  they are until you load them again with `--interval-start` and `--interval-end`.
+- **AppLovin MAX:** Fixed `user_ad_revenue` losing the unchanged rows of the newest
+  loaded day when the next load found a change on that day. To restore them, load
+  the days again with `--interval-start` and `--interval-end`.
+- **AppsFlyer:** Fixed `campaigns` and `creatives` losing the unchanged rows of the
+  newest loaded day when the next load found a change on that day, and `custom:`
+  tables keeping the numbers of that day as they were. To repair loaded days, load
+  them again with `--interval-start` and `--interval-end`.
 - **ClickUp:** Fixed `lists` leaving out every list inside a folder, and `tasks`
   leaving out the tasks in those lists. Existing `tasks` loads continue from
   their last `date_updated`, so run once with an `--interval-start`
@@ -61,6 +71,9 @@
   (`s3://`, `gs://`, `az://`, `abfss://`, `adls://`), and `file://` or `csv://`
   destinations, instead of silently falling back to another strategy or
   appending. Document the supported Delta Lake strategies.
+- **Facebook Ads:** Fixed `facebook_insights` losing the unchanged rows of the newest
+  loaded day when the next load found a change on that day. To restore them, load
+  the days again with `--interval-start` and `--interval-end`.
 - **Facebook Ads:** Honour `--interval-start` and `--interval-end` on `campaigns`
   and `leads` through their dlt incremental, including an end without a start,
   keeping older rows in newest-first responses and bounding the end date.

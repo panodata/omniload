@@ -1,0 +1,149 @@
+"""Daily reports: a second load brings the newest day up to date.
+
+The numbers of a day change until the day is over, or longer, while its date, the
+incremental cursor, stays the same.
+"""
+
+import json
+from urllib.parse import parse_qs, urlparse
+
+import duckdb
+import pendulum
+import pytest
+import requests
+from facebook_business.adobjects.adsinsights import AdsInsights
+from requests.adapters import HTTPAdapter
+
+from omniload import run_ingest
+from omniload.source.appsflyer.adapter import DIMENSION_RESPONSE_MAPPING
+
+# AppLovin MAX loads reports up to yesterday.
+NEWEST = pendulum.now("UTC").subtract(days=1).to_date_string()
+
+
+class FakeReports:
+    """The report APIs, each with one row per name on the newest day."""
+
+    def __init__(self, directory):
+        self.report = directory / "report.csv"
+        self.clicks: dict[str, int] = {}
+
+    def send(self, request, **_kwargs) -> requests.Response:
+        """Stand in for `HTTPAdapter.send`, so no request leaves the test."""
+        url = urlparse(request.url)
+        params = {key: value[0] for key, value in parse_qs(url.query).items()}
+        reply = {
+            "api.anthropic.com": self.anthropic,
+            "hq1.appsflyer.com": self.appsflyer,
+            "r.applovin.com": self.applovin_max,
+        }[url.hostname]
+        content = reply(params)
+        response = requests.Response()
+        response.status_code = 200 if content is not None else 404
+        response.url = request.url
+        response.request = request
+        # AppLovin MAX answers so for a platform the app is not set up for.
+        response._content = json.dumps(
+            content or "No Mediation App Id found for platform"
+        ).encode()
+        return response
+
+    def anthropic(self, params: dict[str, str]) -> dict:
+        records = [
+            {
+                "date": f"{NEWEST}T00:00:00Z",
+                "actor": {"type": "user_actor", "email_address": name},
+                "terminal_type": "vscode",
+                "core_metrics": {"num_sessions": clicks},
+            }
+            for name, clicks in self.clicks.items()
+            if params["starting_at"] == NEWEST
+        ]
+        return {"data": records, "has_more": False}
+
+    def appsflyer(self, params: dict[str, str]) -> list[dict]:
+        dimensions = {
+            DIMENSION_RESPONSE_MAPPING.get(name, name): "x"
+            for name in params["groupings"].split(",")
+        }
+        metrics = dict.fromkeys(params["kpis"].split(","), 0)
+        return [
+            dimensions
+            | metrics
+            | {"campaign": name, "install_time": NEWEST, "clicks": clicks}
+            for name, clicks in self.clicks.items()
+        ]
+
+    def applovin_max(self, params: dict[str, str]) -> dict | None:
+        """Point to a report on disk, where pandas reads it from."""
+        if (params["date"], params["platform"]) != (NEWEST, "ios"):
+            return None
+        rows = [f"{NEWEST} 10:00:00,{name},{n}" for name, n in self.clicks.items()]
+        self.report.write_text("\n".join(["Date,Name,Clicks", *rows]) + "\n")
+        return {"ad_revenue_report_url": str(self.report)}
+
+    def get_insights(self, params: dict, is_async: bool) -> "FakeReports":
+        """Stand in for a Facebook ad account, and for the job of a report."""
+        self.since = params["time_ranges"][0]["since"]
+        return self
+
+    def get_result(self) -> list[AdsInsights]:
+        reports = []
+        for name, clicks in self.clicks.items() if self.since == NEWEST else ():
+            report = AdsInsights()
+            report.set_data({"date_start": NEWEST, "ad_id": name, "clicks": clicks})
+            reports.append(report)
+        return reports
+
+
+@pytest.mark.parametrize(
+    "uri, table, name, clicks",
+    [
+        (
+            "anthropic://?api_key=key",
+            "claude_code_usage",
+            "actor_id",
+            "num_sessions",
+        ),
+        (
+            "applovinmax://?api_key=key",
+            "user_ad_revenue:app",
+            "name",
+            "clicks",
+        ),
+        ("appsflyer://?api_key=key", "campaigns", "campaign", "clicks"),
+        ("appsflyer://?api_key=key", "creatives", "campaign", "clicks"),
+        ("appsflyer://?api_key=key", "custom:c:clicks", "campaign", "clicks"),
+        (
+            "facebookads://?access_token=token&account_id=1",
+            "facebook_insights",
+            "ad_id",
+            "clicks",
+        ),
+    ],
+)
+def test_second_load_updates_the_newest_day(
+    monkeypatch, tmp_path, uri, table, name, clicks
+):
+    """A changed row is updated, and an unchanged row stays."""
+    reports = FakeReports(tmp_path)
+    monkeypatch.setattr(HTTPAdapter, "send", reports.send)
+    facebook_ads = "omniload.source.facebook_ads.adapter"
+    monkeypatch.setattr(f"{facebook_ads}.get_ads_account", lambda *_: reports)
+    monkeypatch.setattr(f"{facebook_ads}.execute_job", lambda job, **_: job)
+    database = tmp_path / "destination.duckdb"
+
+    for numbers in ({"changed": 1, "same": 2}, {"changed": 9, "same": 2}):
+        reports.clicks = numbers
+        run_ingest(
+            source_uri=uri,
+            source_table=table,
+            dest_uri=f"duckdb:///{database}",
+            dest_table="reports.daily",
+            interval_start=pendulum.parse(NEWEST),
+        )
+        with duckdb.connect(str(database)) as connection:
+            rows = connection.execute(
+                f"SELECT {name}, {clicks} FROM reports.daily ORDER BY ALL"  # noqa: S608
+            ).fetchall()
+        assert rows == list(numbers.items())

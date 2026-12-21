@@ -289,7 +289,7 @@ Other tables (`organization`, `workspaces`, `api_keys`, `invites`, `users`, `wor
 
 When running incremental loads:
 - The source tracks the last loaded date for `claude_code_usage`
-- Subsequent runs will only fetch new data
+- Subsequent runs fetch the last loaded date again, since its numbers can still change, and the dates after it
 - Use `--interval-start` and `--interval-end` to specify a custom date range
 - Default start date is January 1, 2023
 
