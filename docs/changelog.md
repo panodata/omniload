@@ -39,6 +39,7 @@
   added a loading strategies overview comparing incremental loading and CDC,
   and updated the documentation, README, CLI reference, and Python API links to
   present both modes as peers.
+- **Jira:** Updated the connector to the rewritten dlt 1.32 verified source. `issues` now loads incrementally by `updated` and merges on `id`, Jira fields become top-level columns, and new `issue_comments`, `worklogs`, `issue_fields`, `workflows` and `workflow_statuses` tables are available. Removed `issue_types`, `statuses`, `priorities`, `resolutions`, `project_versions`, `project_components` and `events`. `--interval-start` and `--interval-end` bound the incremental tables and are refused for replace tables. Existing tables need one `--full-refresh` run.
 - **Kafka:** Made the mq-bridge Kafka source (`kafka+mqb://`) canonical with its
   `format=json` and `format=text` payload layouts, replacing the native source as
   the recommended connector. Empty payloads and non-JSON messages no longer stall
