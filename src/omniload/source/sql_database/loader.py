@@ -69,7 +69,7 @@ class DecimalColumn:
 
         That goes for numbers with no more digits than the type has, in total and before
         the decimal point. Every row passes here, so the loop runs without a Python call
-        per value: `plus` signals a number with more digits than its context has.
+        per value: a context signals a number with more digits than it has.
         """
         if self.whole_digits < 1:
             return False
@@ -80,9 +80,9 @@ class DecimalColumn:
         )
         values = filter(None, map(itemgetter(self.index), rows))
         try:
-            deque(map(context.plus, values), maxlen=0)
-        except (DecimalException, TypeError):
-            # A `TypeError` is for another type, such as text loaded as a decimal.
+            deque(map(context.create_decimal, values), maxlen=0)
+        except (DecimalException, TypeError, ValueError):
+            # The last two are for a value that is no number.
             return False
         return True
 
