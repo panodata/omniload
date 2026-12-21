@@ -85,8 +85,8 @@ def indeed_source(
         write_disposition="merge",
         primary_key=["campaignId", "Date"],
         # Same as the primary key, to replace the `Date` merge key in the stored schema
-        # of existing tables. It deletes the rows of campaigns that are not requested,
-        # such as paused ones.
+        # of existing tables. The old key deletes the rows of campaigns that are not
+        # requested, such as paused ones.
         merge_key=["campaignId", "Date"],
     )
     def campaign_stats(
