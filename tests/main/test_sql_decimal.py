@@ -1,10 +1,13 @@
 """Text loaded as a decimal with the `pyarrow` backend is exact, or fails the read."""
 
 import sqlite3
+from decimal import Decimal
 
 import duckdb
+import pyarrow as pa
 import pytest
 
+from omniload.source.sql_database.loader import DecimalColumn
 from tests.util import invoke_ingest_command
 
 
@@ -66,3 +69,11 @@ def test_a_text_that_is_no_number_fails_the_conversion(load):
     result = load(["1.5", "n/a"])
     assert result.exit_code != 0
     assert "holds a number" not in str(result.exception)
+
+
+@pytest.mark.parametrize(
+    "value", [None, Decimal("0E-76"), Decimal("0.5"), "0", "0.5", "n/a"]
+)
+def test_a_type_without_whole_digits_takes_a_fraction(value):
+    """dlt gives a `NUMERIC(77, 77)` this type."""
+    DecimalColumn(0, "ratio", pa.decimal256(76, 76)).check([(value,)])

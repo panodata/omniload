@@ -42,14 +42,18 @@ def reflected_columns_loader(
     return ReflectedColumnsLoader
 
 
+#: The power of ten where there is no digit before the decimal point.
+NO_WHOLE_DIGIT = -1
+
+
 def first_digit(value: Any) -> int:
-    """The power of ten of a number's first digit, or 0 for a zero or no number."""
+    """The power of ten of a number's first digit. A zero has no whole digit."""
     try:
         number = Decimal(value)
     except (InvalidOperation, TypeError, ValueError):
-        # The conversion to Arrow refuses it.
-        return 0
-    return number.adjusted() if number else 0
+        # Not a number. The conversion to Arrow says so, or it is a null.
+        return NO_WHOLE_DIGIT
+    return number.adjusted() if number else NO_WHOLE_DIGIT
 
 
 @dataclass
@@ -82,11 +86,12 @@ class DecimalColumn:
         value_of = itemgetter(self.index)
         try:
             return max(
-                map(Decimal.adjusted, filter(None, map(value_of, rows))), default=0
+                map(Decimal.adjusted, filter(None, map(value_of, rows))),
+                default=NO_WHOLE_DIGIT,
             )
         except TypeError:
             # Another type, such as a text column loaded with `--columns name:decimal`.
-            return max(map(first_digit, map(value_of, rows)), default=0)
+            return max(map(first_digit, map(value_of, rows)), default=NO_WHOLE_DIGIT)
 
 
 @dataclass
