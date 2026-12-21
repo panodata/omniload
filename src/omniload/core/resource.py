@@ -74,10 +74,15 @@ def loads_newest_rows_again(resource: DltResource) -> Incremental | None:
     return None
 
 
-def drop_seen_rows(resource: DltResource, incremental: Incremental) -> None:
-    """Turn dlt's deduplication at the last cursor value on for a resource."""
+def drop_seen_rows(
+    resource: DltResource, incremental: Incremental, primary_key: list[str] | None
+) -> None:
+    """Turn dlt's deduplication at the last cursor value on for a resource.
+
+    It compares rows as dlt does by default: by the primary key of the load, else by
+    the one of the resource, else by the whole row.
+    """
     incremental = incremental.copy()
-    # As dlt does by default: by primary key, or by the whole row if there is none.
-    primary_key = (resource._hints or {}).get("primary_key")
-    incremental.set_deduplication_key(primary_key, from_hints=False)
+    key = primary_key or (resource._hints or {}).get("primary_key")
+    incremental.set_deduplication_key(key, from_hints=False)
     resource.apply_hints(incremental=incremental)

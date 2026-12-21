@@ -136,6 +136,18 @@ def reports(monkeypatch, tmp_path) -> FakeReports:
     return fake
 
 
+@pytest.fixture
+def bucket(monkeypatch, tmp_path):
+    """Return the directory that stands in for the S3 bucket of a load."""
+    directory = tmp_path / "bucket"
+    monkeypatch.setattr(
+        S3Destination,
+        "dlt_dest",
+        lambda *_, **__: dlt.destinations.filesystem(str(directory)),
+    )
+    return directory
+
+
 @REPORTS
 def test_second_load_updates_the_newest_day(
     reports, tmp_path, uri, table, name, clicks
@@ -161,15 +173,9 @@ def test_second_load_updates_the_newest_day(
 
 @REPORTS
 def test_second_load_does_not_repeat_the_newest_day_in_a_bucket(
-    reports, monkeypatch, tmp_path, uri, table, name, clicks
+    reports, bucket, tmp_path, uri, table, name, clicks
 ):
     """dlt appends to files in a bucket, so rows it has seen must not load again."""
-    bucket = tmp_path / "bucket"
-    monkeypatch.setattr(
-        S3Destination,
-        "dlt_dest",
-        lambda *_, **__: dlt.destinations.filesystem(str(bucket)),
-    )
     reports.clicks = {"one": 1, "two": 2}
 
     for _ in range(2):
@@ -185,6 +191,27 @@ def test_second_load_does_not_repeat_the_newest_day_in_a_bucket(
             f"SELECT {name}, {clicks} FROM read_parquet('{bucket}/**/daily/*') ORDER BY ALL"  # noqa: S608
         ).fetchall()
         assert rows == list(reports.clicks.items())
+
+
+def test_primary_key_of_a_load_identifies_seen_rows_in_a_bucket(
+    reports, bucket, tmp_path
+):
+    """A row with a known key is not added again, also when its numbers changed."""
+    for reports.clicks in ({"one": 1}, {"one": 9, "two": 2}):
+        run_ingest(
+            source_uri="appsflyer://?api_key=key",
+            source_table="campaigns",
+            dest_uri="s3://?access_key_id=key&secret_access_key=secret",
+            dest_table="bucket/daily",
+            interval_start=pendulum.parse(NEWEST),
+            primary_key=["campaign", "install_time"],
+            pipelines_dir=str(tmp_path / "pipelines"),
+        )
+
+    rows = duckdb.execute(
+        f"SELECT campaign, clicks FROM read_parquet('{bucket}/**/daily/*') ORDER BY ALL"  # noqa: S608
+    ).fetchall()
+    assert rows == [("one", 1), ("two", 2)]
 
 
 def test_loads_with_a_yield_limit_advance(reports, tmp_path):

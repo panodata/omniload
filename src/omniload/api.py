@@ -1341,7 +1341,7 @@ def _assemble_and_run(
         appends = bool(declared) and not table_merge_strategies()
         # The rows loaded again would use up a limit, and no load would get past them.
         if appends or jr.yield_limit:
-            resource.drop_seen_rows(x, incremental)
+            resource.drop_seen_rows(x, incremental, jr.primary_key)
 
     resource.for_each(dlt_source, keep_deduplication)
 
