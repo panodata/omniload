@@ -87,4 +87,4 @@ is also rejected on MongoDB, plain object-storage destinations (`s3://`,
 where dlt has no `delete-insert` merge strategy for the table. Use `merge`
 where the destination supports it, or `replace` or `append`. Plain object-storage
 destinations have no merge strategy at all, so `merge` is rejected there too,
-except with `--full-refresh`.
+except with `--full-refresh` or for a source that ignores the option.
