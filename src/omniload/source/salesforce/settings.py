@@ -4,7 +4,7 @@ from tenacity import stop_after_attempt, wait_exponential
 
 # resource names and the sObjects they load in `salesforce_source`
 SOURCE_SOBJECTS = {
-    "sf_user": "User",
+    "user": "User",
     "user_role": "UserRole",
     "opportunity": "Opportunity",
     "opportunity_line_item": "OpportunityLineItem",
@@ -14,8 +14,8 @@ SOURCE_SOBJECTS = {
     "lead": "Lead",
     "campaign": "Campaign",
     "campaign_member": "CampaignMember",
-    "product_2": "Product2",
-    "pricebook_2": "Pricebook2",
+    "product": "Product2",
+    "pricebook": "Pricebook2",
     "pricebook_entry": "PricebookEntry",
     "task": "Task",
     "event": "Event",

@@ -132,18 +132,32 @@ def test_salesforce_dry_run_does_not_call_api(monkeypatch):
         )
 
 
-def test_salesforce_tables_and_credentials():
-    for table in ("sf_user", "product_2", "pricebook_2", "account"):
+def test_salesforce_tables_and_credentials(salesforce):
+    for table in ("user", "user_role", "product", "pricebook", "account"):
         source = SalesforceSource().dlt_source(URI, table)
         assert table in source.selected_resources
 
     assert SalesforceSource().dlt_source(URI, "custom:Invoice__c").name == "custom"
-    with pytest.raises(UnsupportedResourceError, match="'user'"):
-        SalesforceSource().dlt_source(URI, "user")
+    assert salesforce.queries == []
+    with pytest.raises(UnsupportedResourceError, match="'sf_user'"):
+        SalesforceSource().dlt_source(URI, "sf_user")
     with pytest.raises(MissingValueError, match="domain is required"):
         SalesforceSource().dlt_source(
             "salesforce://?username=user&password=pass&token=token", "account"
         )
+
+
+def test_salesforce_user_role_replaces_its_table(salesforce, tmp_path):
+    database = tmp_path / "salesforce_user_role.duckdb"
+    run_ingest(
+        source_uri=URI,
+        source_table="user_role",
+        dest_uri=f"duckdb:///{database}",
+        dest_table="main.user_role",
+        progress="log",
+    )
+    assert " FROM UserRole" in salesforce.queries[-1]
+    assert " WHERE " not in salesforce.queries[-1]
 
 
 def test_salesforce_account_honours_interval(salesforce, tmp_path):
@@ -180,9 +194,25 @@ def test_salesforce_interval_end_without_start(salesforce, tmp_path):
         dest_uri=f"duckdb:///{database}",
         dest_table="main.account",
         progress="log",
-        interval_end=datetime(2024, 2, 1, tzinfo=timezone.utc),
+        # The CLI parses a bare date into a naive datetime.
+        interval_end=datetime(2024, 2, 1),
     )
     assert "SystemModstamp >= 1970-01-01T00:00:00.000Z" in salesforce.queries[-1]
+    assert "SystemModstamp < 2024-02-01T00:00:00.000Z" in salesforce.queries[-1]
+
+
+def test_salesforce_interval_accepts_naive_start_and_end(salesforce, tmp_path):
+    database = tmp_path / "salesforce_naive.duckdb"
+    run_ingest(
+        source_uri=URI,
+        source_table="account",
+        dest_uri=f"duckdb:///{database}",
+        dest_table="main.account",
+        progress="log",
+        interval_start=datetime(2024, 1, 1),
+        interval_end=datetime(2024, 2, 1),
+    )
+    assert "SystemModstamp >= 2024-01-01T00:00:00.000Z" in salesforce.queries[-1]
     assert "SystemModstamp < 2024-02-01T00:00:00.000Z" in salesforce.queries[-1]
 
 

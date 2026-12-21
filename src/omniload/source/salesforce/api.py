@@ -3,6 +3,7 @@ from typing import Optional
 from urllib.parse import parse_qs, urlparse
 
 import dlt
+from dlt.common.time import ensure_datetime_in_tz
 
 from omniload.error import MissingValueError, UnsupportedResourceError
 
@@ -48,6 +49,11 @@ class SalesforceSource:
 
         interval_start = kwargs.get("interval_start")
         interval_end = kwargs.get("interval_end")
+        # The CLI passes naive datetimes and dlt compares them with the aware bounds.
+        if interval_start is not None:
+            interval_start = ensure_datetime_in_tz(interval_start)
+        if interval_end is not None:
+            interval_end = ensure_datetime_in_tz(interval_end)
         start_date = interval_start
         incremental: Optional[dlt.sources.incremental[object]] = None
         if interval_end is not None:
@@ -66,6 +72,8 @@ class SalesforceSource:
             "start_date": start_date,
             "defer_table_reflect": True,
         }
+        if table == "user_role":
+            source_kwargs["write_disposition"] = "replace"
         if incremental is not None:
             source_kwargs["incremental"] = incremental
 
@@ -73,6 +81,8 @@ class SalesforceSource:
             custom_object = table.split(":", 1)[1]
             if not custom_object:
                 raise ValueError("custom object name must be specified after 'custom:'")
+            if custom_object.lower() == "userrole":
+                source_kwargs["write_disposition"] = "replace"
             return salesforce_table(
                 sobject=custom_object,
                 **source_kwargs,  # ty: ignore[invalid-argument-type]

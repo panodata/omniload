@@ -2,7 +2,7 @@
 
 ## in progress
 
-- Salesforce: Updated the connector to the rewritten dlt verified source using Bulk API 2.0. `user`, `product` and `pricebook` are now `sf_user`, `product_2` and `pricebook_2`; all tables merge on `id` with typed columns and remove records deleted in Salesforce, `account` tracks `SystemModstamp`, and custom objects use the new table loader. `--interval-start` and `--interval-end` bound incremental reads. Existing tables need one `--full-refresh` run.
+- Salesforce: Updated the connector to the rewritten dlt verified source using Bulk API 2.0. Tables keep their names, merge on `id` with typed columns and remove records deleted in Salesforce while they remain in its recycle bin; `user_role` replaces its table because it has no `IsDeleted` field. `account` tracks `SystemModstamp`, custom objects use the new table loader, and `--interval-start` and `--interval-end` bound incremental reads. Existing tables need one `--full-refresh` run.
 - Security: Stopped BigQuery, Athena, and Spanner from writing credentials and
   destination settings into `os.environ`, so they no longer leak into later
   runs, other connectors, or child processes. Spanner supplies credentials on
