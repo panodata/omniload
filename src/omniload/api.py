@@ -1059,10 +1059,19 @@ def _assemble_and_run(
     # and a destination with no merge strategy for the table is not refused at all:
     # dlt appends instead, or a custom sink merges its own way, so `cdc` would delete
     # nothing, and `scd2` would keep no history. Check every named strategy against what
-    # this table supports, up front.
-    if merge_strategy in NAMED_MERGE_STRATEGIES:
+    # this table supports, up front. `delete+insert` also needs the destination's
+    # default strategy to be `delete-insert`; otherwise dlt falls back to its first
+    # supported strategy and can silently turn it into `upsert`, ignoring the merge key.
+    checked_merge_strategy = merge_strategy
+    if (
+        original_incremental_strategy == IncrementalStrategy.delete_insert
+        and incremental_strategy != IncrementalStrategy.none
+    ):
+        checked_merge_strategy = IncrementalStrategy.delete_insert
+    if checked_merge_strategy is not None:
         capabilities = pipeline.destination.capabilities()
-        strategies = list(capabilities.supported_merge_strategies or [])
+        raw_strategies = list(capabilities.supported_merge_strategies or [])
+        strategies = raw_strategies
         if strategies and capabilities.merge_strategies_selector:
             table_format = destination.dlt_run_params(
                 uri=jr.dest_uri, table=dest_table, staging_bucket=jr.staging_bucket
@@ -1072,7 +1081,14 @@ def _assemble_and_run(
                     strategies, table_schema={"table_format": table_format}
                 )
             )
-        if merge_strategy.value not in strategies:
+        default_strategy = (capabilities.supported_merge_strategies or [None])[0]
+        if checked_merge_strategy == IncrementalStrategy.delete_insert:
+            supported = (
+                default_strategy == "delete-insert" and "delete-insert" in strategies
+            )
+        else:
+            supported = checked_merge_strategy.value in strategies
+        if not supported:
             cli_strategies = {
                 strategy.value
                 for strategy in NAMED_MERGE_STRATEGIES
@@ -1081,23 +1097,36 @@ def _assemble_and_run(
             # Plain merge and delete+insert both use the unfiltered default above.
             # Do not suggest one the table selector has removed, or name upsert as
             # delete+insert merely because the destination defaults to it.
-            default_strategy = (capabilities.supported_merge_strategies or [None])[0]
             if default_strategy in strategies:
                 cli_strategies.add(IncrementalStrategy.merge.value)
                 if default_strategy == "delete-insert":
                     cli_strategies.add(IncrementalStrategy.delete_insert.value)
+            if cli_strategies:
+                detail = (
+                    "Supported incremental strategies for this table: "
+                    f"{', '.join(sorted(cli_strategies))}."
+                )
+            elif (
+                checked_merge_strategy == IncrementalStrategy.delete_insert
+                and not raw_strategies
+            ):
+                # A custom sink with no declared capabilities can still handle merge.
+                detail = (
+                    "It has no delete+insert strategy for this table. "
+                    "Use '--incremental-strategy merge' instead; it does not pass a "
+                    "merge key."
+                )
+            elif not strategies:
+                detail = "It has no merge strategy for it."
+            else:
+                detail = (
+                    "It has no supported incremental strategy exposed by "
+                    "'--incremental-strategy' for this table."
+                )
             raise ValidationError(
                 f"The '{factory.destination_scheme}' destination does not support "
-                f"incremental strategy '{merge_strategy.value}' for this table. "
-                + (
-                    f"Supported incremental strategies for this table: {', '.join(sorted(cli_strategies))}."
-                    if cli_strategies
-                    else (
-                        "It has no merge strategy for it."
-                        if not strategies
-                        else "It has no supported incremental strategy exposed by '--incremental-strategy' for this table."
-                    )
-                )
+                f"incremental strategy '{checked_merge_strategy.value}' for this table. "
+                + detail
             )
 
     if jr.dry_run:
