@@ -89,8 +89,9 @@ The destination now equals the source again.
 
 :::{caution}
 - An empty source table is handled according to the SQL backend. With
-  `sqlalchemy` and `pyarrow`, which is the default, a run that reads no rows
-  loads nothing and deletes nothing, so the destination keeps the rows it had.
+  `pyarrow`, the default, and with `sqlalchemy` and `arrow_odbc`, a run that
+  reads no rows loads nothing and deletes nothing, so the destination keeps the
+  rows it had.
   With `connectorx`, the same run deletes every row in the destination. A
   `query:` table is always read with `sqlalchemy`, and `adbcbridge` is not
   verified.

@@ -26,8 +26,8 @@ The shorter `postgres://` scheme is accepted as well.
 The same URI structure can be used both for sources and destinations. You can read more about SQLAlchemy's PostgreSQL dialect [here](https://docs.sqlalchemy.org/en/14/dialects/postgresql.html).
 
 As a source, PostgreSQL can also be read through its ODBC driver with
-`--sql-backend adbcbridge`, which yields Arrow batches straight from the driver;
-see {ref}`sql-backends`.
+`--sql-backend adbcbridge` or `arrow_odbc`, which yield Arrow batches straight from
+the driver; see {ref}`sql-backends`.
 
 ## Interval columns
 
@@ -38,8 +38,8 @@ year as 365 days, a month as 30 and a day as 24 hours before omniload sees the
 value, so `1 year 2 mons` loads as `425 days` and `1 day -1 hour` as
 `23:00:00`. Interval columns read through
 `--sql-backend adbcbridge` or `connectorx` are not covered. To keep calendar
-units, read the
-column as text from a `query:` source:
+units, read the table with `--sql-backend arrow_odbc`, or the column as text from a
+`query:` source:
 
 ```shell
 --source-table 'query:SELECT id, CAST(d AS TEXT) AS d FROM public.t'

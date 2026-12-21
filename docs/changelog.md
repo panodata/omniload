@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- **SQL:** Added `--sql-backend arrow_odbc`, reading SQL sources as Arrow record
+  batches through [arrow-odbc](https://github.com/pacman82/arrow-odbc-py) over
+  ODBC. Install the `arrow-odbc` extra; see the SQL backends documentation for
+  supported databases, types and options.
+
 ### Changed
 
 - **CLI:** Rendered `example-uris` output with Rich in terminal colors instead of
@@ -138,6 +145,12 @@
   `roles` refuse an interval instead of ignoring it.
 - **SQL:** Fixed reading from a `postgres://` source URI, which failed with
   `NoSuchModuleError` because SQLAlchemy only knows the `postgresql` name.
+- **SQL:** Fixed the ODBC connection string `--sql-backend adbcbridge` derives:
+  credentials are quoted as the driver reads them, PostgreSQL hosts, ports, TLS
+  and libpq sign-in options are honoured, and query parameters that would connect
+  elsewhere or request TLS or sign-in options the string cannot carry are refused.
+  Invalid `cratedb://` `sslmode` values and multiple PostgreSQL hosts are refused
+  before connecting, and `query:` sources no longer need the adbcBridge package.
 
 ### Security
 

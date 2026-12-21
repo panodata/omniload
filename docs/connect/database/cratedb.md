@@ -9,7 +9,7 @@ PostgreSQL-compatible, and based on Lucene.
 omniload supports CrateDB as a source and destination database, using different
 adapters and protocols (HTTP vs. PostgreSQL, see below). As a source, the table can
 also be read over the PostgreSQL wire protocol through psqlodbc with
-`--sql-backend adbcbridge`; see {ref}`sql-backends`.
+`--sql-backend adbcbridge` or `arrow_odbc`; see {ref}`sql-backends`.
 
 ## Source
 
@@ -67,6 +67,12 @@ Note that, as of February 2026, for compatibility and harmonization reasons,
 the CrateDB source adapter can also be addressed using the `cratedb://`-style
 URI format like outlined below. However, please note that both are still
 different adapters using different protocols.
+
+As a source, such a URI connects over HTTPS if its `sslmode` is `require`,
+`verify-ca`, or `verify-full`, and over plain HTTP if it is `disable`, `allow`, or
+`prefer`. Any other value is refused. Over HTTPS, all three check the certificate and
+the host name, with the CAs in `ca_cert` if given. Without `sslmode`, `ssl` applies as
+above.
 
 ## Destination
 

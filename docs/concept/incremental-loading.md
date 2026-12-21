@@ -23,6 +23,14 @@ Before you use incremental loading, you should understand three important settin
   - `scd2`: retire the existing row and open a new one when a row changes, keeping the history of both.
   - `upsert`: insert the new rows and update the changed ones, matched on the primary key, without deleting any.
 
+(incremental-loading-text-key)=
+
+:::{caution}
+A text column works as the `incremental_key` of a SQL source only if its values sort by code point, as omniload compares them. Most collations sort otherwise: in SQL Server's default one and in PostgreSQL's `en-x-icu`, `C` follows `a`, while by code point it precedes it. After a run that stored `a`, a new row with `C` is skipped without an error.
+
+Use a column with a binary collation, such as `C` in PostgreSQL or `Latin1_General_100_BIN2` in SQL Server, or values that sort alike in both orders, such as ISO 8601 dates. A SQL Server `uniqueidentifier`, a PostgreSQL enum and a `citext` column can skip rows in the same way. The `arrow_odbc` SQL backend refuses these three as the key; the other backends accept them.
+:::
+
 :::{note}
 Change data capture (`--incremental-strategy cdc`) is a separate loading mode
 that uses the same strategy flag; see {ref}`Change data capture
@@ -309,7 +317,7 @@ SCD2 compares the row values it receives, so anything that rewrites a value diff
 :::
 
 :::{note}
-SCD2 compares rows by a hash that dlt computes only for row-oriented data, so it does not work on data read as Arrow tables. For SCD2, SQL sources are read with the `sqlalchemy` backend, which omniload selects for you. Passing `--sql-backend pyarrow`, `--sql-backend connectorx` or `--sql-backend adbcbridge` alongside `scd2` is rejected, except for a `query:` table, which is read with `sqlalchemy` whichever backend you name.
+SCD2 compares rows by a hash that dlt computes only for row-oriented data, so it does not work on data read as Arrow tables. For SCD2, SQL sources are read with the `sqlalchemy` backend, which omniload selects for you. Passing `--sql-backend pyarrow`, `--sql-backend connectorx`, `--sql-backend adbcbridge` or `--sql-backend arrow_odbc` alongside `scd2` is rejected, except for a `query:` table, which is read with `sqlalchemy` whichever backend you name.
 :::
 
 (incremental-loading-upsert)=
