@@ -25,7 +25,7 @@ affect it.
   to a SQL source table on every run, including deletions, matched on the
   primary key.
 - [SQL backends](sql-backends.md) select how SQL source data is read:
-  SQLAlchemy, PyArrow, ConnectorX, or adbcbridge over ODBC.
+  SQLAlchemy, PyArrow, ConnectorX, or adbcbridge and arrow-odbc over ODBC.
 
 ## Loading data
 
