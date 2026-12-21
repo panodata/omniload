@@ -4,15 +4,17 @@ Docker-free. The loader is exercised here with ``adbcbridge`` stubbed, and again
 real databases in ``tests/warehouse/db/test_adbcbridge.py``.
 """
 
+import datetime as dt
 import sys
 import types
+from decimal import Decimal
 
 import pyarrow as pa
 import pytest
 import sqlalchemy
 from dlt.common.schema.typing import TColumnSchema
 from dlt.sources.sql_database.helpers import get_table_loader_class
-from sqlalchemy.dialects import mssql
+from sqlalchemy.dialects import mssql, postgresql
 
 from omniload import ValidationError, run_ingest
 from omniload.core.router import SqlSourceRouter
@@ -23,6 +25,7 @@ from omniload.source.sql_database.adbcbridge import (
     odbc_uri_from_url,
     register,
 )
+from omniload.source.sql_database.psqlodbc import _type_from_name
 
 
 @pytest.fixture(autouse=True)
@@ -754,10 +757,10 @@ class _FakeCursor:
 
 class _FakeConnection:
     def __init__(self, batches):
-        self._batches = batches
+        self.opened = _FakeCursor(batches)
 
     def cursor(self):
-        return _FakeCursor(self._batches)
+        return self.opened
 
     def __enter__(self):
         return self
@@ -886,3 +889,170 @@ def test_other_connection_errors_pass_through_unchanged(monkeypatch):
     engine = sqlalchemy.create_engine("postgresql://u:p@localhost/db")
     with pytest.raises(RuntimeError, match="password authentication"):
         list(_loader(engine, chunk_size=100).load_rows())
+
+
+def _read_postgresql(monkeypatch, sql_type, array):
+    """What the loader asks a PostgreSQL column `v` for, and what it makes of it."""
+    connections = []
+
+    def connect(**kwargs):
+        connections.append(_FakeConnection([pa.record_batch({"anon_1": array})]))
+        return connections[-1]
+
+    _stub_adbcbridge(monkeypatch, connect)
+    loader = AdbcBridgeTableLoader(
+        sqlalchemy.create_engine("postgresql://u:p@localhost/db"),
+        "sqlalchemy",
+        sqlalchemy.Table("t", sqlalchemy.MetaData(), sqlalchemy.Column("v", sql_type)),
+        {},
+        chunk_size=100,
+    )
+    (batch,) = loader.load_rows()
+    assert batch.schema.names == ["v"]
+    return " ".join(connections[0].opened.query.split()), batch.column(0)
+
+
+@pytest.mark.parametrize(
+    ("sql_type", "expected"),
+    [
+        (sqlalchemy.Date(), "CAST(t.v AS VARCHAR(64)) AS anon_1"),
+        (sqlalchemy.DateTime(timezone=True), "CAST(t.v AS VARCHAR(64)) AS anon_1"),
+        (sqlalchemy.Numeric(), "CAST(t.v AS VARCHAR) AS anon_1"),
+        (postgresql.BIT(5), "CAST(t.v AS VARCHAR(5)) AS anon_1"),
+        (
+            postgresql.ARRAY(sqlalchemy.Integer()),
+            "CAST(to_json(t.v) AS VARCHAR) AS anon_1",
+        ),
+        (sqlalchemy.Numeric(10, 2), "t.v"),
+        (postgresql.DOUBLE_PRECISION(), "t.v"),
+        (postgresql.MONEY(), "t.v"),
+        (postgresql.OID(), "t.v"),
+        (sqlalchemy.Text(), "t.v"),
+        (sqlalchemy.types.NullType(), "t.v"),
+    ],
+)
+def test_only_what_the_postgresql_driver_changes_is_selected_as_text(
+    monkeypatch, sql_type, expected
+):
+    query, _ = _read_postgresql(monkeypatch, sql_type, pa.array([None], pa.string()))
+    assert query == f"SELECT {expected} FROM t"
+
+
+@pytest.mark.parametrize(
+    ("precision", "unit"),
+    [(None, "us"), (0, "s"), (1, "ms"), (3, "ms"), (4, "us"), (6, "us")],
+)
+@pytest.mark.parametrize(("timezone", "suffix"), [(False, ""), (True, "+00")])
+def test_a_postgresql_timestamp_keeps_the_unit_of_its_precision(
+    monkeypatch, precision, unit, timezone, suffix
+):
+    sql_type = postgresql.TIMESTAMP(timezone=timezone, precision=precision)
+    texts = pa.array([f"2024-02-29 13:45:10{suffix}", "-infinity", "infinity", None])
+    _, array = _read_postgresql(monkeypatch, sql_type, texts)
+    assert array.type == pa.timestamp(unit, "UTC" if timezone else None)
+    values = [v and v.replace(tzinfo=None) for v in array.to_pylist()]
+    assert values[:2] == [dt.datetime(2024, 2, 29, 13, 45, 10), dt.datetime.min]
+    assert values[2].replace(microsecond=0) == dt.datetime(9999, 12, 31, 23, 59, 59)
+    assert values[3] is None
+
+
+def test_a_postgresql_column_keeps_what_the_driver_says_of_its_field(monkeypatch):
+    field = pa.field("anon_1", pa.string(), nullable=False, metadata={"key": "value"})
+    batch = pa.record_batch([pa.array(["2024-02-29"])], schema=pa.schema([field]))
+    _stub_adbcbridge(monkeypatch, lambda **_: _FakeConnection([batch]))
+    engine = sqlalchemy.create_engine("postgresql://u:p@localhost/db")
+    column = sqlalchemy.Column("v", sqlalchemy.Date())
+    table = sqlalchemy.Table("t", sqlalchemy.MetaData(), column)
+    (loaded,) = AdbcBridgeTableLoader(engine, "sqlalchemy", table, {}).load_rows()
+    expected = field.with_name("v").with_type(pa.date32())
+    assert loaded.schema.field(0).equals(expected, check_metadata=True)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "0",
+        "-0.000000001",
+        "1.123456789",
+        "-" + "9" * 29 + "." + "9" * 9,
+        "12345678901.5" + "0" * 60,
+        "0.000000000000",
+    ],
+)
+def test_a_postgresql_numeric_without_a_precision_is_read_exactly(monkeypatch, text):
+    texts = pa.array([None, text])
+    _, array = _read_postgresql(monkeypatch, sqlalchemy.Numeric(), texts)
+    assert array.type == pa.decimal128(38, 9)
+    assert array.to_pylist() == [None, Decimal(text)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "NaN",
+        "Infinity",
+        "-Infinity",
+        "0.0000000001",
+        "1.1234567890001",
+        "1" + "0" * 29,
+        # Arrow wraps these to a number that fits.
+        "12345678901234567890123456789012",
+        str(2**256 - 1),
+        str(2**256),
+        "-" + "7" * 5000,
+    ],
+)
+def test_a_postgresql_numeric_with_too_many_digits_is_refused(monkeypatch, text):
+    with pytest.raises(ValidationError, match="column 'v': '.*' does not fit"):
+        _read_postgresql(monkeypatch, sqlalchemy.Numeric(), pa.array(["1", text]))
+
+
+def test_a_postgresql_oid_is_not_left_unsigned(monkeypatch):
+    oids = pa.array([4_000_000_000, None], pa.uint32())
+    _, array = _read_postgresql(monkeypatch, postgresql.OID(), oids)
+    assert array.equals(pa.array([4_000_000_000, None], pa.int64()))
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("Could not parse time value '24:00:00' for column v", ValidationError),
+        ("[08S01] the connection has been lost", OSError),
+    ],
+)
+def test_only_a_value_the_driver_cannot_hand_over_is_explained(
+    monkeypatch, message, expected
+):
+    def batches():
+        raise OSError(message)
+        yield
+
+    _stub_adbcbridge(monkeypatch, lambda **_: _FakeConnection(batches()))
+    engine = sqlalchemy.create_engine("postgresql://u:p@localhost/db")
+    with pytest.raises(Exception) as info:
+        list(_loader(engine, chunk_size=100).load_rows())
+    assert type(info.value) is expected
+    assert message in str(info.value)
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("numeric", "NUMERIC"),
+        ("numeric(20,12)", "NUMERIC(20, 12)"),
+        ("numeric(5,-2)", "NUMERIC(5, -2)"),
+        ("timestamp without time zone", "TIMESTAMP WITHOUT TIME ZONE"),
+        ("timestamp(0) with time zone", "TIMESTAMP(0) WITH TIME ZONE"),
+        ("numeric(20,12)[]", "NUMERIC(20, 12)[]"),
+        ("character varying(20)[]", "TEXT[]"),
+    ],
+)
+def test_a_type_is_read_from_the_name_postgresql_gives_it(name, expected):
+    assert _type_from_name(name).compile(postgresql.dialect()) == expected
+
+
+@pytest.mark.parametrize(
+    "name", ["", "date", "timestamp_like", "bit(5)", 's."numeric"']
+)
+def test_another_type_stays_as_reflected(name):
+    assert _type_from_name(name) is None
