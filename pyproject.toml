@@ -231,6 +231,7 @@ optional-dependencies.test = [
   "pytest-cov<8",
   "pytest-mock<4",
   "pytest-xdist[psutil]<4",
+  "requests-mock>=1.10,<2",
   "sqlalchemy-postgresql-relaxed<0.2",
   "testcontainers[azurite,cratedb,mysql,postgres]>=4.15,<4.16",
   "types-requests<3",
@@ -370,12 +371,22 @@ lint.per-file-ignores."tests/saas/*" = [
   # Possible hardcoded password assigned to argument
   "S106",
 ]
+lint.per-file-ignores."tests/{jira,salesforce}/*" = [
+  # Possible hardcoded password assigned to argument
+  "S106",
+  # Upstream test helper uses a seeded pseudo-random generator.
+  "S311",
+]
 lint.per-file-ignores."tests/{warehouse,util}/*" = [
   # `try`-`except`-`pass` detected, consider logging the exception
   "S110",
   # Audit URL open for permitted schemes. Allowing use of `file:` or custom schemes is often unexpected.
   "S310",
 ]
+
+[tool.ty.src]
+# Copied upstream mock tests are not part of the typed application surface.
+exclude = [ "tests/jira", "tests/salesforce" ]
 
 [tool.pytest]
 ini_options.minversion = "2.0"
