@@ -77,8 +77,12 @@ RUN --mount=type=cache,id=apt-cache-${TARGETARCH}${TARGETVARIANT},target=/var/ca
 
 # Install pyodbc db drivers for MSSQL and PostgreSQL.
 RUN \
-  curl -sSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor > /usr/share/keyrings/microsoft-prod.gpg && \
-  curl -sSL https://packages.microsoft.com/config/debian/12/prod.list | tee /etc/apt/sources.list.d/mssql-release.list
+  curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors --connect-timeout 20 \
+    https://packages.microsoft.com/keys/microsoft.asc \
+    | gpg --dearmor > /usr/share/keyrings/microsoft-prod.gpg && \
+  curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors --connect-timeout 20 \
+    https://packages.microsoft.com/config/debian/12/prod.list \
+    -o /etc/apt/sources.list.d/mssql-release.list
 
 RUN --mount=type=cache,id=apt-cache-${TARGETARCH}${TARGETVARIANT},target=/var/cache/apt \
     --mount=type=cache,id=apt-lists-${TARGETARCH}${TARGETVARIANT},target=/var/lib/apt \
