@@ -74,13 +74,13 @@ Without an interval, a load continues from the newest day of the last load that 
 `--interval-end`, and loads that day again, because its numbers can still change. The
 first such load covers the last 365 days. In plain files in a bucket, changed numbers do
 not replace the ones already loaded. A load with `--yield-limit` can leave out campaigns,
-days, and rows of the newest day. Load the interval again without the limit to complete
-them.
+days, and rows, also rows that were loaded before. Load the interval again without the
+limit to complete them. In plain files in a bucket, this adds its rows a second time.
 
 `campaign_stats` covers the campaigns that are active at the time of the load. The rows
 of a campaign that is paused or deleted later stay in the table, with the numbers of
 the last load. A campaign that becomes active again is loaded from the newest day of the
-table. Use an interval to load the days before it.
+table. Set both `--interval-start` and `--interval-end` to load the days before it.
 
 ## Examples
 
