@@ -127,7 +127,7 @@ class AdbcBridgeTableLoader(BaseTableLoader):
                         ) from exc
                     arrays.append(array)
                     fields.append(
-                        pa.field(str(column.name), array.type, field.nullable)
+                        field.with_name(str(column.name)).with_type(array.type)
                     )
                 yield pa.RecordBatch.from_arrays(arrays, schema=pa.schema(fields))
         except OSError as exc:

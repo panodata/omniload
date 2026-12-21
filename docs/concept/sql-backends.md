@@ -62,7 +62,7 @@ omniload ingest \
 - PostgreSQL's ODBC driver changes some values, so the backend reads those columns as
   text and parses them. An infinite date or timestamp loads as the first or last one
   Python has, such as `9999-12-31`, as with `pyarrow`. A `bit(n)` is text, and an array
-  is JSON. A `numeric` without a declared precision has 38 digits, 9 of them decimals.
+  is JSON, with the elements of the `arrow_odbc` backend. A `numeric` without a declared precision has 38 digits, 9 of them decimals.
   So has one over a domain, whose precision SQLAlchemy does not reflect.
 - A PostgreSQL value without a counterpart fails the read: a date or timestamp before
   the year 1 or after 9999, a `numeric` that is `NaN`, infinite or has more digits than
