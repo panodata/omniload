@@ -5,6 +5,12 @@
 - Core: Reject `delete+insert` for Delta Lake destinations instead of falling
   back to `upsert` and ignoring the merge key, and document the supported Delta
   Lake strategies.
+- Security: Stopped BigQuery, Athena, and Spanner from writing credentials and
+  destination settings into `os.environ`, so they no longer leak into later
+  runs, other connectors, or child processes. Spanner supplies credentials on
+  each SQLAlchemy connection without leaving a temporary credentials file
+  behind, and BigQuery no longer assigns `None` to `os.environ` when building
+  its staging destination.
 - Documentation: Defined the connector and ecosystem taxonomy and mapped its
   categories and related topics to the connector catalog.
 - Documentation: Added a credential-free tutorial that loads a SQLite table into
