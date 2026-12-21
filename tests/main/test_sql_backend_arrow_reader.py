@@ -6,6 +6,7 @@ one, so the names here spell the backend another way.
 """
 
 import datetime as dt
+import importlib
 import sys
 import types
 import uuid
@@ -16,7 +17,10 @@ import pendulum
 import pyarrow as pa
 import pytest
 import sqlalchemy as sa
-from dlt.sources.sql_database.helpers import get_table_loader_class
+from dlt.sources.sql_database.helpers import (
+    TABLE_LOADER_REGISTRY,
+    get_table_loader_class,
+)
 from dlt.sources.sql_database.schema_types import table_to_columns
 from sqlalchemy.dialects import mssql, mysql, oracle, postgresql, sqlite
 from sqlalchemy.dialects.postgresql import psycopg, psycopg2
@@ -211,6 +215,29 @@ def test_a_cratedb_sslmode_reaches_the_connection_string(driver, monkeypatch, ss
 READERS = pytest.mark.parametrize(
     "name", ["adbcbridge", BACKEND_NAME], ids=["bridge", "reader"]
 )
+
+
+@READERS
+def test_a_masked_read_registers_the_backend_first(monkeypatch, name):
+    """`--mask` wraps the loader dlt has registered for the backend."""
+    module = importlib.import_module(f"omniload.source.sql_database.{name}")
+    # An earlier test may have registered it in this process.
+    monkeypatch.setattr(module, "_registered", False)
+    monkeypatch.delitem(TABLE_LOADER_REGISTRY, name, raising=False)
+    monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+    seen = {}
+
+    def sql_table(**kwargs):
+        seen.update(kwargs)
+        return types.SimpleNamespace(columns=None)
+
+    SqlSourceRouter(table_builder=sql_table).dlt_source(
+        uri="postgresql://u:p@localhost/db",
+        table="public.t",
+        sql_backend=name,
+        mask=["id:hash"],
+    )
+    assert issubclass(seen["table_loader_class"], get_table_loader_class(name))
 
 
 @READERS
