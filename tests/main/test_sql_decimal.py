@@ -33,26 +33,27 @@ def load(tmp_path):
     return run
 
 
-# Arrow's cast to `decimal(38, 9)` turns each of these into another number.
+# Arrow turns each of these into another number, if it is not kept from it.
 @pytest.mark.parametrize(
-    "value",
+    "value, digits",
     [
-        "6722340452780759740568693517716367",
-        "-6722340452780759740568693517716367",
-        "1.5e34",
-        "805976875277782991122449724805941876202603674",
-        "38105690283174872816023240405872588701101707906539959271905728061699713536334",
+        ("6722340452780759740568693517716367", "34 digits"),
+        ("-6722340452780759740568693517716367", "34 digits"),
+        ("1.5e34", "35 digits"),
+        ("805976875277782991122449724805941876202603674", "45 digits"),
+        ("55309848196823748152541994920.7209673502", "29 digits"),
+        ("9.825905988946105594442533227903845117104764108718", "1 digits"),
     ],
 )
-def test_a_text_too_large_for_a_decimal_fails_the_read(load, value):
+def test_a_text_that_does_not_fit_a_decimal_fails_the_read(load, value, digits):
     result = load(["1.5", None, value])
     assert result.exit_code != 0
-    assert "Column 'amount' holds a number with" in str(result.exception)
+    assert f"Column 'amount' holds a number with {digits}" in str(result.exception)
 
 
 def test_texts_that_fit_a_decimal_load_exactly(load, tmp_path):
     largest = "99999999999999999999999999999.999999999"
-    result = load([largest, f"-{largest}", "0.5", "0.0", None])
+    result = load([largest, f"-{largest}", "0.5", f"1.5{'0' * 60}", "0.0", None])
     assert result.exit_code == 0, result.exception
     with duckdb.connect(f"{tmp_path}/dest.db") as conn:
         rows = conn.execute("SELECT amount::VARCHAR FROM output ORDER BY id").fetchall()
@@ -60,20 +61,33 @@ def test_texts_that_fit_a_decimal_load_exactly(load, tmp_path):
         (largest,),
         (f"-{largest}",),
         ("0.500000000",),
+        ("1.500000000",),
         ("0.000000000",),
         (None,),
     ]
 
 
-def test_a_text_that_is_no_number_fails_the_conversion(load):
-    result = load(["1.5", "n/a"])
+@pytest.mark.parametrize("value", ["n/a", "NaN", "1_000"])
+def test_a_text_that_is_no_number_fails_the_conversion(load, value):
+    result = load(["1.5", value])
     assert result.exit_code != 0
     assert "holds a number" not in str(result.exception)
 
 
 @pytest.mark.parametrize(
-    "value", [None, Decimal("0E-76"), Decimal("0.5"), "0", "0.5", "n/a"]
+    "value", [None, Decimal(0), Decimal("0E-76"), Decimal("0.5"), "0", "0.5", "n/a", 0]
 )
 def test_a_type_without_whole_digits_takes_a_fraction(value):
     """dlt gives a `NUMERIC(77, 77)` this type."""
-    DecimalColumn(0, "ratio", pa.decimal256(76, 76)).check([(value,)])
+    column = DecimalColumn(0, "ratio", pa.decimal256(76, 76))
+    assert not column.fits([(value,)])
+    assert column.fit(value) == value
+
+
+def test_only_a_number_that_does_not_fit_is_looked_at_again():
+    column = DecimalColumn(0, "amount", pa.decimal128(38, 9))
+    assert column.fits(
+        [(None,), (Decimal(0),), (Decimal("9" * 29),), (Decimal("-0.5"),)]
+    )
+    assert not column.fits([(Decimal("1E+29"),)])
+    assert not column.fits([(Decimal(f"1.{'0' * 38}"),)])

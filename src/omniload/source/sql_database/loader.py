@@ -1,9 +1,18 @@
 """Table loading for the SQL source, on top of dlt's table loaders."""
 
+from collections import deque
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import (
+    Context,
+    Decimal,
+    DecimalException,
+    Inexact,
+    InvalidOperation,
+    Overflow,
+    Rounded,
+)
 from operator import itemgetter
-from typing import Any, Dict, Iterator, List, Sequence, Type
+from typing import Any, Dict, Iterator, List, Sequence, Tuple, Type
 
 from dlt.common.configuration.container import Container
 from dlt.common.destination import DestinationCapabilitiesContext
@@ -20,7 +29,7 @@ from omniload.error import ValidationError
 def loader_class(backend: str) -> Type[BaseTableLoader]:
     """The table loader of `backend`: dlt's, with a check added for `pyarrow`."""
     if backend == "pyarrow":
-        return CheckedDecimalLoader
+        return ExactDecimalLoader
     return get_table_loader_class(backend)
 
 
@@ -42,20 +51,6 @@ def reflected_columns_loader(
     return ReflectedColumnsLoader
 
 
-#: The power of ten where there is no digit before the decimal point.
-NO_WHOLE_DIGIT = -1
-
-
-def first_digit(value: Any) -> int:
-    """The power of ten of a number's first digit. A zero has no whole digit."""
-    try:
-        number = Decimal(value)
-    except (InvalidOperation, TypeError, ValueError):
-        # Not a number. The conversion to Arrow says so, or it is a null.
-        return NO_WHOLE_DIGIT
-    return number.adjusted() if number else NO_WHOLE_DIGIT
-
-
 @dataclass
 class DecimalColumn:
     """A column of a query result that loads as an Arrow decimal."""
@@ -64,39 +59,86 @@ class DecimalColumn:
     name: str
     arrow_type: Any
 
-    def check(self, rows: Sequence[Any]) -> None:
-        """Fail on a number with more digits before the point than the type has."""
-        room = self.arrow_type.precision - self.arrow_type.scale
-        digits = self._largest(rows) + 1
-        if digits > room:
-            raise ValidationError(
-                f"Column '{self.name}' holds a number with {digits} digits before the "
-                f"decimal point, and its type {self.arrow_type} has room for {room}. "
-                "Load the column as text, with "
-                f"'--sql-backend sqlalchemy --columns {self.name}:text', and with "
-                "'--full-refresh' if the destination table exists."
-            )
+    @property
+    def whole_digits(self) -> int:
+        """How many digits the type has before the decimal point."""
+        return self.arrow_type.precision - self.arrow_type.scale
 
-    def _largest(self, rows: Sequence[Any]) -> int:
-        """The highest power of ten in the column.
+    def fits(self, rows: Sequence[Any]) -> bool:
+        """Whether Arrow converts the numbers of the column, or notices that it cannot.
 
-        Every row passes here, so the loop over decimals runs without a Python call per
-        value. `filter` drops nulls, and zeros, whose exponent says nothing.
+        That goes for numbers with no more digits than the type has, in total and before
+        the decimal point. Every row passes here, so the loop runs without a Python call
+        per value: `plus` signals a number with more digits than its context has.
         """
-        value_of = itemgetter(self.index)
+        if self.whole_digits < 1:
+            return False
+        context = Context(
+            prec=self.arrow_type.precision,
+            Emax=self.whole_digits - 1,
+            traps=[InvalidOperation, Overflow, Rounded],
+        )
+        values = filter(None, map(itemgetter(self.index), rows))
         try:
-            return max(
-                map(Decimal.adjusted, filter(None, map(value_of, rows))),
-                default=NO_WHOLE_DIGIT,
+            deque(map(context.plus, values), maxlen=0)
+        except (DecimalException, TypeError):
+            # A `TypeError` is for another type, such as text loaded as a decimal.
+            return False
+        return True
+
+    def fit(self, value: Any) -> Any:
+        """The same number with no more decimals than the type has.
+
+        Fails on one that cannot be written so. Only a decimal or a text can have too many
+        digits for Arrow to notice, so any other value is returned as it is.
+        """
+        if not isinstance(value, (Decimal, str)):
+            return value
+        try:
+            number = Decimal(value)
+        except InvalidOperation:
+            number = Decimal("NaN")
+        if not number.is_finite():
+            # The conversion to Arrow refuses it.
+            return value
+        context = Context(
+            prec=self.arrow_type.precision, traps=[Inexact, InvalidOperation]
+        )
+        try:
+            fitted = number.quantize(
+                Decimal(1).scaleb(-self.arrow_type.scale), context=context
             )
-        except TypeError:
-            # Another type, such as a text column loaded with `--columns name:decimal`.
-            return max(map(first_digit, map(value_of, rows)), default=NO_WHOLE_DIGIT)
+        except DecimalException as exc:
+            raise ValidationError(self._refusal(number)) from exc
+        if len(number.as_tuple().digits) <= self.arrow_type.precision:
+            return value
+        return fitted if isinstance(value, Decimal) else f"{fitted:f}"
+
+    def _refusal(self, number: Decimal) -> str:
+        """Say why a number does not fit, and how to load it."""
+        _, digits, exponent = number.as_tuple()
+        text = "".join(map(str, digits)).rstrip("0")
+        decimals = max(len(text) - len(digits) - int(exponent), 0)
+        return (
+            f"Column '{self.name}' holds a number with {max(number.adjusted() + 1, 0)} "
+            f"digits before the decimal point and {decimals} after it, and its type "
+            f"{self.arrow_type} has room for {self.whole_digits} and "
+            f"{self.arrow_type.scale}. Load the column as text, with "
+            f"'--sql-backend sqlalchemy --columns {self.name}:text', and with "
+            "'--full-refresh' if the destination table exists."
+        )
 
 
 @dataclass
-class CheckedResult:
-    """A SQLAlchemy result that checks its decimal columns as dlt reads its rows."""
+class FittedRow:
+    """A row in the form that dlt reads: a SQLAlchemy row, by its values."""
+
+    _data: Tuple[Any, ...]
+
+
+@dataclass
+class FittedResult:
+    """A SQLAlchemy result whose decimals fit their types as dlt reads its rows."""
 
     result: Any
     columns: List[DecimalColumn]
@@ -106,28 +148,37 @@ class CheckedResult:
         return self.result.keys()
 
     def partitions(self, size: int) -> Iterator[Sequence[Any]]:
-        """The rows in portions of `size`, each checked before it is handed on."""
+        """The rows in portions of `size`, unchanged where all numbers fit."""
         for rows in self.result.partitions(size=size):
-            for column in self.columns:
-                column.check(rows)
-            yield rows
+            columns = [column for column in self.columns if not column.fits(rows)]
+            yield [self._fitted(row, columns) for row in rows] if columns else rows
+
+    @staticmethod
+    def _fitted(row: Any, columns: List[DecimalColumn]) -> FittedRow:
+        values = list(row)
+        for column in columns:
+            values[column.index] = column.fit(values[column.index])
+        return FittedRow(tuple(values))
 
 
-class CheckedDecimalLoader(TableLoader):
-    """dlt's loader of the `pyarrow` backend, failing on a number too large to load.
+class ExactDecimalLoader(TableLoader):
+    """dlt's loader of the `pyarrow` backend, for numbers that Arrow would change.
 
-    dlt casts the values of a column to its decimal type when they do not fit it as they
-    are. Arrow multiplies them to the scale of that type, and does not notice every
-    overflow, so a large number could load as another one:
-    https://github.com/apache/arrow/issues/56211
+    Arrow does not notice every overflow when it parses a number of more digits than its
+    decimal type stores, or multiplies one to the scale of the type. Such a number could
+    load as another one. Here it is shortened before the conversion where that drops only
+    zeros, and refused otherwise.
+
+    - https://github.com/apache/arrow/issues/55606
+    - https://github.com/apache/arrow/issues/56211
     """
 
     def _convert_result(
         self, result: Any, backend_kwargs: Dict[str, Any]
     ) -> Iterator[Any]:
-        """Convert the rows to Arrow tables, checking the numbers on the way."""
-        checked = CheckedResult(result, self._unbounded_decimals(list(result.keys())))
-        yield from super()._convert_result(checked, backend_kwargs)
+        """Convert the rows to Arrow tables, fitting the numbers on the way."""
+        fitted = FittedResult(result, self._unbounded_decimals(list(result.keys())))
+        yield from super()._convert_result(fitted, backend_kwargs)
 
     def _unbounded_decimals(self, names: List[str]) -> List[DecimalColumn]:
         """The decimal columns that load as another type than they declare.
