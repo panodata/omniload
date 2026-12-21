@@ -637,8 +637,8 @@ def _source_kind(pa: Any, source_type: Any) -> Any:
     That is the inferred type, decoded from a dictionary, for the kinds
     `_inferred_alike` names, and the column's own type for the others, which
     `_masked_column` keeps as it is, dictionary included. A mask that rebuilds
-    one of those others infers its type instead, so a later batch it gives
-    another type fails the run. A duration takes `string`, the interval text it
+    one of those others can give it a type of its own, and a later batch of
+    that type fails the run. A duration takes `string`, the interval text it
     loads as unmasked; the masks that apply to it are typed by
     `_fixed_output_type` before this is asked.
     """
