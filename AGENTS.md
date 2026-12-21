@@ -42,6 +42,9 @@ Guidelines for any project.
 - When someone says "check+ a ticket (GH-xxx)", they usually mean "please
   process GH-xxx, submit a patch when applicable, and respond briefly on
   the original conversation".
+- When someone says "refresh GH-xxx", they usually mean "please rebase this
+  PR's branch on top of the one it is stacked upon, resolve conflicts, and
+  re-apply instructions from AGENTS.md and others".
 - Use [Conventional Commits] for commit messages:
   `type(scope): imperative summary`. Types include `feat`, `fix`, `chore`,
   `docs`, `test`, `ci`, `build`, `perf`, and `refactor`; the scope names the
