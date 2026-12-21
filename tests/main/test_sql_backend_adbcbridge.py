@@ -24,6 +24,7 @@ from omniload.source.sql_database.adbcbridge import (
     odbc_uri_from_url,
     register,
 )
+from omniload.source.sql_database.psqlodbc import _type_from_name
 
 
 @pytest.fixture(autouse=True)
@@ -915,10 +916,6 @@ def _read_postgresql(monkeypatch, sql_type, array):
     [
         (sqlalchemy.Date(), "CAST(t.v AS VARCHAR(64)) AS anon_1"),
         (sqlalchemy.DateTime(timezone=True), "CAST(t.v AS VARCHAR(64)) AS anon_1"),
-        (
-            postgresql.DOMAIN("d", sqlalchemy.Date()),
-            "CAST(t.v AS VARCHAR(64)) AS anon_1",
-        ),
         (sqlalchemy.Numeric(), "CAST(t.v AS VARCHAR) AS anon_1"),
         (postgresql.BIT(5), "CAST(t.v AS VARCHAR(5)) AS anon_1"),
         (
@@ -996,3 +993,26 @@ def test_only_a_value_the_driver_cannot_hand_over_is_explained(
         list(_loader(engine, chunk_size=100).load_rows())
     assert type(info.value) is expected
     assert message in str(info.value)
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("numeric", "NUMERIC"),
+        ("numeric(20,12)", "NUMERIC(20, 12)"),
+        ("numeric(5,-2)", "NUMERIC(5, -2)"),
+        ("timestamp without time zone", "TIMESTAMP WITHOUT TIME ZONE"),
+        ("timestamp(0) with time zone", "TIMESTAMP(0) WITH TIME ZONE"),
+        ("numeric(20,12)[]", "NUMERIC(20, 12)[]"),
+        ("character varying(20)[]", "TEXT[]"),
+    ],
+)
+def test_a_type_is_read_from_the_name_postgresql_gives_it(name, expected):
+    assert _type_from_name(name).compile(postgresql.dialect()) == expected
+
+
+@pytest.mark.parametrize(
+    "name", ["", "date", "timestamp_like", "bit(5)", 's."numeric"']
+)
+def test_another_type_stays_as_reflected(name):
+    assert _type_from_name(name) is None

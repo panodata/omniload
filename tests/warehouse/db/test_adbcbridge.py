@@ -404,45 +404,88 @@ def test_postgresql_timestamps_keep_the_precision_they_declare(postgresql):
 
 
 @needs_psqlodbc
-def test_postgresql_a_numeric_over_a_domain_keeps_the_precision_it_declares(
-    postgresql,
-):
-    """SQLAlchemy reflects a domain without it, and the driver knows it."""
+def test_postgresql_a_column_over_a_domain_has_the_type_under_it(postgresql):
+    """SQLAlchemy reflects a domain without the precision, zone or `[]` of its type."""
     dest_uri = duckdb_uri()
-    schema = f"adbcbridge domains {get_random_string(5)}"
+    schema = f'"adbcbridge domains {get_random_string(5)}"'
+    other = f"adbcbridge_other_{get_random_string(5)}"
     engine = sqlalchemy.create_engine(postgresql)
-    quoted = f'"{schema}"'
     with engine.begin() as conn:
         for statement in (
-            f"CREATE SCHEMA {quoted}",
-            f"CREATE DOMAIN {quoted}.sized AS NUMERIC(20, 12)",
-            f"CREATE DOMAIN {quoted}.nested AS {quoted}.sized",
-            f"CREATE DOMAIN {quoted}.unsized AS NUMERIC",
-            f"CREATE TABLE {quoted}.input (id INTEGER, sized {quoted}.sized,"
-            f" nested {quoted}.nested, unsized {quoted}.unsized)",
-            f"INSERT INTO {quoted}.input"
-            " VALUES (1, 1.123456789012, 2.123456789012, 3.123456789)",
+            f"CREATE SCHEMA {schema}",
+            f"CREATE SCHEMA {other}",
+            f"CREATE DOMAIN {schema}.sized AS NUMERIC(20, 12)",
+            f"CREATE DOMAIN {schema}.nested AS {schema}.sized",
+            f"CREATE DOMAIN {schema}.unsized AS NUMERIC",
+            f"CREATE DOMAIN {schema}.seen AS TIMESTAMP(3)",
+            f"CREATE DOMAIN {schema}.seen_tz AS TIMESTAMP(3) WITH TIME ZONE",
+            f"CREATE DOMAIN {schema}.prices AS NUMERIC(20, 12)[]",
+            f"CREATE DOMAIN {schema}.bits AS BIT(5)",
+            f"CREATE TABLE {schema}.input (id INTEGER, sized {schema}.sized,"
+            f" nested {schema}.nested, unsized {schema}.unsized, seen {schema}.seen,"
+            f" seen_tz {schema}.seen_tz, prices {schema}.prices, bits {schema}.bits)",
+            f"INSERT INTO {schema}.input VALUES (1, 1.123456789012, 2.123456789012,"
+            " 3.123456789, '2024-02-29 13:45:10.123', '2024-02-29 13:45:10.123+02',"
+            " '{4.123456789012}', '10101')",
+            # The types swapped, in a table of that name elsewhere and in one beside it:
+            # whichever of two answers for a column came last, one would be wrong.
+            f"CREATE TABLE {other}.input"
+            f" (unsized {schema}.nested, nested {schema}.unsized)",
+            f"CREATE TABLE {schema}.beside"
+            f" (unsized {schema}.nested, nested {schema}.unsized)",
         ):
             conn.exec_driver_sql(statement)
     engine.dispose()
 
     dest_table = f"adbcbridge.domains_{get_random_string(5)}"
-    result = _load(postgresql, f"{schema}.input", dest_uri, dest_table)
+    table = f"{schema}.input".replace('"', "")
+    result = _load(postgresql, table, dest_uri, dest_table)
     assert result.exit_code == 0, result.output
+    names = ("sized", "nested", "unsized", "seen", "seen_tz", "prices", "bits")
+    kinds = ", ".join(f"typeof({name})" for name in names)
+    # dlt has no type for a domain, and takes any timestamp for an instant then.
+    assert _rows(dest_uri, f"SELECT {kinds} FROM {dest_table}") == [
+        (
+            "DECIMAL(20,12)",
+            "DECIMAL(20,12)",
+            "DECIMAL(38,9)",
+            "TIMESTAMP WITH TIME ZONE",
+            "TIMESTAMP WITH TIME ZONE",
+            "VARCHAR",
+            "VARCHAR",
+        )
+    ]
     assert _rows(
         dest_uri,
-        "SELECT sized, nested, unsized, typeof(sized), typeof(nested), typeof(unsized)"
-        f" FROM {dest_table}",
+        "SELECT sized, nested, unsized, epoch_ms(seen), epoch_ms(seen_tz),"
+        f" prices, bits FROM {dest_table}",
     ) == [
         (
             Decimal("1.123456789012"),
             Decimal("2.123456789012"),
             Decimal("3.123456789"),
-            "DECIMAL(20,12)",
-            "DECIMAL(20,12)",
-            "DECIMAL(38,9)",
+            1709214310123,
+            1709207110123,
+            '["4.123456789012"]',
+            "10101",
         )
     ]
+
+
+@needs_psqlodbc
+def test_postgresql_the_suggested_query_quotes_the_table(postgresql):
+    schema = f"Adbcbridge {get_random_string(5)}"
+    engine = sqlalchemy.create_engine(postgresql)
+    with engine.begin() as conn:
+        conn.exec_driver_sql(f'CREATE SCHEMA "{schema}"')
+        conn.exec_driver_sql(f'CREATE TABLE "{schema}"."Orders" (val NUMERIC)')
+        conn.exec_driver_sql(f'INSERT INTO "{schema}"."Orders" VALUES (\'NaN\')')
+    engine.dispose()
+    result = _load(
+        postgresql, f"{schema}.Orders", duckdb_uri(), "a.b", print_output=False
+    )
+    assert result.exit_code != 0
+    assert f'AS <column> FROM "{schema}"."Orders"\'' in str(result.exception)
 
 
 @needs_psqlodbc

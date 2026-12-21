@@ -10,6 +10,7 @@ columns as text and parse them themselves.
 from __future__ import annotations
 
 import datetime as dt
+import re
 import typing as t
 
 import pyarrow as pa
@@ -20,12 +21,74 @@ from sqlalchemy.dialects import postgresql
 #: Holds any date, timestamp or amount of money PostgreSQL writes.
 SHORT_TEXT = 64
 
+#: Names the type under each domain of a table's columns, as `numeric(20,12)`.
+DOMAIN_TYPES = """
+WITH RECURSIVE declared (name, type, modifier) AS (
+    SELECT a.attname, a.atttypid, a.atttypmod
+    FROM pg_catalog.pg_attribute a
+    JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = :schema AND c.relname = :table AND a.attnum > 0
+    UNION ALL
+    SELECT d.name, t.typbasetype, t.typtypmod
+    FROM declared d
+    JOIN pg_catalog.pg_type t ON t.oid = d.type AND t.typtype = 'd'
+)
+SELECT d.name, pg_catalog.format_type(d.type, d.modifier)
+FROM declared d
+JOIN pg_catalog.pg_type t ON t.oid = d.type AND t.typtype <> 'd'
+"""
+
 
 def declared_type(sql_type: t.Any) -> t.Any:
     """The type of a column or an array element, looking through a domain."""
     while isinstance(sql_type, postgresql.DOMAIN):
         sql_type = sql_type.data_type
     return sql_type
+
+
+def declared_types(
+    engine: sa.Engine, table: sa.Table, columns: list[sa.ColumnElement[t.Any]]
+) -> list[t.Any]:
+    """The types of a table's columns, with what those under a domain declare.
+
+    SQLAlchemy cuts the type under a domain at its first parenthesis, so that a
+    ``timestamp(3) with time zone`` has no zone, a ``numeric(20,12)`` no precision, and
+    a ``numeric(20,12)[]`` is no array. PostgreSQL is asked where there is a domain, and
+    a domain over any other type stays one, as its reflected type has lost a length.
+    """
+    names: dict[str, str] = {}
+    if any(isinstance(column.type, postgresql.DOMAIN) for column in columns):
+        with engine.connect() as conn:
+            found = conn.execute(
+                sa.text(DOMAIN_TYPES), {"schema": table.schema, "table": table.name}
+            )
+            names = {name: type_name for name, type_name in found}
+    return [
+        (
+            isinstance(column.type, postgresql.DOMAIN)
+            and _type_from_name(names.get(str(column.name), ""))
+        )
+        or column.type
+        for column in columns
+    ]
+
+
+def _type_from_name(name: str) -> t.Any:
+    """Read an array, a numeric or a timestamp from its name, and nothing else."""
+    if name.endswith("[]"):
+        return sa.ARRAY(_type_from_name(name[:-2]) or sa.Text())
+    match = re.fullmatch(
+        r"(numeric|timestamp)(?:\((\d+)(?:,(-?\d+))?\))?(?: (with|without) time zone)?",
+        name,
+    )
+    if match is None:
+        return None
+    kind, digits, scale, zone = match.groups()
+    precision = int(digits) if digits else None
+    if kind == "numeric":
+        return sa.Numeric(precision, int(scale) if scale else None)
+    return postgresql.TIMESTAMP(timezone=zone == "with", precision=precision)
 
 
 def is_exact_number(sql_type: t.Any) -> bool:
