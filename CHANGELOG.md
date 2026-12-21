@@ -94,12 +94,12 @@
   `range` on date, number, boolean, or JSON columns failed the same way or loaded
   into a second column such as `birth_date__v_text`. Columns now take the type of
   the mask's result: an integer for `year_only`, text for `month_year`, `hash`,
-  and `range`. Some destinations cast instead of failing, such as DuckDB loading
-  `sequential` tokens as TRUE into a boolean column.
+  and `range`.
 
   A destination table loaded before this fix keeps its old column type, and
   loading into it fails after emptying the table when the run replaces it. Run
-  once with `--full-refresh`.
+  once with `--full-refresh`. Some destinations cast instead of failing, such as
+  DuckDB loading `sequential` tokens as TRUE into a boolean column.
 
   Loads that succeeded before change type too: a text mask on a binary column is
   now text; a text column with a declared length that a hash or `sequential`
