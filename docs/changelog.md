@@ -49,6 +49,7 @@
   available for jobs that need its event layouts or the Kafka key and timestamp.
 - **OCI:** Included the Apache Pulsar mq-bridge plugin through `omniload[full,pulsar]`
   on both image architectures.
+- **Salesforce:** Updated the connector to the rewritten dlt verified source using Bulk API 2.0. Tables keep their names, merge on `id` with typed columns and remove records deleted in Salesforce while they remain in its recycle bin; `user_role` replaces its table because it has no `IsDeleted` field. `account` tracks `SystemModstamp`, custom objects use the new table loader, and `--interval-start` and `--interval-end` bound incremental reads. Existing tables need one `--full-refresh` run.
 
 ### Fixed
 
