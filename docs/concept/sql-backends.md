@@ -70,7 +70,7 @@ omniload ingest \
   `--source-table 'query:SELECT id, day::text AS day FROM public.orders'`.
 - Some PostgreSQL types load in another form than with `pyarrow`: a `real` has the
   digits of its 32-bit value (`0.10000000149011612` for `0.1`), `money` is a
-  floating-point number, which rounds an amount of more than 15 digits, an `xid` is a
+  floating-point number, which can round an amount of more than 15 digits, an `xid` is a
   number, a `uuid` is in upper case, the JSON literal `null` stays one, and an `interval`
   keeps its calendar units.
 - `--page-size` sets the Arrow batch size the driver hands back.
