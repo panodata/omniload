@@ -23,9 +23,9 @@
 - **Documentation:** Defined the connector and ecosystem taxonomy, separated
   change data capture from incremental loading with a loading strategies
   overview, and documented IPv6 literal hosts in URIs, the optional dependency
-  policy for platform-limited extras such as `pulsar` and `full` (including the
-  Linux `ibm-db` requirements), and PyPI and container installation with Docker
-  and Podman.
+  policy for platform-limited extras such as `pulsar` and how to combine them
+  with `full` (including the Linux `ibm-db` requirements), and PyPI and container
+  installation with Docker and Podman.
 - **Jira:** Updated the connector to the rewritten dlt 1.32 verified source.
   `issues` now loads incrementally by `updated` and merges on `id`, Jira fields
   become top-level columns, and new `issue_comments`, `worklogs`, `issue_fields`,
