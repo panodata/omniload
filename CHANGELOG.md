@@ -71,9 +71,10 @@
   `campaigns` and `creatives`, Facebook Ads `facebook_insights`, and Indeed
   `traffic_stats` lost unchanged rows of that day. To repair earlier days, load them
   again with `--interval-start` and `--interval-end`. `claude_code_usage` and `custom:`
-  exclude the end, so set it one day later. Plain files in a bucket behave as before. A
-  load with `--yield-limit` can leave days incomplete, also days that were complete
-  before. Loading an interval again into a bucket adds its rows a second time.
+  exclude the end, so set it one day later. A load with `--yield-limit` can leave days
+  incomplete, also days that were complete before. In plain files in a bucket, which
+  only `claude_code_usage` and `custom:` can load into, changed numbers do not replace
+  the ones already loaded, and loading an interval again adds its rows a second time.
 - **Core:** Handle bracketed IPv6 literal hosts when rebuilding URLs and connection
   strings for InfluxDB, Elasticsearch, DynamoDB, CrateDB, rsync, and Databricks
   OAuth. rsync and IBM MQ over mq-bridge also accept IPv6 literals in their URIs
@@ -86,7 +87,9 @@
 - **Core:** Reject source-declared merge keys when the destination's selected merge
   strategy would ignore them, such as Delta Lake's `upsert` strategy, bucket
   destinations, or MongoDB. `--full-refresh` drops and reloads the table and is
-  allowed where the destination supports dropping tables; MongoDB does not.
+  allowed where the destination supports dropping tables; MongoDB does not. A merge
+  key equal to the primary key, as in Indeed `campaign_stats`, is allowed where a load
+  replaces rows by primary key, as in Delta Lake and MongoDB.
 - **Facebook Ads:** Honour `--interval-start` and `--interval-end` on `campaigns`
   and `leads` through their dlt incremental, including an end without a start,
   keeping older rows in newest-first responses and bounding the end date.
