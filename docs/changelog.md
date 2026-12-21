@@ -52,16 +52,15 @@
   older tasks from folders.
 - **ClickUp:** Fixed a possible endless loop when a workspace has 100 spaces or more,
   or a space has 100 lists or more outside folders.
-- **Core:** Fixed a second load leaving wrong numbers for the newest day of a report,
-  in sources that merge on their own. Rows that dlt had seen at the newest
-  value of the incremental key were dropped, also when they had changed. Anthropic
-  `claude_code_usage`, AppsFlyer `custom:`, Frankfurter `exchange_rates`, and Indeed
+- **Core:** Fixed a second load leaving wrong numbers for the newest day of a daily
+  report. Anthropic `claude_code_usage`, AppsFlyer `custom:`, and Indeed
   `campaign_stats` kept the old numbers. AppLovin MAX `user_ad_revenue`, AppsFlyer
   `campaigns` and `creatives`, Facebook Ads `facebook_insights`, and Indeed
   `traffic_stats` lost the unchanged rows of that day when another row had changed.
   The next load now updates the newest day. To repair days before it, load them
   again with `--interval-start` and `--interval-end`. Destinations where dlt appends
-  instead of merging, such as files in a bucket, behave as before.
+  instead of merging, such as files in a bucket, and loads with `--yield-limit`
+  behave as before.
 - **Core:** Handle bracketed IPv6 literal hosts when rebuilding URLs and connection
   strings for InfluxDB, Elasticsearch, DynamoDB, CrateDB, rsync, and Databricks
   OAuth. rsync and IBM MQ over mq-bridge also accept IPv6 literals in their URIs

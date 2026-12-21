@@ -55,25 +55,29 @@ class TypeHintMap:
         return item
 
 
-def load_boundary_rows(resource: DltResource) -> None:
-    """Let a resource load the rows at its last cursor value again.
+def loads_newest_rows_again(resource: DltResource) -> Incremental | None:
+    """Return the incremental of a resource that turns off dlt's deduplication.
 
-    dlt drops the rows at that value which it has seen in the run before, by primary
-    key, or by the whole row if there is none. A row that changed since, such as the
-    numbers of a day in a report by date, then keeps its old values. With a merge key
-    alone, the unchanged rows are dropped and the merge deletes them.
-
-    Only for a table that merges, because it would append these rows again otherwise.
+    dlt drops the rows at the last cursor value that it has seen in the run before. A
+    report by date sets an empty primary key on its incremental to load them again,
+    because the numbers of a day change while its date does not.
     """
     function = resource._pipe.gen
     if not callable(function):
-        return
+        return None
     parameter = IncrementalResourceWrapper.get_incremental_arg(
         inspect.signature(function)
     )
-    if parameter is None or not isinstance(parameter.default, Incremental):
-        return
-    # A copy, because the default can belong to a function at module level.
-    incremental = parameter.default.copy()
-    incremental.primary_key = ()
+    incremental = parameter.default if parameter is not None else None
+    if isinstance(incremental, Incremental) and incremental.primary_key == ():
+        return incremental
+    return None
+
+
+def drop_seen_rows(resource: DltResource, incremental: Incremental) -> None:
+    """Turn dlt's deduplication at the last cursor value on for a resource."""
+    incremental = incremental.copy()
+    # As dlt does by default: by primary key, or by the whole row if there is none.
+    primary_key = (resource._hints or {}).get("primary_key")
+    incremental.set_deduplication_key(primary_key, from_hints=False)
     resource.apply_hints(incremental=incremental)

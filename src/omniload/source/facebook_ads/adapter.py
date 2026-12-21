@@ -94,6 +94,8 @@ def _create_facebook_insights_resource(
     def facebook_insights(
         date_start: dlt.sources.incremental[pendulum.Date] = dlt.sources.incremental(
             "date_start",
+            # Load the newest day in full: the merge key replaces the whole day.
+            primary_key=(),
             initial_value=ensure_datetime_utc(start_date).start_of("day").date(),
             end_value=ensure_datetime_utc(end_date).end_of("day").date()
             if end_date

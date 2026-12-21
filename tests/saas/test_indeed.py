@@ -8,6 +8,7 @@ from threading import Barrier
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
+import dlt
 import duckdb
 import pendulum
 import pytest
@@ -17,7 +18,9 @@ from requests.adapters import HTTPAdapter
 
 from omniload import run_ingest
 from omniload.source.indeed.api import IndeedSource
+from omniload.target.mongodb import MongoDBDestination
 
+INDEED_URI = "indeed://?client_id=id&client_secret=secret&employer_id=1"
 TODAY, NEWEST, OLDER, OLDEST = (
     pendulum.now("UTC").subtract(days=days).to_date_string() for days in (0, 1, 2, 5)
 )
@@ -112,7 +115,7 @@ def load(monkeypatch, tmp_path, rows):
         monkeypatch.setattr(HTTPAdapter, "send", indeed.send)
         indeed.requested.clear()
         run_ingest(
-            source_uri="indeed://?client_id=id&client_secret=secret&employer_id=1",
+            source_uri=INDEED_URI,
             source_table=table,
             dest_uri=f"duckdb:///{tmp_path / 'destination.duckdb'}",
             dest_table=f"indeed.{table}",
@@ -195,6 +198,32 @@ def test_campaign_stats_resumes_after_a_failed_request(load, rows):
         for campaign in campaigns
         for row in ((campaign, NEWEST, 2), (campaign, TODAY, 1))
     ]
+
+
+def test_campaign_stats_refreshes_the_newest_day_in_a_custom_sink(
+    monkeypatch, tmp_path
+):
+    """MongoDB declares no merge strategy to dlt, and merges by primary key itself."""
+    loaded = []
+
+    @dlt.destination(name="sink")
+    def collect(items, _table):
+        loaded.append([(item["campaignId"], item["Clicks"]) for item in items])
+
+    indeed = FakeIndeed(stats={"a": {NEWEST: 1}})
+    monkeypatch.setattr(HTTPAdapter, "send", indeed.send)
+    monkeypatch.setattr(MongoDBDestination, "dlt_dest", lambda *_, **__: collect)
+    for clicks in (1, 9):
+        indeed.stats["a"][NEWEST] = clicks
+        run_ingest(
+            source_uri=INDEED_URI,
+            source_table="campaign_stats",
+            dest_uri="mongodb://localhost",
+            dest_table="indeed.campaign_stats",
+            pipelines_dir=str(tmp_path),
+        )
+
+    assert loaded == [[("a", 1)], [("a", 9)]]
 
 
 @pytest.mark.parametrize("stored_merge_key", ["Date", None])

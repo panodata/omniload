@@ -60,6 +60,8 @@ def anthropic_source(
     def claude_code_usage(
         date: dlt.sources.incremental[str] = dlt.sources.incremental(
             "date",
+            # Load the newest day again, its numbers change until the day is over.
+            primary_key=(),
             initial_value=start_date.to_date_string(),
             end_value=end_value_str,
         ),

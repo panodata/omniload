@@ -185,3 +185,22 @@ def test_second_load_does_not_repeat_the_newest_day_in_a_bucket(
             f"SELECT {name}, {clicks} FROM read_parquet('{bucket}/**/daily/*') ORDER BY ALL"  # noqa: S608
         ).fetchall()
         assert rows == list(reports.clicks.items())
+
+
+def test_loads_with_a_yield_limit_advance(reports, tmp_path):
+    """The row loaded last does not use up the limit of the next load."""
+    database = tmp_path / "destination.duckdb"
+    reports.clicks = {"one": 1, "two": 2}
+
+    for expected in (["one"], ["one", "two"]):
+        run_ingest(
+            source_uri="anthropic://?api_key=key",
+            source_table="claude_code_usage",
+            dest_uri=f"duckdb:///{database}",
+            dest_table="reports.daily",
+            interval_start=pendulum.parse(NEWEST),
+            yield_limit=1,
+        )
+        with duckdb.connect(str(database)) as connection:
+            rows = connection.execute("SELECT actor_id FROM reports.daily ORDER BY ALL")
+            assert [row[0] for row in rows.fetchall()] == expected
