@@ -92,6 +92,8 @@ Guidelines for any project.
   changes or refactorings, but _do_ add entries for bugfixes.
   Keep changelog items lexically sorted per subgroup.
   Example format: `**Area:** Past-tense summary`.
+- Don't put any references to GitHub issues or pull requests into commit
+  messages. They create noise on relevant conversations.
 
 ### Programming Anything
 
