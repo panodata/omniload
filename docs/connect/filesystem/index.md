@@ -306,8 +306,8 @@ URI does not include file extensions.
 | {ref}`CSV (DuckDB) <csv>` | Comma-separated values read with DuckDB | .csv_duckdb      | #csv_duckdb   | ✅   | ❌    |
 | {ref}`CSV (headless) <csv>` | Comma-separated values without a header row | .csv          | #csv_headless | ✅   | ❌    |
 | {ref}`feather`   | Feather V2, the Apache Arrow IPC file format    | .feather, .arrow, .ipc | #feather      | ✅   | ✅    |
-| [JSON]           | One JSON document: an object or an array        | .json                  | #json         | ✅   | ✅    |
-| [JSONL]          | Newline-delimited JSON                          | .jsonl                 | #jsonl        | ✅   | ✅    |
+| {ref}`JSON <json>` | One JSON document: an object or an array        | .json                  | #json         | ✅   | ✅    |
+| {ref}`JSONL <jsonl>` | Newline-delimited JSON                          | .jsonl                 | #jsonl        | ✅   | ✅    |
 | {ref}`msgpack`   | Efficient binary serialization format           | .msgpack               | #msgpack      | ✅   | ❌    |
 | {ref}`ods`       | OpenDocument spreadsheet format                 | .ods                   | #ods          | ✅   | ❌    |
 | {ref}`orc`       | Apache ORC format                               | .orc                   | #orc          | ✅   | ✅    |
@@ -562,8 +562,7 @@ databases are sources only.
 
 omniload reads each file format through the best available path rather than
 one generic reader. This section explains how that routing works, so the
-individual per-format pages (Avro, BSON, CBOR, Feather, MessagePack, ORC,
-Parquet, XML, YAML) can stay focused on how to use each format.
+individual per-format pages can stay focused on how to use each format.
 
 In general, omniload builds mostly upon the excellent fsspec, polars and
 iterabledata packages for local and remote filesystem access and format
@@ -571,13 +570,13 @@ decoding.
 
 | Format              | Library                 | Description                        |
 |:--------------------|:------------------------|:-----------------------------------|
-| CSV (`#csv`), JSONL          | `polars` / `pyarrow`    | Built-ins.                         |
+| CSV (`#csv`)                | `polars` / `pyarrow`    | Built-ins.                         |
 | CSV (`#csv_duckdb`)          | `duckdb`                | DuckDB-backed CSV reader.          |
 | Avro                | `polars`                | Whole-file format.                 |
 | BSON                | Dedicated in-tree codec | Needs extended-type normalization. |
 | CBOR                | `cbor`                  | Whole-file format.                 |
 | Feather             | `pyarrow`               | Batched reader and writer.         |
-| JSON                | `meteorjson`            | Whole-document parse.              |
+| JSON, JSONL         | `meteorjson`            | Whole-document parse; JSONL decodes line by line. |
 | MessagePack         | `iterabledata`          | Streamed record-by-record.         |
 | ODS                 | `polars`                | Whole-file format.                 |
 | ORC                 | `pyarrow`               | Striped reader and writer.         |
@@ -782,8 +781,6 @@ guarantee you get.
 
 
 [iterabledata]: https://pypi.org/project/iterabledata/
-[JSON]: https://en.wikipedia.org/wiki/JSON
-[JSONL]: https://en.wikipedia.org/wiki/JSON_streaming#JSONL
 [polars.read_csv]: https://docs.pola.rs/api/python/stable/reference/api/polars.read_csv.html
 [polars.read_excel]: https://docs.pola.rs/api/python/stable/reference/api/polars.read_excel.html
 
