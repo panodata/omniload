@@ -33,6 +33,9 @@ from .helpers.table import (
 )
 from .settings import SOURCE_SOBJECTS
 
+# Resources built here resolve config under `sources.salesforce`, as upstream's package module did.
+__source_name__ = "salesforce"
+
 
 def _connection(
     credentials: SalesforceAuth,
