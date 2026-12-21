@@ -1,377 +1,338 @@
-# Copyright 2022-2025 ScaleVector
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#   http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
+"""This source uses Jira API and dlt to load data such as Issues, Users, Workflows and Projects to the database."""
 
-"""
-This source provides data extraction from Jira Cloud via the REST API v3.
-
-It defines several functions to fetch data from different parts of Jira including
-projects, issues, users, boards, sprints, and various configuration objects like
-issue types, statuses, and priorities.
-"""
-
-from typing import Any, Iterable, Optional
+from datetime import datetime
+from typing import Annotated, Any, Iterable, Iterator, Optional, Sequence
 
 import dlt
-from dlt.common.typing import TDataItem
+from dlt.common.configuration import NotResolved, with_config
+from dlt.common.configuration.specs import ConfigSectionContext, known_sections
+from dlt.common.schema.typing import TTableSchemaColumns, TWriteDispositionConfig
+from dlt.common.time import ensure_datetime_in_tz
+from dlt.common.typing import TAnyDateTime, TColumnNames, TDataItem
+from dlt.sources import DltResource
 
-from .helpers import get_client
+from .helpers.client import JiraClient, JiraResponseError
+from .helpers.comments import COMMENT_COLUMNS, comment_rows
+from .helpers.issues import (
+    CHANGELOGS_RESOURCE,
+    COMMENTS_RESOURCE,
+    DEFAULT_INCREMENTAL,
+    IssuesPage,
+    IssuesReader,
+    changelog_rows,
+    is_default_incremental,
+    is_replace,
+    make_default_incremental,
+    make_issues_resource,
+)
+from .helpers.jql import ORDER_BY
+from .helpers.schema_types import drop_keys
+from .helpers.worklogs import WORKLOG_COLUMNS, worklog_rows
 from .settings import (
+    DEFAULT_ENDPOINTS,
+    DEFAULT_EXCLUDED_COLUMNS,
+    DEFAULT_LAG,
     DEFAULT_PAGE_SIZE,
-    DEFAULT_START_DATE,
-    ISSUE_FIELDS,
+    MAX_SEARCH_PAGE_SIZE,
+    SOURCE_SECTION,
+    TEndpoint,
 )
 
-
-@dlt.source
-def jira_source() -> Any:
-    """
-    The main function that runs all the other functions to fetch data from Jira.
-
-    Returns:
-        Sequence[DltResource]: A sequence of DltResource objects containing the fetched data.
-    """
-    return [
-        projects,
-        issues,
-        users,
-        issue_types,
-        statuses,
-        priorities,
-        resolutions,
-        project_versions,
-        project_components,
-        events,
-        issue_changelogs,
-    ]
+__all__ = [
+    "DEFAULT_ENDPOINTS",
+    "DEFAULT_PAGE_SIZE",
+    "JiraClient",
+    "JiraResponseError",
+    "drop_keys",
+    "issue_changelogs",
+    "issue_comments",
+    "issue_fields",
+    "jira",
+    "jira_issues",
+    "worklogs",
+]
 
 
-@dlt.resource(write_disposition="replace")
-def projects(
-    base_url: str = dlt.secrets.value,
+@dlt.source(max_table_nesting=2)
+def jira(
+    subdomain: str = dlt.secrets.value,
     email: str = dlt.secrets.value,
     api_token: str = dlt.secrets.value,
-    expand: Optional[str] = None,
-    recent: Optional[int] = None,
-) -> Iterable[TDataItem]:
-    """
-    Fetches and returns a list of projects from Jira.
+    page_size: Optional[int] = None,
+    jql: Optional[str] = None,
+    start_date: Optional[TAnyDateTime] = None,
+    incremental: Optional[dlt.sources.incremental[Any]] = DEFAULT_INCREMENTAL,
+    included_columns: Optional[Sequence[str]] = None,
+    excluded_columns: Sequence[str] = DEFAULT_EXCLUDED_COLUMNS,
+    # Optional, so dlt resolves it from config
+    write_disposition: Optional[TWriteDispositionConfig] = "merge",
+) -> Iterable[DltResource]:
+    """Loads issues, their comments and changelogs, worklogs, issue fields, users, workflows,
+    workflow statuses and projects.
+
+    Issues, comments, changelogs and worklogs load incrementally with `write_disposition`, the
+    other resources are replaced on each run.
 
     Args:
-        base_url (str): Jira instance URL (e.g., https://your-domain.atlassian.net)
-        email (str): User email for authentication
-        api_token (str): API token for authentication
-        expand (str): Comma-separated list of fields to expand
-        recent (int): Number of recent projects to return
-
-    Yields:
-        dict: The project data.
+        subdomain: The subdomain of the Jira site.
+        email: The email to authenticate with.
+        api_token: The API token to authenticate with.
+        page_size: Rows per request of users, workflows and projects, the largest page of each
+            endpoint if not set.
+        jql: JQL selecting the issues and their comments and changelogs, e.g. `project = KAN`.
+            Worklogs are read for all issues.
+        start_date: Loads issues and worklogs updated since this date on the first run, with
+            the default incremental.
+        incremental: See `jira_issues`.
+        included_columns: See `jira_issues`.
+        excluded_columns: See `jira_issues`.
+        write_disposition: Of issues, comments, changelogs and worklogs. "replace" loads all of
+            them, updated since `start_date`, on each run.
     """
-    client = get_client(base_url, email, api_token)
-    yield from client.get_projects(expand=expand, recent=recent)
+    start = None if start_date is None else ensure_datetime_in_tz(start_date)
+    issues = jira_issues(
+        subdomain=subdomain,
+        email=email,
+        api_token=api_token,
+        jql=jql,
+        start_date=start,
+        incremental=incremental,
+        included_columns=included_columns,
+        excluded_columns=excluded_columns,
+        write_disposition=write_disposition,
+    )
+    # an end bound of a default or partial incremental also applies to worklogs
+    worklog_args: dict[str, Any] = {"initial_value": start}
+    if (
+        incremental is not None
+        and incremental.end_value is not None
+        and (
+            incremental.cursor_path is None
+            or incremental.cursor_path == DEFAULT_INCREMENTAL.cursor_path
+        )
+    ):
+        worklog_args["initial_value"] = start or incremental.initial_value
+        worklog_args["end_value"] = incremental.end_value
+    # client of the endpoint resources, comments and changelogs use the client of `issues`
+    client = JiraClient(subdomain, email, api_token)
+    resources = [
+        issues,
+        # copies of the transformers, the ones of the module keep merge
+        (issues | issue_comments()).apply_hints(write_disposition=write_disposition),
+        (issues | issue_changelogs()).apply_hints(write_disposition=write_disposition),
+        # merged into the default incremental of worklogs, no start date keeps it as is
+        worklogs(
+            subdomain=subdomain,
+            email=email,
+            api_token=api_token,
+            updated=dlt.sources.incremental(**worklog_args),
+        ).apply_hints(write_disposition=write_disposition),
+        issue_fields(subdomain=subdomain, email=email, api_token=api_token),
+    ]
+    for endpoint_name, endpoint in DEFAULT_ENDPOINTS.items():
+        res_function = dlt.resource(
+            endpoint_rows,
+            name=endpoint_name,
+            write_disposition="replace",
+            primary_key=endpoint["primary_key"],
+            # a row without the key lands instead of failing the load package
+            columns={endpoint["primary_key"]: {"nullable": True}},
+        )(client, endpoint, page_size or endpoint.get("page_size", DEFAULT_PAGE_SIZE))
+        resources.append(res_function)
+
+    return resources
+
+
+def endpoint_rows(
+    client: JiraClient, endpoint: TEndpoint, page_size: int
+) -> Iterator[TDataItem]:
+    """Yields pages of rows of a paginated endpoint, e.g. users or projects"""
+    yield from client.paginate_endpoint(endpoint, page_size)
+
+
+@with_config(
+    sections=(known_sections.SOURCES, SOURCE_SECTION),
+    section_arg_name="name",
+    sections_merge_style=ConfigSectionContext.resource_merge_style,
+)
+def jira_issues(
+    subdomain: str = dlt.secrets.value,
+    email: str = dlt.secrets.value,
+    api_token: str = dlt.secrets.value,
+    jql: Optional[str] = None,
+    start_date: Optional[TAnyDateTime] = None,
+    incremental: Optional[dlt.sources.incremental[Any]] = DEFAULT_INCREMENTAL,
+    lag: Optional[float] = None,
+    chunk_size: Optional[int] = None,
+    bulk_fetch_size: Optional[int] = None,
+    search_page_size: int = MAX_SEARCH_PAGE_SIZE,
+    included_columns: Optional[Sequence[str]] = None,
+    excluded_columns: Sequence[str] = DEFAULT_EXCLUDED_COLUMNS,
+    write_disposition: Optional[TWriteDispositionConfig] = "merge",
+    primary_key: Optional[TColumnNames] = None,
+    merge_key: Optional[TColumnNames] = None,
+    name: Annotated[str, NotResolved()] = "issues",
+) -> DltResource:
+    """Returns the `issues` resource loading issues matching `jql` incrementally.
+
+    Search lists the ids of the issues, pages of `chunk_size` issues are fetched in parallel by the
+    extract workers. Each field is a column named by the field id, e.g. `customfield_10016`. Pipe
+    the issues into `issue_comments` and `issue_changelogs` to load those.
+
+    Args:
+        subdomain (str): The subdomain of the Jira site.
+        email (str): The email to authenticate with.
+        api_token (str): The API token to authenticate with.
+        jql (Optional[str]): JQL selecting the issues, e.g. `project = KAN`. ORDER BY only
+            without incremental.
+        start_date (Optional[TAnyDateTime]): Loads issues updated since this date on the first
+            run. The initial value of the default incremental on `updated`, it wins over the
+            `initial_value` of an incremental without `cursor_path`.
+        incremental (Optional[dlt.sources.incremental[Any]]): The incremental on `updated` with
+            lag and dedup sort by default, an incremental without `cursor_path` sets its values.
+            Your own incremental is used as it is, its cursor must be a date or datetime field.
+            `None` loads all issues matching `jql` on each run.
+        lag (Optional[float]): Seconds the default incremental reads again on each run, 600 if
+            not set.
+        chunk_size (Optional[int]): Issues in a page, 1000 if not set.
+        bulk_fetch_size (Optional[int]): Issues fetched in a request, at most 1000. 100 if
+            `attachment`, `issuelinks`, `votes`, `watches`, `comment`, `worklog` or more than 100
+            fields are loaded, 1000 otherwise.
+        search_page_size (int): Issue ids listed in a search request, at most 5000.
+        included_columns (Optional[Sequence[str]]): Field ids to load, they get typed columns
+            before they have values. All fields if not set.
+        excluded_columns (Sequence[str]): Field ids to skip when `included_columns` is not set.
+            Pass `[]` to load `attachment`, `issuelinks`, `votes` and `watches`, which cap bulk
+            fetch at 100 issues.
+        write_disposition (Optional[TWriteDispositionConfig]): "replace" loads all issues,
+            updated since `start_date`, on each run.
+        primary_key (TColumnNames): The issue `id` if not set.
+        merge_key (TColumnNames): Merge key of the resource.
+        name (str): Name of the resource, its table and its config section
+            `sources.jira.<name>`. The `<name>_ids` resource keeps the incremental state.
+    """
+    is_default = is_default_incremental(incremental)
+    if jql and incremental is not None and ORDER_BY.search(jql):
+        raise ValueError(
+            f"JQL `{jql}` must not contain ORDER BY, issues are ordered by cursor. Pass"
+            " `incremental=None` to run it as it is"
+        )
+    if start_date is not None and not is_default:
+        raise ValueError(
+            "`start_date` sets the default incremental, do not pass `incremental`"
+        )
+    columns: Optional[TTableSchemaColumns] = None
+    if is_default and incremental is not None:
+        start = None if start_date is None else ensure_datetime_in_tz(start_date)
+        incremental = make_default_incremental(
+            incremental,
+            dlt.sources.incremental[datetime](
+                "updated", initial_value=start, lag=DEFAULT_LAG if lag is None else lag
+            ),
+        )
+        # the latest version of an issue read more than once in a run wins
+        columns = {"updated": {"name": "updated", "dedup_sort": "desc"}}
+
+    reader = IssuesReader(
+        JiraClient(subdomain, email, api_token),
+        jql=jql,
+        chunk_size=chunk_size,
+        bulk_fetch_size=bulk_fetch_size,
+        search_page_size=search_page_size,
+        included_columns=included_columns,
+        excluded_columns=excluded_columns,
+    )
+    return make_issues_resource(
+        reader,
+        incremental,
+        write_disposition or "merge",
+        primary_key or "id",
+        merge_key=merge_key,
+        columns=columns,
+        name=name,
+    )
+
+
+@dlt.transformer(
+    name=COMMENTS_RESOURCE,
+    write_disposition="merge",
+    primary_key="id",
+    merge_key="issueId",
+    columns=COMMENT_COLUMNS,
+    parallelized=True,
+)
+def issue_comments(issues: TDataItem, meta: Any = None) -> Iterator[TDataItem]:
+    """Loads all comments of issues piped into it from `jira_issues`, e.g.
+    `jira_issues() | issue_comments`.
+
+    The `comment` field of each page of issues is bulk fetched, comments of an issue are paged only
+    if Jira does not embed all of them. Comments of each loaded issue replace its comments loaded
+    before, so edited and deleted comments are updated. Merge key is `issueId`.
+    """
+    if isinstance(meta, IssuesPage):
+        yield from comment_rows(issues, meta)
+    elif issues:
+        raise ValueError(
+            "issue_comments must be piped from jira_issues, e.g. jira_issues() | issue_comments"
+        )
+
+
+@dlt.transformer(
+    name=CHANGELOGS_RESOURCE,
+    write_disposition="merge",
+    primary_key="id",
+    parallelized=True,
+)
+def issue_changelogs(issues: TDataItem, meta: Any = None) -> Iterator[TDataItem]:
+    """Loads all changelogs of issues piped into it from `jira_issues`, e.g.
+    `jira_issues() | issue_changelogs`.
+
+    The whole changelog of each issue is fetched, since Jira cannot filter it by date. Changes
+    loaded before are merged on `id`.
+    """
+    if isinstance(meta, IssuesPage):
+        yield from changelog_rows(meta.reader.client, issues, meta.reader.chunk_size)
+    elif issues:
+        raise ValueError(
+            "issue_changelogs must be piped from jira_issues,"
+            " e.g. jira_issues() | issue_changelogs"
+        )
 
 
 @dlt.resource(
+    name="worklogs",
     write_disposition="merge",
     primary_key="id",
-    max_table_nesting=2,
+    columns=WORKLOG_COLUMNS,
 )
-def issues(
-    base_url: str = dlt.secrets.value,
+def worklogs(
+    subdomain: str = dlt.secrets.value,
     email: str = dlt.secrets.value,
     api_token: str = dlt.secrets.value,
-    jql: str = "order by updated DESC",
-    fields: Optional[str] = None,
-    expand: Optional[str] = None,
-    max_results: Optional[int] = None,
-    updated: dlt.sources.incremental[str] = dlt.sources.incremental(
-        "fields.updated",
-        initial_value=DEFAULT_START_DATE,
-        range_end="closed",
-        range_start="closed",
+    updated: dlt.sources.incremental[datetime] = dlt.sources.incremental(
+        "updated", lag=DEFAULT_LAG
     ),
-) -> Iterable[TDataItem]:
+) -> Iterator[TDataItem]:
+    """Loads worklogs changed since the last run and removes the deleted ones.
+
+    Worklogs of all issues of the site are read, not only of issues loaded by `jira_issues`. The
+    first run reads all worklogs, set `initial_value` of `updated` to start later. Deleted
+    worklogs are not read when the resource replaces its table.
     """
-    Fetches issues from Jira using JQL search.
-
-    Args:
-        base_url (str): Jira instance URL
-        email (str): User email for authentication
-        api_token (str): API token for authentication
-        jql (str): JQL query string
-        fields (str): Comma-separated list of fields to return
-        expand (str): Comma-separated list of fields to expand
-        max_results (int): Maximum number of results to return
-        updated (str): The date from which to fetch updated issues
-
-    Yields:
-        dict: The issue data.
-    """
-    client = get_client(base_url, email, api_token)
-
-    # Build JQL with incremental filter
-    incremental_jql = jql
-    if updated.start_value:
-        date_filter = f"updated >= '{updated.start_value}'"
-
-        # Check if JQL has ORDER BY clause and handle it properly
-        jql_upper = jql.upper()
-        if "ORDER BY" in jql_upper:
-            # Split at ORDER BY and add filter before it
-            order_by_index = jql_upper.find("ORDER BY")
-            main_query = jql[:order_by_index].strip()
-            order_clause = jql[order_by_index:].strip()
-
-            if main_query and (
-                "WHERE" in main_query.upper()
-                or "AND" in main_query.upper()
-                or "OR" in main_query.upper()
-            ):
-                incremental_jql = f"({main_query}) AND {date_filter} {order_clause}"
-            else:
-                if main_query:
-                    incremental_jql = f"{main_query} AND {date_filter} {order_clause}"
-                else:
-                    incremental_jql = f"{date_filter} {order_clause}"
-        else:
-            # No ORDER BY clause, use original logic
-            if "WHERE" in jql_upper or "AND" in jql_upper or "OR" in jql_upper:
-                incremental_jql = f"({jql}) AND {date_filter}"
-            else:
-                incremental_jql = f"{jql} AND {date_filter}"
-
-    # Use default fields if not specified
-    if fields is None:
-        fields = ",".join(ISSUE_FIELDS)
-
-    yield from client.search_issues(
-        jql=incremental_jql, fields=fields, expand=expand, max_results=max_results
+    # deleted worklogs are removed on merge, a replaced table would hold them as rows
+    read_deleted = not is_replace(dlt.current.resource().write_disposition)
+    yield from worklog_rows(
+        JiraClient(subdomain, email, api_token), updated, read_deleted
     )
 
 
-@dlt.resource(write_disposition="replace")
-def users(
-    base_url: str = dlt.secrets.value,
+@dlt.resource(name="issue_fields", write_disposition="replace", primary_key="id")
+def issue_fields(
+    subdomain: str = dlt.secrets.value,
     email: str = dlt.secrets.value,
     api_token: str = dlt.secrets.value,
-    username: Optional[str] = None,
-    account_id: Optional[str] = None,
-    max_results: int = DEFAULT_PAGE_SIZE,
-) -> Iterable[TDataItem]:
+) -> Iterator[TDataItem]:
+    """Loads the names, schemas and JQL clause names of all issue fields, e.g. of custom fields.
+    Columns of `issues` are named by the field `id`.
     """
-    Fetches users from Jira.
-
-    Args:
-        base_url (str): Jira instance URL
-        email (str): User email for authentication
-        api_token (str): API token for authentication
-        username (str): Username to search for
-        account_id (str): Account ID to search for
-        max_results (int): Maximum results per page
-
-    Yields:
-        dict: The user data.
-    """
-    client = get_client(base_url, email, api_token)
-    yield from client.get_users(
-        username=username, account_id=account_id, max_results=max_results
-    )
-
-
-@dlt.resource(write_disposition="replace")
-def issue_types(
-    base_url: str = dlt.secrets.value,
-    email: str = dlt.secrets.value,
-    api_token: str = dlt.secrets.value,
-) -> Iterable[TDataItem]:
-    """
-    Fetches all issue types from Jira.
-
-    Args:
-        base_url (str): Jira instance URL
-        email (str): User email for authentication
-        api_token (str): API token for authentication
-
-    Yields:
-        dict: The issue type data.
-    """
-    client = get_client(base_url, email, api_token)
-    yield from client.get_issue_types()
-
-
-@dlt.resource(write_disposition="replace")
-def statuses(
-    base_url: str = dlt.secrets.value,
-    email: str = dlt.secrets.value,
-    api_token: str = dlt.secrets.value,
-) -> Iterable[TDataItem]:
-    """
-    Fetches all statuses from Jira.
-
-    Args:
-        base_url (str): Jira instance URL
-        email (str): User email for authentication
-        api_token (str): API token for authentication
-
-    Yields:
-        dict: The status data.
-    """
-    client = get_client(base_url, email, api_token)
-    yield from client.get_statuses()
-
-
-@dlt.resource(write_disposition="replace")
-def priorities(
-    base_url: str = dlt.secrets.value,
-    email: str = dlt.secrets.value,
-    api_token: str = dlt.secrets.value,
-) -> Iterable[TDataItem]:
-    """
-    Fetches all priorities from Jira.
-
-    Args:
-        base_url (str): Jira instance URL
-        email (str): User email for authentication
-        api_token (str): API token for authentication
-
-    Yields:
-        dict: The priority data.
-    """
-    client = get_client(base_url, email, api_token)
-    yield from client.get_priorities()
-
-
-@dlt.resource(write_disposition="replace")
-def resolutions(
-    base_url: str = dlt.secrets.value,
-    email: str = dlt.secrets.value,
-    api_token: str = dlt.secrets.value,
-) -> Iterable[TDataItem]:
-    """
-    Fetches all resolutions from Jira.
-
-    Args:
-        base_url (str): Jira instance URL
-        email (str): User email for authentication
-        api_token (str): API token for authentication
-
-    Yields:
-        dict: The resolution data.
-    """
-    client = get_client(base_url, email, api_token)
-    yield from client.get_resolutions()
-
-
-@dlt.transformer(
-    data_from=projects,
-    write_disposition="replace",
-)
-@dlt.defer
-def project_versions(
-    project: TDataItem,
-    base_url: str = dlt.secrets.value,
-    email: str = dlt.secrets.value,
-    api_token: str = dlt.secrets.value,
-) -> Iterable[TDataItem]:
-    """
-    Fetches versions for each project from Jira.
-
-    Args:
-        project (dict): The project data.
-        base_url (str): Jira instance URL
-        email (str): User email for authentication
-        api_token (str): API token for authentication
-
-    Returns:
-        list[dict]: The version data for the given project.
-    """
-    client = get_client(base_url, email, api_token)
-    project_key = project.get("key")
-    if not project_key:
-        return []
-
-    return list(client.get_project_versions(project_key))
-
-
-@dlt.transformer(
-    data_from=projects,
-    write_disposition="replace",
-)
-@dlt.defer
-def project_components(
-    project: TDataItem,
-    base_url: str = dlt.secrets.value,
-    email: str = dlt.secrets.value,
-    api_token: str = dlt.secrets.value,
-) -> Iterable[TDataItem]:
-    """
-    Fetches components for each project from Jira.
-
-    Args:
-        project (dict): The project data.
-        base_url (str): Jira instance URL
-        email (str): User email for authentication
-        api_token (str): API token for authentication
-
-    Returns:
-        list[dict]: The component data for the given project.
-    """
-    client = get_client(base_url, email, api_token)
-    project_key = project.get("key")
-    if not project_key:
-        return []
-
-    return list(client.get_project_components(project_key))
-
-
-@dlt.resource(write_disposition="replace")
-def events(
-    base_url: str = dlt.secrets.value,
-    email: str = dlt.secrets.value,
-    api_token: str = dlt.secrets.value,
-) -> Iterable[TDataItem]:
-    """
-    Fetches all event types from Jira (e.g., Issue Created, Issue Updated, etc.).
-
-    Args:
-        base_url (str): Jira instance URL
-        email (str): User email for authentication
-        api_token (str): API token for authentication
-
-    Yields:
-        dict: The event data.
-    """
-    client = get_client(base_url, email, api_token)
-    yield from client.get_events()
-
-
-@dlt.resource(write_disposition="replace", max_table_nesting=0)
-def issue_changelogs(
-    base_url: str = dlt.secrets.value,
-    email: str = dlt.secrets.value,
-    api_token: str = dlt.secrets.value,
-) -> Iterable[TDataItem]:
-    client = get_client(base_url, email, api_token)
-
-    issue_keys = []
-    for project in client.get_projects():
-        project_key = project.get("key")
-        if project_key:
-            jql = f"project = {project_key} order by updated DESC"
-            for issue in client.search_issues(jql=jql, fields="key"):
-                issue_key = issue.get("key")
-                if issue_key:
-                    issue_keys.append(issue_key)
-
-    if issue_keys:
-        yield from client.get_changelogs_bulk(issue_keys)
+    yield JiraClient(subdomain, email, api_token).fields()

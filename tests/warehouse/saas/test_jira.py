@@ -17,11 +17,14 @@ def jira_test_cases():
         "projects",
         "issues",
         "users",
-        "issue_types",
-        "statuses",
-        "priorities",
-        "resolutions",
+        "issue_fields",
+        "workflows",
+        "workflow_statuses",
+        "issue_comments",
+        "issue_changelogs",
+        "worklogs",
     ]
+    incremental_tables = {"issues", "issue_comments", "issue_changelogs", "worklogs"}
 
     def create_table_test(table_name):
         def table_test(dest_uri: str):
@@ -40,15 +43,22 @@ def jira_test_cases():
             source_table = table_name
             schema_rand_prefix = f"testschema_jira_{get_random_string(5)}"
             dest_table = f"{schema_rand_prefix}.{table_name}_{get_random_string(5)}"
+            interval_options = (
+                {
+                    "interval_start": "2020-01-01",
+                    "interval_end": date.today().isoformat(),
+                }
+                if table_name in incremental_tables
+                else {}
+            )
 
             result = invoke_ingest_command(
                 source_uri,
                 source_table,
                 dest_uri,
                 dest_table,
-                interval_start="2020-01-01",
-                interval_end=date.today().isoformat(),
                 print_output=True,
+                **interval_options,
             )
 
             if result.exit_code != 0:
@@ -68,11 +78,11 @@ def jira_test_cases():
             # Special validation for certain tables that should always have data
             if table_name == "projects":
                 assert count > 0, "Jira should have at least one project"
-            elif table_name == "issue_types":
-                assert count > 0, "Jira should have at least one issue type"
-            elif table_name == "statuses":
-                assert count > 0, "Jira should have at least one status"
-            # project_versions and project_components can be empty, so no assertion for them
+            elif table_name == "issue_fields":
+                assert count > 0, "Jira should have at least one issue field"
+            elif table_name == "workflows":
+                assert count > 0, "Jira should have at least one workflow"
+            # issue_comments, issue_changelogs and worklogs can be empty, so no assertion
 
         # Set function name for pytest identification
         table_test.__name__ = f"{table_name}_table"

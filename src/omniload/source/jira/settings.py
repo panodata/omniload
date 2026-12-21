@@ -1,184 +1,111 @@
-# Copyright 2022-2025 ScaleVector
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#   http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
+from typing import Any, Dict, TypedDict
 
-"""Jira source settings and constants"""
 
-# Default start date for Jira API requests
-DEFAULT_START_DATE = "2010-01-01"
+class _EndpointRequired(TypedDict):
+    api_path: str
+    key_field: str
+    primary_key: str
 
-# Jira API request timeout in seconds
-REQUEST_TIMEOUT = 300
 
-# Default page size for paginated requests
-DEFAULT_PAGE_SIZE = 100
+class TEndpoint(_EndpointRequired, total=False):
+    data_path: str
+    offset_path: str
+    page_size: int
+    deduplicate: bool
+    params: Dict[str, Any]
 
-# Maximum page size allowed by Jira API
-MAX_PAGE_SIZE = 1000
 
-# Base API path for Jira Cloud
-API_BASE_PATH = "/rest/api/3"
+# `key_field` is the response field, `primary_key` the name dlt normalizes it to.
+# `page_size` is the largest page the endpoint serves; the source argument overrides it.
+DEFAULT_ENDPOINTS: Dict[str, TEndpoint] = {
+    "users": {
+        # bare array of active, inactive and previously deleted users, no envelope,
+        # so the loop needs one empty page to stop
+        "api_path": "rest/api/3/users",
+        "key_field": "accountId",
+        "primary_key": "account_id",
+        "page_size": 1000,
+        "params": {},
+    },
+    "workflows": {
+        "api_path": "rest/api/3/workflows/search",
+        "data_path": "values",
+        "key_field": "id",
+        "primary_key": "id",
+        # jira caps the page at 50 workflows and reports no maximum
+        "page_size": 50,
+        "params": {},
+    },
+    "workflow_statuses": {
+        # the names behind workflows__statuses.status_reference, under a sibling key of the
+        # workflows response, so startAt advances on `values` and not on the rows taken
+        "api_path": "rest/api/3/workflows/search",
+        "data_path": "statuses",
+        "offset_path": "values",
+        "key_field": "statusReference",
+        "primary_key": "status_reference",
+        "page_size": 50,
+        # a page repeats the statuses its workflows share
+        "deduplicate": True,
+        "params": {},
+    },
+    "projects": {
+        "api_path": "rest/api/3/project/search",
+        "data_path": "values",
+        "key_field": "id",
+        "primary_key": "id",
+        # the documented maximum
+        "page_size": 100,
+        "params": {
+            "expand": "description,lead,issueTypes,url,projectKeys,permissions,insight"
+        },
+    },
+}
+DEFAULT_PAGE_SIZE = 50
+# config section of the source, declared by helper modules that build resources
+SOURCE_SECTION = "jira"
 
-# Project fields to retrieve from Jira API
-PROJECT_FIELDS = (
-    "id",
-    "key",
-    "name",
-    "description",
-    "lead",
-    "projectCategory",
-    "projectTypeKey",
-    "simplified",
-    "style",
-    "favourite",
-    "isPrivate",
-    "properties",
-    "entityId",
-    "uuid",
-    "insight",
-)
+# api v2 returns rich text fields and worklog comments as strings, v3 as Atlassian Document Format
+FIELDS_PATH = "rest/api/2/field"
+MYSELF_PATH = "rest/api/2/myself"
+SEARCH_PATH = "rest/api/2/search/jql"
+ISSUE_BULKFETCH_PATH = "rest/api/2/issue/bulkfetch"
+CHANGELOG_BULKFETCH_PATH = "rest/api/2/changelog/bulkfetch"
+ISSUE_COMMENTS_PATH = "rest/api/2/issue/{issue_id}/comment"
+WORKLOG_UPDATED_PATH = "rest/api/2/worklog/updated"
+WORKLOG_DELETED_PATH = "rest/api/2/worklog/deleted"
+WORKLOG_LIST_PATH = "rest/api/2/worklog/list"
 
-# Issue fields to retrieve from Jira API
-ISSUE_FIELDS = (
-    "id",
-    "key",
-    "summary",
-    "description",
-    "issuetype",
-    "status",
-    "priority",
-    "resolution",
-    "assignee",
-    "reporter",
-    "creator",
-    "created",
-    "updated",
-    "resolutiondate",
-    "duedate",
-    "components",
-    "fixVersions",
-    "versions",
-    "labels",
-    "environment",
-    "project",
-    "parent",
-    "subtasks",
+# seconds re-read on each run: search results are eventually consistent and JQL compares
+# datetimes with minute precision
+DEFAULT_LAG = 600.0
+# search rejects queries without a restriction
+BOUNDING_JQL = 'created >= "1970-01-01"'
+# max issues in a search page that requests ids only
+MAX_SEARCH_PAGE_SIZE = 5000
+# bulk fetch returns up to 1000 issues for an explicit list of max 100 fields, 100 issues when any
+# of `BULK_CAPPED_FIELDS` is requested (test site)
+MAX_BULK_ISSUES = 1000
+DEFAULT_BULK_ISSUES = 100
+MAX_BULK_ISSUES_FIELDS = 100
+BULK_CAPPED_FIELDS = {
+    "comment",
+    "worklog",
+    "attachment",
     "issuelinks",
     "votes",
     "watches",
-    "worklog",
-    "attachments",
-    "comment",
-    "customfield_*",
-)
-
-# User fields to retrieve from Jira API
-USER_FIELDS = (
-    "accountId",
-    "accountType",
-    "emailAddress",
-    "displayName",
-    "active",
-    "timeZone",
-    "groups",
-    "applicationRoles",
-    "expand",
-)
-
-# Board fields to retrieve from Jira API (for Agile/Scrum boards)
-BOARD_FIELDS = (
-    "id",
-    "name",
-    "type",
-    "location",
-    "filter",
-    "subQuery",
-)
-
-# Sprint fields to retrieve from Jira API
-SPRINT_FIELDS = (
-    "id",
-    "name",
-    "state",
-    "startDate",
-    "endDate",
-    "completeDate",
-    "originBoardId",
-    "goal",
-)
-
-# Issue type fields to retrieve from Jira API
-ISSUE_TYPE_FIELDS = (
-    "id",
-    "name",
-    "description",
-    "iconUrl",
-    "subtask",
-    "avatarId",
-    "hierarchyLevel",
-)
-
-# Status fields to retrieve from Jira API
-STATUS_FIELDS = (
-    "id",
-    "name",
-    "description",
-    "iconUrl",
-    "statusCategory",
-)
-
-# Priority fields to retrieve from Jira API
-PRIORITY_FIELDS = (
-    "id",
-    "name",
-    "description",
-    "iconUrl",
-)
-
-# Resolution fields to retrieve from Jira API
-RESOLUTION_FIELDS = (
-    "id",
-    "name",
-    "description",
-)
-
-# Version fields to retrieve from Jira API
-VERSION_FIELDS = (
-    "id",
-    "name",
-    "description",
-    "archived",
-    "released",
-    "startDate",
-    "releaseDate",
-    "overdue",
-    "userStartDate",
-    "userReleaseDate",
-    "project",
-    "projectId",
-)
-
-# Component fields to retrieve from Jira API
-COMPONENT_FIELDS = (
-    "id",
-    "name",
-    "description",
-    "lead",
-    "assigneeType",
-    "assignee",
-    "realAssigneeType",
-    "realAssignee",
-    "isAssigneeTypeValid",
-    "project",
-    "projectId",
-)
+}
+# loaded by dedicated resources, restrictions are permission metadata with dynamic keys
+EXCLUDED_FIELDS = {"comment", "worklog", "issuerestriction"}
+# records of their own that cap bulk fetch at 100 issues
+DEFAULT_EXCLUDED_COLUMNS = ("attachment", "issuelinks", "votes", "watches")
+# keys of REST links and avatar and icon urls, removed by `drop_keys` by default
+URL_KEYS = ("self", "avatarUrls", "iconUrl")
+# rows in a page of issues, comments and changelogs yielded by the resources, independent of the
+# sizes of API requests: each page has a fixed cost on extract
+DEFAULT_CHUNK_SIZE = 1000
+MAX_CHANGELOG_ISSUES = 1000
+# max comments in a page of comments of an issue
+MAX_COMMENTS_PAGE_SIZE = 5000
+MAX_WORKLOG_IDS = 1000
