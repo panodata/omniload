@@ -233,14 +233,15 @@ the `cert_file` and `key_file` of a CrateDB client certificate.
 
 For PostgreSQL and CrateDB:
 
-- TLS is asked for as libpq would ask for it. The URI's `sslmode` comes first. A
-  CrateDB client over HTTPS checks the certificate and the host name, so a `crate://`
-  URI's `ssl=true`, and a `cratedb://` URI whose `sslmode` asks for TLS, ask for
-  `SSLmode=verify-full`, with the client's CAs: those in its `ca_cert`, else in
-  `REQUESTS_CA_BUNDLE`, else the system's (`sslrootcert=system`, which needs libpq 16
-  or later under the driver). Its `verify_ssl_cert` reaches the client as text,
-  which it takes as true. Without either, the string takes `PGSSLMODE` from the
-  environment, or else has
+- TLS is asked for as libpq would ask for it. The URI's `sslmode` comes first, and
+  means what it means to libpq: `require` checks no certificate, and `verify-ca` no
+  host name. A `cratedb://` URI is the exception. Its `require`, `verify-ca` and
+  `verify-full` reach the CrateDB client as `ssl=true`, with which it checks both. So
+  they, and a `crate://` URI's `ssl=true`, ask for `SSLmode=verify-full`, with the
+  client's CAs: those in its `ca_cert`, else in `REQUESTS_CA_BUNDLE`, else the
+  system's (`sslrootcert=system`, which needs libpq 16 or later under the driver).
+  `verify_ssl_cert` reaches the client as text, which it takes as true. A URI with
+  neither `sslmode` nor `ssl=true` takes `PGSSLMODE` from the environment, or else has
   `SSLmode=prefer`: TLS where the server offers it, or `verify-full` where
   `sslrootcert` is `system`, as in libpq. A mode goes to the driver in lower case,
   and one libpq does not know is refused, since psqlodbc before 18.00.0007 reads a
@@ -252,7 +253,7 @@ For PostgreSQL and CrateDB:
   `postgresql://u@host/db?sslmode=verify-full&sslrootcert=/ca.pem` gives
   `SSLmode=verify-full;pqopt={sslrootcert='/ca.pem'};`. A parameter that libpq does
   not know fails the connection. psqlodbc 16 passes at most 29 parameters to libpq,
-  its own six to ten included, and drops further ones without an error.
+  its own included, and drops further ones without an error.
 - A host and port in a PostgreSQL URI's query string (`?host=db&port=6432`,
   `?host=db:6432`, or a socket directory) are where the driver connects. Several
   hosts, in the query string or before the path (`postgresql://u@a,b/db`), need

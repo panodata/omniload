@@ -70,7 +70,9 @@ different adapters using different protocols.
 
 As a source, such a URI connects over HTTPS if its `sslmode` is `require`,
 `verify-ca`, or `verify-full`, and over plain HTTP if it is `disable`, `allow`, or
-`prefer`. Any other value is refused. Without `sslmode`, `ssl` applies as above.
+`prefer`. Any other value is refused. Over HTTPS, all three check the certificate and
+the host name, with the CAs in `ca_cert` if given. Without `sslmode`, `ssl` applies as
+above.
 
 ## Destination
 
