@@ -3,6 +3,17 @@
 ## in progress
 
 - Salesforce: Updated the connector to the rewritten dlt verified source using Bulk API 2.0. Tables keep their names, merge on `id` with typed columns and remove records deleted in Salesforce while they remain in its recycle bin; `user_role` replaces its table because it has no `IsDeleted` field. `account` tracks `SystemModstamp`, custom objects use the new table loader, and `--interval-start` and `--interval-end` bound incremental reads. Existing tables need one `--full-refresh` run.
+- Documentation: Documented the optional dependency policy for
+  platform-limited extras such as `pulsar` and how to combine them with `full`.
+  On Linux x86_64, `omniload[full]` needs glibc 2.34, or a compiler and libxml2,
+  for `ibm-db`.
+- OCI: Included the Apache Pulsar mq-bridge plugin through `omniload[full,pulsar]`
+  on both image architectures.
+- Core: Reject `delete+insert` for destinations without dlt's `delete-insert`
+  strategy, including Delta Lake, MongoDB, plain object-storage destinations
+  (`s3://`, `gs://`, `az://`, `abfss://`, `adls://`), and `file://` or `csv://`
+  destinations, instead of silently falling back to another strategy or
+  appending. Document the supported Delta Lake strategies.
 - Security: Stopped BigQuery, Athena, and Spanner from writing credentials and
   destination settings into `os.environ`, so they no longer leak into later
   runs, other connectors, or child processes. Spanner supplies credentials on
