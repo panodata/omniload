@@ -1060,10 +1060,38 @@ class TestMaskingArrowParity(unittest.TestCase):
             result = create_masking_mapper(["d:random"])(
                 kind.from_arrays([pa.array([amount], pa.decimal128(10, 2))], ["d"])
             )
-            self.assertTrue(pa.types.is_decimal(result.schema.field("d").type))
+            self.assertEqual(result.schema.field("d").type, pa.decimal128(10, 2))
             masked = result.column("d")[0].as_py()
             self.assertIs(type(masked), Decimal)
             self.assertNotEqual(masked, amount)
+
+    def test_random_keeps_the_decimal_type_of_every_batch(self):
+        # The batches need different digit counts, and one holds only NULL.
+        import pyarrow as pa
+
+        batches = [["1.10", "2.20"], [None, None], ["12345.67", "0.05"], ["-7.00"]]
+        plain = pa.decimal128(10, 2)
+        cases = [
+            (plain, plain),
+            (pa.decimal256(60, 2), pa.decimal256(60, 2)),
+            (pa.dictionary(pa.int32(), plain), plain),
+        ]
+        for source_type, masked_type in cases:
+            for kind in (pa.Table, pa.RecordBatch):
+                mapper = create_masking_mapper(["d:random"])
+                for batch in batches:
+                    with self.subTest(type=str(source_type), kind=kind, batch=batch):
+                        values = [value and Decimal(value) for value in batch]
+                        array = pa.array(values, masked_type)
+                        if pa.types.is_dictionary(source_type):
+                            array = array.dictionary_encode()
+                        self.assertEqual(array.type, source_type)
+                        result = mapper(kind.from_arrays([array], ["d"]))
+
+                        self.assertEqual(result.schema.field("d").type, masked_type)
+                        self.assertEqual(
+                            result.column("d").null_count, values.count(None)
+                        )
 
     def test_random_refuses_a_value_it_has_no_replacement_for(self):
         # A time, binary data or a JSON object would load as its own text, so
@@ -1906,6 +1934,29 @@ def test_random_on_a_sql_time_or_binary_column_fails_the_run(
             "SELECT count(*) FROM information_schema.tables WHERE table_name = 't'"
         ).fetchone()
     assert tables == (0,)
+
+
+@SQL_BACKENDS
+@pytest.mark.parametrize("null_first", [True, False], ids=["null-first", "null-last"])
+def test_random_loads_a_sql_decimal_column_over_several_pages(
+    tmp_path, sql_backend, null_first
+):
+    # Each page needs another number of digits. The amounts are long enough that
+    # `random` does not draw them again.
+    amounts = ["1234567.89", "2345678.91", "123456789012.34", "99999999999999.99"]
+    nulls = [None, None]
+    values = nulls + amounts if null_first else amounts + nulls
+    source, dest = tmp_path / "source.duckdb", tmp_path / "dest.duckdb"
+    rows = ", ".join(f"({i}, {value or 'NULL'})" for i, value in enumerate(values))
+    _create_table(source, "id INT, amount DECIMAL(16,2)", rows)
+
+    _load_table(source, dest, ["amount:random"], sql_backend=sql_backend, page_size=2)
+
+    types, loaded = _read_table(dest)
+    assert types["amount"] == "DECIMAL(16,2)"
+    masked = [row["amount"] for row in loaded]
+    assert [value is None for value in masked] == [value is None for value in values]
+    assert not {Decimal(amount) for amount in amounts} & set(masked)
 
 
 @SQL_BACKENDS

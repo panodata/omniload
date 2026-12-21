@@ -664,9 +664,10 @@ def _masked_array(pa: Any, values: list, original_type: Any) -> Any:
     """Build the Arrow array for a column's masked values.
 
     The type is inferred from what the masks return, and a NaN reads as NULL.
-    Two cases use the column's own type, decoded from a dictionary, instead:
-    integers from a `uint64` column, whose upper half `int64` cannot hold, and
-    timestamps, whose unit and time zone inference would not keep.
+    Three cases use the column's own type, decoded from a dictionary, instead:
+    integers from a `uint64` column, whose upper half `int64` cannot hold,
+    timestamps, whose unit and time zone inference would not keep, and decimals,
+    whose precision inference would take from the longest value of each batch.
     """
     own_type = original_type
     if pa.types.is_dictionary(own_type):
@@ -678,7 +679,10 @@ def _masked_array(pa: Any, values: list, original_type: Any) -> Any:
     ):
         return pa.array(values, type=own_type, from_pandas=True)
     masked = pa.array(values, from_pandas=True)
-    if pa.types.is_timestamp(masked.type) and pa.types.is_timestamp(own_type):
+    if any(
+        same_kind(masked.type) and same_kind(own_type)
+        for same_kind in (pa.types.is_timestamp, pa.types.is_decimal)
+    ):
         return pa.array(values, type=own_type, from_pandas=True)
     return masked
 
