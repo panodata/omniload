@@ -1,7 +1,9 @@
 import datetime
 import sqlite3
+from decimal import Decimal
 
 import pytest
+from dlt.common.destination.exceptions import DestinationTerminalException
 from smartsheet.models import Column, Sheet
 
 import omniload.target.smartsheet.adapter as adapter
@@ -47,9 +49,16 @@ class FakeSheets:
     def __init__(self, sheet):
         self.sheet = sheet
         self.add_calls = []
+        self.get_sheet_calls = 0
+        self.get_columns_calls = 0
 
     def get_sheet(self, sheet_id, **kwargs):
+        self.get_sheet_calls += 1
         return self.sheet
+
+    def get_columns(self, sheet_id, **kwargs):
+        self.get_columns_calls += 1
+        return type("Columns", (), {"data": list(self.sheet.columns)})()
 
     def add_rows(self, sheet_id, rows):
         self.add_calls.append((sheet_id, list(rows)))
@@ -67,6 +76,11 @@ class FakeClient:
 
     def errors_as_exceptions(self, flag):
         pass
+
+
+@pytest.fixture(autouse=True)
+def clear_column_cache():
+    adapter._standalone_columns.clear()
 
 
 @pytest.fixture
@@ -131,14 +145,14 @@ def test_append_maps_columns_and_converts_values(smartsheet_client):
 
 def test_missing_column_is_refused(smartsheet_client):
     smartsheet_client.sheet = _sheet(_column(11, "Task", "TEXT_NUMBER"))
-    with pytest.raises(ValueError, match="Priority"):
+    with pytest.raises(DestinationTerminalException, match="Priority"):
         _insert([{"Task": "A", "Priority": "High"}], _table())
     assert smartsheet_client.instances[-1].Sheets.add_calls == []
 
 
 def test_unsupported_column_type_is_refused_before_writing(smartsheet_client):
     smartsheet_client.sheet = _sheet(_column(11, "Attendees", "MULTI_CONTACT_LIST"))
-    with pytest.raises(ValueError, match="MULTI_CONTACT_LIST"):
+    with pytest.raises(DestinationTerminalException, match="MULTI_CONTACT_LIST"):
         _insert([{"Attendees": "a@example.com"}], _table())
     assert smartsheet_client.instances[-1].Sheets.add_calls == []
 
@@ -148,19 +162,19 @@ def test_duplicate_column_title_is_refused(smartsheet_client):
         _column(11, "Task", "TEXT_NUMBER"),
         _column(12, "Task", "TEXT_NUMBER"),
     )
-    with pytest.raises(ValueError, match="duplicate"):
+    with pytest.raises(DestinationTerminalException, match="duplicate"):
         _insert([{"Task": "A"}], _table())
 
 
 def test_sheet_without_columns_is_refused(smartsheet_client):
     smartsheet_client.sheet = _sheet()
-    with pytest.raises(ValueError, match="no columns"):
+    with pytest.raises(DestinationTerminalException, match="no columns"):
         _insert([{"Task": "A"}], _table())
 
 
 def test_non_append_disposition_is_refused(smartsheet_client):
     smartsheet_client.sheet = _sheet(_column(11, "Task", "TEXT_NUMBER"))
-    with pytest.raises(ValueError, match="append"):
+    with pytest.raises(DestinationTerminalException, match="append"):
         _insert([{"Task": "A"}], _table(write_disposition="replace"))
     assert smartsheet_client.instances == []
 
@@ -187,9 +201,7 @@ def test_merge_is_refused_before_loading(tmp_path):
         conn.execute("CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT)")
         conn.execute("INSERT INTO people VALUES (1, 'Alice')")
 
-    with pytest.raises(
-        ValidationError, match="cannot load with a merge write disposition"
-    ):
+    with pytest.raises(ValidationError) as exc:
         run_ingest(
             source_uri=f"sqlite:///{source_db}",
             source_table="main.people",
@@ -198,6 +210,8 @@ def test_merge_is_refused_before_loading(tmp_path):
             incremental_strategy="merge",
             dry_run=True,
         )
+    assert "cannot load with a merge write disposition" in str(exc.value)
+    assert "or 'replace'" not in str(exc.value)
 
 
 def test_full_refresh_is_refused_by_run_ingest(tmp_path):
@@ -255,4 +269,134 @@ def test_append_loads_rows_into_sheet(tmp_path, smartsheet_client):
     assert {cell.column_id: cell.value for cell in rows[0].cells} == {
         11: "Alpha",
         22: "Open",
+    }
+
+
+def test_decimal_value_is_written_as_text(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "Amount", "TEXT_NUMBER"))
+    _insert([{"Amount": Decimal("12.50")}], _table())
+
+    _, rows = smartsheet_client.instances[-1].Sheets.add_calls[0]
+    assert {cell.column_id: cell.value for cell in rows[0].cells} == {11: "12.50"}
+
+
+def test_datetime_value_for_text_column_is_isoformatted(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "When", "TEXT_NUMBER"))
+    _insert(
+        [{"When": datetime.datetime(2026, 1, 2, 3, 4, 5)}],
+        _table(),
+    )
+
+    _, rows = smartsheet_client.instances[-1].Sheets.add_calls[0]
+    assert {cell.column_id: cell.value for cell in rows[0].cells} == {
+        11: "2026-01-02T03:04:05"
+    }
+
+
+def test_unsupported_value_type_is_refused_before_writing(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "Task", "TEXT_NUMBER"))
+    with pytest.raises(DestinationTerminalException, match="Task"):
+        _insert([{"Task": {"nested": "value"}}], _table())
+    assert smartsheet_client.instances[-1].Sheets.add_calls == []
+
+
+def test_nested_value_for_date_column_is_refused(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "Due", "DATE"))
+    with pytest.raises(DestinationTerminalException, match="Due"):
+        _insert([{"Due": {"day": 1}}], _table())
+    assert smartsheet_client.instances[-1].Sheets.add_calls == []
+
+
+def test_invalid_checkbox_is_refused(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "Done", "CHECKBOX"))
+    with pytest.raises(DestinationTerminalException, match="CHECKBOX"):
+        _insert([{"Done": "maybe"}], _table())
+    assert smartsheet_client.instances[-1].Sheets.add_calls == []
+
+
+def test_multi_picklist_is_refused(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "Tags", "MULTI_PICKLIST"))
+    with pytest.raises(DestinationTerminalException, match="MULTI_PICKLIST"):
+        _insert([{"Tags": "a,b"}], _table())
+    assert smartsheet_client.instances[-1].Sheets.add_calls == []
+
+
+def test_failed_row_writes_no_rows_from_batch(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "Task", "TEXT_NUMBER"))
+    with pytest.raises(DestinationTerminalException, match="Task"):
+        _insert([{"Task": "A"}, {"Task": ["nested"]}], _table())
+    assert smartsheet_client.instances[-1].Sheets.add_calls == []
+
+
+def test_columns_are_cached_between_batches(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "Task", "TEXT_NUMBER"))
+    destination = adapter.smartsheet_insert(access_token="token")  # noqa: S106
+    insert = destination.config_params["destination_callable"]
+    insert([{"Task": "A"}], _table(), "token")
+
+    smartsheet_client.sheet = _sheet(_column(22, "Other", "TEXT_NUMBER"))
+    insert([{"Task": "B"}], _table(), "token")
+
+    first, second = smartsheet_client.instances
+    assert first.Sheets.get_columns_calls == 1
+    assert second.Sheets.get_columns_calls == 0
+    _, rows = second.Sheets.add_calls[0]
+    assert {cell.column_id: cell.value for cell in rows[0].cells} == {11: "B"}
+
+
+def test_replace_is_refused_before_loading(tmp_path):
+    source_db = tmp_path / "source.db"
+    with sqlite3.connect(source_db) as conn:
+        conn.execute("CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT)")
+        conn.execute("INSERT INTO people VALUES (1, 'Alice')")
+
+    with pytest.raises(
+        ValidationError, match="cannot load with a replace write disposition"
+    ):
+        run_ingest(
+            source_uri=f"sqlite:///{source_db}",
+            source_table="main.people",
+            dest_uri=DEST_URI,
+            dest_table="123",
+            dry_run=True,
+        )
+
+
+def test_non_numeric_sheet_id_fails_dry_run(tmp_path):
+    with pytest.raises(ValidationError, match="numeric sheet ID"):
+        run_ingest(
+            source_uri=_csv_source(tmp_path),
+            source_table="people",
+            dest_uri=DEST_URI,
+            dest_table="abc",
+            dry_run=True,
+        )
+
+
+def test_sql_source_appends_arrow_rows(tmp_path, smartsheet_client):
+    smartsheet_client.sheet = _sheet(
+        _column(11, "id", "TEXT_NUMBER"),
+        _column(22, "name", "TEXT_NUMBER"),
+    )
+    source_db = tmp_path / "source.db"
+    with sqlite3.connect(source_db) as conn:
+        conn.execute("CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT)")
+        conn.execute("INSERT INTO people VALUES (1, 'Alice')")
+
+    run_ingest(
+        source_uri=f"sqlite:///{source_db}",
+        source_table="main.people",
+        dest_uri=DEST_URI,
+        dest_table="123",
+        incremental_strategy="append",
+        pipelines_dir=str(tmp_path / "pipelines"),
+        progress="log",
+    )
+
+    client = smartsheet_client.instances[-1]
+    assert len(client.Sheets.add_calls) == 1
+    _, rows = client.Sheets.add_calls[0]
+    assert {cell.column_id: cell.value for cell in rows[0].cells} == {
+        11: 1,
+        22: "Alice",
     }

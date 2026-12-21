@@ -58,6 +58,11 @@ class DestinationProtocol(Protocol):
     refuses a run whose effective disposition merges, before loading. An absent
     method means merge is supported.
 
+    A destination that cannot load with the ``replace`` write disposition may
+    likewise define ``supports_replace() -> bool`` and return ``False``; the
+    ingest API then refuses a run whose effective disposition replaces, before
+    loading. An absent method means replace is supported.
+
     A destination holding run-scoped resources from ``dlt_dest()`` on may define
     ``close() -> None``. The ingest API calls it on every exit once the
     destination exists, including a failure inside ``dlt_dest()`` and a dry run,

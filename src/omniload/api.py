@@ -191,6 +191,21 @@ def _first_merging_resource(dlt_source, run_disposition) -> str | None:
     return found[0] if found else None
 
 
+def _first_replacing_resource(dlt_source, run_disposition) -> str | None:
+    """Return the name of the first selected resource that would replace."""
+    import omniload.core.resource as resource
+
+    found: list[str] = []
+
+    def check(res) -> None:
+        disposition = run_disposition or getattr(res, "write_disposition", None)
+        if disposition == "replace":
+            found.append(getattr(res, "name", repr(res)))
+
+    resource.for_each(dlt_source, check)
+    return found[0] if found else None
+
+
 def _require_primary_key(
     resource, strategy: IncrementalStrategy, source_table: str
 ) -> None:
@@ -1037,6 +1052,7 @@ def _assemble_and_run(
         if strategies:
             write_disposition = {"disposition": "merge", "strategy": strategies[0]}
 
+    supports_replace = getattr(destination, "supports_replace", lambda: True)()
     supports_merge = getattr(destination, "supports_merge", lambda: True)()
     if not supports_merge and _is_merge(write_disposition):
         # Known from the request alone, so `--dry-run` reports it too. Dispositions a
@@ -1050,10 +1066,20 @@ def _assemble_and_run(
                 f"'--primary-key' selects for the '{factory.source_scheme}' source"
             )
             fixes.append("omit '--primary-key'")
+        if not supports_replace:
+            fixes = [fix.replace(" or 'replace'", "") for fix in fixes]
         raise ValidationError(
             f"The '{factory.destination_scheme}' destination cannot load with a merge "
             f"write disposition, which {' and '.join(causes)}. To load, "
             f"{' and '.join(fixes)}."
+        )
+
+    if not supports_replace and write_disposition == "replace":
+        # Known from the request alone, so `--dry-run` reports it too. Dispositions a
+        # source sets on its own resources are checked once they exist, below.
+        raise ValidationError(
+            f"The '{factory.destination_scheme}' destination cannot load with a "
+            "replace write disposition. To load, use '--incremental-strategy append'."
         )
 
     # dlt checks a named merge strategy against the destination only at the load step,
@@ -1356,8 +1382,21 @@ def _assemble_and_run(
                     "itself and does not take '--incremental-strategy', so this "
                     "table cannot load into this destination."
                     if owns_disposition
-                    else "Use '--incremental-strategy append' or 'replace'."
+                    else (
+                        "Use '--incremental-strategy append'."
+                        if not supports_replace
+                        else "Use '--incremental-strategy append' or 'replace'."
+                    )
                 )
+            )
+
+    if not supports_replace:
+        replacing = _first_replacing_resource(dlt_source, write_disposition)
+        if replacing is not None:
+            raise ValidationError(
+                f"The '{factory.destination_scheme}' destination cannot load with a "
+                f"replace write disposition, which resource '{replacing}' would use. "
+                "Use '--incremental-strategy append'."
             )
 
     start_time = datetime.now()

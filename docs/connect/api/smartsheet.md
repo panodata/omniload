@@ -18,7 +18,7 @@ URI parameters:
 
 - `access_token`: Your Smartsheet API access token.
 
-The URI is used to connect to the Smartsheet API for extracting data. You can generate an access token in Smartsheet by navigating to Account > Personal Settings > API Access.
+The URI is used to connect to the Smartsheet API for reading and writing data. You can generate an access token in Smartsheet by navigating to Account > Personal Settings > API Access.
 
 ## Setting up a Smartsheet Integration
 
@@ -68,5 +68,11 @@ omniload ingest \
     --incremental-strategy append
 ```
 
-Values are converted using the destination column's Smartsheet type.
-`MULTI_CONTACT_LIST` and `MULTI_PICKLIST` columns are not supported yet.
+Values are converted using the destination column's Smartsheet type. Values
+that cannot be represented, and `MULTI_CONTACT_LIST` and `MULTI_PICKLIST`
+columns, are refused before any row is written.
+
+:::{caution}
+`append` adds rows on every run. Sources that default to `append`, such as
+`csv://`, will add duplicate rows when you run the same load twice.
+:::
