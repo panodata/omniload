@@ -1,0 +1,190 @@
+"""Indeed source: what a second load does to the days the first one has loaded."""
+
+import csv
+import io
+import json
+from dataclasses import dataclass, field
+from types import SimpleNamespace
+from urllib.parse import parse_qs, urlparse
+
+import duckdb
+import pendulum
+import pytest
+import requests
+from requests.adapters import HTTPAdapter
+
+from omniload import run_ingest
+from omniload.source.indeed.api import IndeedSource
+
+TODAY, NEWEST, OLDER, OLDEST = (
+    pendulum.now("UTC").subtract(days=days).to_date_string() for days in (0, 1, 2, 5)
+)
+
+
+@dataclass
+class FakeIndeed:
+    """The Indeed Ads API for one employer. Only active campaigns are listed."""
+
+    # Campaign ID to its clicks per day.
+    stats: dict[str, dict[str, int]] = field(default_factory=dict)
+    # Day to the clicks per job in the traffic report.
+    traffic: dict[str, dict[str, int]] = field(default_factory=dict)
+    # Campaign ID to the first day requested in the last load.
+    requested: dict[str, str] = field(default_factory=dict)
+
+    def send(self, request, **_kwargs) -> requests.Response:
+        """Stand in for `HTTPAdapter.send`, so no request leaves the test."""
+        url = urlparse(request.url)
+        if url.hostname != "apis.indeed.com":
+            raise requests.ConnectionError(f"No network in this test: {url.hostname}")
+
+        params = {key: value[0] for key, value in parse_qs(url.query).items()}
+        status, content = self.reply(url.path.removeprefix("/ads/v1"), params)
+        response = requests.Response()
+        response.status_code = status
+        response.url = request.url
+        response.request = request
+        if isinstance(content, str):
+            response.headers["Content-Type"] = "text/csv"
+            response._content = content.encode()
+        else:
+            response._content = json.dumps(content).encode()
+        return response
+
+    def reply(self, path: str, params: dict[str, str]) -> tuple[int, dict | str]:
+        match path.strip("/").split("/"):
+            case ["oauth", "v2", "tokens"]:
+                return 200, {"access_token": "token"}
+            case ["campaigns"]:
+                return 200, {"data": {"Campaigns": [{"Id": id_} for id_ in self.stats]}}
+            case ["campaigns", campaign, "stats"]:
+                start, end = params["startDate"], params["endDate"]
+                self.requested[campaign] = start
+                entries = [
+                    {"Date": day, "Clicks": clicks}
+                    for day, clicks in self.stats[campaign].items()
+                    if start <= day <= end
+                ]
+                return 200, {"data": {"entries": entries}}
+            case ["stats"]:
+                location = f"/v1/reports/{params['startDate']}"
+                return 202, {"data": {"location": location}}
+            case ["reports", day]:
+                report = io.StringIO()
+                writer = csv.writer(report)
+                writer.writerow(["job", "clicks"])
+                writer.writerows(self.traffic.get(day, {}).items())
+                return 200, report.getvalue()
+        raise AssertionError(f"Unexpected request: {path}")
+
+
+@pytest.fixture
+def load(monkeypatch, tmp_path):
+    """Load an Indeed table into DuckDB and return the rows in the destination."""
+    database = tmp_path / "destination.duckdb"
+    columns = {
+        "campaign_stats": "campaign_id, date, clicks",
+        "traffic_stats": "job, date, clicks::BIGINT",
+    }
+    monkeypatch.setattr(
+        "omniload.source.indeed.helpers.time", SimpleNamespace(sleep=lambda _: None)
+    )
+
+    def run(indeed: FakeIndeed, table: str, **options) -> list[tuple]:
+        monkeypatch.setattr(HTTPAdapter, "send", indeed.send)
+        indeed.requested.clear()
+        run_ingest(
+            source_uri="indeed://?client_id=id&client_secret=secret&employer_id=1",
+            source_table=table,
+            dest_uri=f"duckdb:///{database}",
+            dest_table=f"indeed.{table}",
+            **options,
+        )
+        with duckdb.connect(str(database)) as connection:
+            return connection.execute(
+                f"SELECT {columns[table]} FROM indeed.{table} ORDER BY ALL"  # noqa: S608
+            ).fetchall()
+
+    return run
+
+
+@pytest.mark.parametrize(
+    "strategy", [None, "append", "replace", "merge", "delete+insert"]
+)
+def test_campaign_stats_refreshes_the_newest_day(load, strategy):
+    """Changed numbers and a new campaign load, and no row is lost or loaded twice."""
+    options = {"incremental_strategy": strategy} if strategy else {}
+    indeed = FakeIndeed(
+        stats={"a": {OLDER: 5, NEWEST: 1}, "b": {OLDER: 6, NEWEST: 2}},
+    )
+    load(indeed, "campaign_stats", **options)
+
+    indeed.stats["a"] = {OLDER: 5, NEWEST: 9, TODAY: 3}
+    indeed.stats["c"] = {NEWEST: 4}
+    assert load(indeed, "campaign_stats", **options) == [
+        ("a", OLDER, 5),
+        ("a", NEWEST, 9),
+        ("a", TODAY, 3),
+        ("b", OLDER, 6),
+        ("b", NEWEST, 2),
+        ("c", NEWEST, 4),
+    ]
+
+
+def test_campaign_stats_starts_every_campaign_at_the_same_day(load):
+    """The rows of one campaign do not move the first day requested for the next."""
+    indeed = FakeIndeed(stats={f"{number:02}": {NEWEST: 1} for number in range(20)})
+    indeed.stats["old"] = {OLDEST: 7, NEWEST: 1}
+
+    assert ("old", OLDEST, 7) in load(indeed, "campaign_stats")
+    assert len(set(indeed.requested.values())) == 1
+
+    for days in indeed.stats.values():
+        days.update({NEWEST: 2, TODAY: 1})
+    rows = load(indeed, "campaign_stats")
+    assert set(indeed.requested.values()) == {NEWEST}
+    assert [row for row in rows if row[1] == NEWEST] == [
+        (campaign, NEWEST, 2) for campaign in sorted(indeed.stats)
+    ]
+
+
+@pytest.mark.parametrize("stored_merge_key", ["Date", None])
+def test_campaign_stats_keeps_the_last_day_of_a_paused_campaign(
+    load, monkeypatch, stored_merge_key
+):
+    """Also in a table whose stored schema still merges on the day alone."""
+    indeed = FakeIndeed(stats={"active": {NEWEST: 1}, "paused": {NEWEST: 2}})
+    with monkeypatch.context() as patch:
+        if stored_merge_key:
+            dlt_source = IndeedSource.dlt_source
+
+            def with_stored_merge_key(self, uri, table, **kwargs):
+                source = dlt_source(self, uri, table, **kwargs)
+                source.resources[table].apply_hints(merge_key=stored_merge_key)
+                return source
+
+            patch.setattr(IndeedSource, "dlt_source", with_stored_merge_key)
+        load(indeed, "campaign_stats")
+
+    indeed.stats = {"active": {NEWEST: 9, TODAY: 3}}
+    assert load(indeed, "campaign_stats") == [
+        ("active", NEWEST, 9),
+        ("active", TODAY, 3),
+        ("paused", NEWEST, 2),
+    ]
+
+
+def test_traffic_stats_replaces_the_newest_day(load):
+    """Unchanged rows stay next to changed ones, and rows gone from the report go."""
+    interval = {"interval_start": pendulum.parse(OLDER)}
+    indeed = FakeIndeed(
+        traffic={OLDER: {"a": 5}, NEWEST: {"changed": 1, "gone": 2, "same": 3}},
+    )
+    load(indeed, "traffic_stats", **interval)
+
+    indeed.traffic[NEWEST] = {"changed": 9, "same": 3}
+    assert load(indeed, "traffic_stats", **interval) == [
+        ("a", OLDER, 5),
+        ("changed", NEWEST, 9),
+        ("same", NEWEST, 3),
+    ]

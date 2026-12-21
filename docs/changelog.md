@@ -88,6 +88,15 @@
 - **Fluxx:** Resolve instance domains with the bundled Public Suffix List instead of
   downloading and caching it, so concurrent processes no longer fail on the
   `tldextract` cache lock.
+- **Indeed:** Fixed `campaign_stats` keeping the numbers of the newest loaded day as
+  they were, deleting the rows of other campaigns on that day when a new campaign
+  appeared, and leaving out older days of campaigns, depending on the order in which
+  their statistics arrived. Loading an interval no longer deletes the rows of
+  campaigns that are not active any more. A day Indeed no longer returns for a
+  campaign now stays in the table.
+- **Indeed:** Fixed `traffic_stats` losing the unchanged rows of the newest loaded day
+  when the next load found a change on that day. To repair loaded days of either
+  table, load them again with `--interval-start` and `--interval-end`.
 - **Mailchimp:** Honour `--interval-start` and `--interval-end` on merge resources
   using the resource's incremental cursor, including intervals with only a start
   or only an end,

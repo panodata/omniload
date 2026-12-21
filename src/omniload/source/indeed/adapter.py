@@ -1,4 +1,4 @@
-from typing import Any, Dict, Iterable, Iterator
+from typing import Any, Callable, Dict, Iterable, Iterator, List
 
 import dlt
 import pendulum
@@ -77,31 +77,40 @@ def indeed_source(
         if props:
             yield props
 
-    @dlt.transformer(
+    # One resource over all campaigns, not a transformer: dlt binds the incremental
+    # again for each call of a transformer, so a campaign would start at the newest
+    # day of the campaigns before it.
+    @dlt.resource(
         name="campaign_stats",
         write_disposition="merge",
         primary_key=["campaignId", "Date"],
-        merge_key="Date",
-        data_from=campaigns,
-        parallelized=True,
+        # Same as the primary key, to replace the `Date` merge key in the stored schema
+        # of existing tables. It deletes the rows of campaigns that are not requested,
+        # such as paused ones.
+        merge_key=["campaignId", "Date"],
     )
     def campaign_stats(
-        campaign: Dict[str, Any],
         date: dlt.sources.incremental[str] = dlt.sources.incremental(
             "Date",
+            # Load the newest day again, its numbers change until the day is over.
+            primary_key=(),
             initial_value=start_date.to_date_string(),
             end_value=end_date.to_date_string() if end_date else None,
             range_start="closed",
             range_end="closed",
         ),
-    ) -> Iterator[Dict[str, Any]]:
+    ) -> Iterator[Callable[[], List[Dict[str, Any]]]]:
         current_start = date.last_value or start_date.to_date_string()
         current_end = date.end_value or pendulum.now("UTC").to_date_string()
 
-        for stat in _get_campaign_stats(
-            token, campaign["Id"], current_start, current_end
-        ):
-            yield stat
+        @dlt.defer
+        def fetch_stats(campaign_id: str) -> List[Dict[str, Any]]:
+            return list(
+                _get_campaign_stats(token, campaign_id, current_start, current_end)
+            )
+
+        for campaign in _paginate_campaigns(token):
+            yield fetch_stats(campaign["Id"])
 
     @dlt.resource(
         name="account",
@@ -129,6 +138,8 @@ def indeed_source(
     def traffic_stats(
         date: dlt.sources.incremental[str] = dlt.sources.incremental(
             "date",
+            # Load the newest day in full: the merge key replaces the whole day.
+            primary_key=(),
             initial_value=start_date.to_date_string(),
             end_value=end_date.to_date_string() if end_date else None,
             range_start="closed",
