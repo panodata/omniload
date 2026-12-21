@@ -92,6 +92,8 @@ Guidelines for any project.
   changes or refactorings, but _do_ add entries for bugfixes.
   Keep changelog items lexically sorted per subgroup.
   Example format: `**Area:** Past-tense summary`.
+- Don't put any references to GitHub issues or pull requests into commit
+  messages. They create noise on relevant conversations.
 
 ### Programming Anything
 
@@ -180,7 +182,7 @@ Use the `poe` tasks instead of ad-hoc invocations:
 
 ```sh
 poe check           # run lint and tests
-poe lint            # validate pyproject.toml, run ruff, and run ty
+poe lint            # validate pyproject.toml, run ruff, ty, and gitleaks
 poe test            # run the full pytest suite, with coverage and xdist
 poe test-fast       # run the Docker-free lane, excluding `integration` tests
 poe format          # format pyproject.toml and Python code
@@ -324,7 +326,7 @@ tests/rsync/               Rsync connector tests
   `test.env.template` and skip when the variable is unset unless they explicitly
   require the service.
 - Check whether `.gitleaksignore` needs an update when adding fixtures or
-  examples. The check is not included in `poe lint` yet.
+  examples. `poe lint` runs gitleaks to catch findings locally.
 
 ### Before Finishing
 

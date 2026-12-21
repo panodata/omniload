@@ -27,7 +27,7 @@ Use the `poe` tasks instead of ad-hoc commands:
 
 ```shell
 poe check           # run lint and tests
-poe lint            # validate pyproject.toml, run ruff, and run ty
+poe lint            # validate pyproject.toml, run ruff, ty, and gitleaks
 poe test            # full pytest suite with coverage and xdist
 poe test-fast       # Docker-free lane, excluding integration tests
 poe format          # format pyproject.toml and Python code
