@@ -16,6 +16,7 @@
 - **CLI:** Rendered `example-uris` output with Rich in terminal colors instead of
   raw markup, corrected the DuckDB and SQLite example URIs, and listed the
   current streaming source schemes.
+- **Dependencies:** Permitted installation of PyArrow 27.
 - **Documentation:** Added a credential-free tutorial that loads a SQLite table into
   DuckDB, changes a row, and runs the same `merge` ingestion again. Removed the
   duplicate feature list from the landing page and replaced the public backlog
