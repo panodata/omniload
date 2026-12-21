@@ -6,9 +6,10 @@ import re
 import string
 import sys
 import uuid
+from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from typing import Any, Callable, Dict, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
 
 # Algorithms that draw a fresh value on every run, so one source value does not mask
 # to a stable result across loads. Callers that compare a row against an earlier load
@@ -24,6 +25,63 @@ NON_DETERMINISTIC_ALGORITHMS = frozenset({"date_shift", "noise", "random", "uuid
 INTERVAL_ALGORITHMS = frozenset(
     {"fixed", "hash", "hmac", "md5", "redact", "sequential", "sha256", "stars", "uuid"}
 )
+
+
+@dataclass(frozen=True)
+class MaskResult:
+    """What a mask returns for a value that is not NULL.
+
+    `data_type` is the dlt data type the result loads as, and `held_by` names the
+    declared types that hold it as it is, so a column of one keeps its type.
+    `keeps_dates` marks a mask that returns a date or a timestamp as one, and
+    `keeps_empty` one that returns an empty value, such as `0` or `""`, as it is,
+    so the result has the value's own kind there.
+    """
+
+    data_type: str
+    held_by: frozenset
+    keeps_dates: bool = False
+    keeps_empty: bool = False
+
+
+# The result of each algorithm. It types a declared column (`masked_column_hints`)
+# and an Arrow page that holds only NULL (`_fixed_output_type`), so the page loads
+# beside the pages with values. `noise` and `random` are absent: they give a number,
+# date or text back as one.
+_TEXT_HELD_BY = frozenset({"text"})
+_TEXT_RESULT = MaskResult("text", _TEXT_HELD_BY)
+_TEXT_OR_EMPTY = MaskResult("text", _TEXT_HELD_BY, keeps_empty=True)
+_INTEGER_RESULT = MaskResult(
+    "bigint", frozenset({"bigint", "decimal", "double", "text", "wei"})
+)
+RESULT_DATA_TYPES: Dict[str, MaskResult] = {
+    "credit_card": _TEXT_OR_EMPTY,
+    # A date or timestamp is shifted as one, any other date value comes back as text.
+    "date_shift": MaskResult(
+        "text", frozenset({"date", "text", "timestamp"}), keeps_dates=True
+    ),
+    "email": _TEXT_OR_EMPTY,
+    "first_letter": _TEXT_OR_EMPTY,
+    "fixed": _TEXT_RESULT,
+    "hash": _TEXT_RESULT,
+    "hmac": _TEXT_RESULT,
+    "md5": _TEXT_RESULT,
+    "month_year": _TEXT_RESULT,
+    "partial": _TEXT_OR_EMPTY,
+    "phone": _TEXT_OR_EMPTY,
+    "range": _TEXT_RESULT,
+    "redact": _TEXT_RESULT,
+    "round": _INTEGER_RESULT,
+    "sequential": _INTEGER_RESULT,
+    "sha256": _TEXT_RESULT,
+    "ssn": _TEXT_OR_EMPTY,
+    "stars": _TEXT_RESULT,
+    "uuid": _TEXT_RESULT,
+    "year_only": _INTEGER_RESULT,
+}
+
+# Column hints that qualify a data type, and mean nothing for another one.
+_TYPE_MODIFIERS = frozenset({"precision", "scale", "timezone"})
 
 
 class MaskingEngine:
@@ -238,8 +296,9 @@ class MaskingEngine:
             return "".join(
                 random.choices(string.ascii_letters + string.digits, k=len(value))
             )
-        else:
-            return str(value)
+        # Any other value, such as a time, binary data or a JSON object, has no
+        # random replacement of its kind; its text would load it unmasked.
+        raise _NoReplacement(_kind_of(value))
 
     # Tokenization
     def _tokenize_uuid(self, value: Any) -> Optional[str]:
@@ -378,6 +437,62 @@ class MaskingEngine:
         return f"{dt.year}-{dt.month:02d}"
 
 
+def masked_column_hints(
+    columns: Mapping[str, Any], mask_configs: list[str]
+) -> Dict[str, Dict[str, Any]]:
+    """New dlt hints for the masked columns whose declared type cannot hold the result.
+
+    `columns` holds the column hints a resource declares. A declared type wins over
+    the type of the data, so `year_only` on a `date` column would load 1990 as the date
+    1970-01-01, that many seconds after the epoch. Text with a declared length
+    loses the length, as a hash is longer than most. A column without a declared type
+    needs no hint, since it takes the type of what the mask returns. A `fixed` value
+    that dlt reads as the declared type, such as `1900-01-01` for a date, keeps it.
+    """
+    from dlt.common.data_types.type_helpers import coerce_value
+
+    engine = MaskingEngine()
+    algorithms = {}
+    for config in mask_configs:
+        column, algorithm, param = engine.parse_mask_config(config)
+        algorithms[column] = (algorithm.lower(), param)
+
+    hints = {}
+    for column, (algorithm, param) in algorithms.items():
+        declared = columns.get(column) or {}
+        data_type = declared.get("data_type")
+        if data_type is None or algorithm not in RESULT_DATA_TYPES:
+            continue
+        result = RESULT_DATA_TYPES[algorithm]
+        result_type = result.data_type
+        length = declared.get("precision") if data_type == "text" else None
+        if algorithm == "fixed" and data_type != "binary":
+            # Binary is left out: dlt would read the text as base64 for rows, and
+            # Arrow would load its bytes.
+            value = engine.get_masking_function(algorithm, param)(None)
+            if data_type == "text":
+                if length is None or len(value) <= length:
+                    continue
+            else:
+                try:
+                    coerce_value(data_type, "text", value)
+                    continue
+                except (ArithmeticError, TypeError, ValueError):
+                    pass
+        elif data_type in result.held_by:
+            if length is None:
+                continue
+            # Only a `fixed` value is sure to fit a declared length: a hash is
+            # longer than most text, and a `sequential` token grows with the
+            # rows. The text column keeps its type without the length.
+            result_type = data_type
+        hints[column] = {
+            **{k: v for k, v in declared.items() if k not in _TYPE_MODIFIERS},
+            "data_type": result_type,
+        }
+    return hints
+
+
 def non_deterministic_masks(mask_configs: list[str]) -> list[str]:
     """Those of `mask_configs` whose algorithm draws a fresh value on every run.
 
@@ -448,7 +563,10 @@ def _masked_column(
     NULL, such as a NaN or `NaT`, is no kind.
     """
     values = column.to_pylist()
-    results = [mask(value) for value in values]
+    try:
+        results = [mask(value) for value in values]
+    except _NoReplacement as refusal:
+        raise _left_unmasked(name, refusal.kind) from None
     unchanged = all(result is value for result, value in zip(results, values))
     if (
         unchanged
@@ -490,24 +608,27 @@ def _inferred_alike(pa: Any, column_type: Any) -> bool:
     )
 
 
-# Algorithms whose result for a value that is not NULL has one kind, whatever the
-# value: text from the hashes and `uuid`, an integer token from `sequential`.
-TEXT_ALGORITHMS = frozenset({"hash", "hmac", "md5", "sha256", "uuid"})
-
-
 def _fixed_output_type(pa: Any, algorithm: str, source_type: Any) -> Any:
     """The type `algorithm` gives any value of `source_type`, else `None`.
 
-    `sequential` tokens build as `uint64` from a `uint64` column, as
-    `_masked_array` keeps that type, and as `int64` otherwise.
+    Read from `RESULT_DATA_TYPES`, as the declared column is. A date shifted as one
+    builds as `date32`, which inference gives it, and a timestamp as its own type,
+    which `_masked_array` keeps. Integers build as `uint64` from a `uint64` column,
+    as `_masked_array` keeps that type, and as `int64` otherwise. A mask that
+    returns an empty value as it is has no one type.
     """
-    if algorithm in TEXT_ALGORITHMS:
-        return pa.string()
-    if algorithm == "sequential":
-        if pa.types.is_dictionary(source_type):
-            source_type = source_type.value_type
+    result = RESULT_DATA_TYPES.get(algorithm)
+    if result is None or result.keeps_empty:
+        return None
+    if pa.types.is_dictionary(source_type):
+        source_type = source_type.value_type
+    if result.keeps_dates and pa.types.is_date(source_type):
+        return pa.date32()
+    if result.keeps_dates and pa.types.is_timestamp(source_type):
+        return source_type
+    if result.data_type == "bigint":
         return source_type if pa.types.is_uint64(source_type) else pa.int64()
-    return None
+    return pa.string()
 
 
 def _source_kind(pa: Any, source_type: Any) -> Any:
@@ -562,13 +683,34 @@ def _masked_array(pa: Any, values: list, original_type: Any) -> Any:
     return masked
 
 
+class _NoReplacement(ValueError):
+    """Raised by a mask for a value it has no replacement for, named by its kind."""
+
+    def __init__(self, kind: str):
+        super().__init__(f"the mask does not apply to {kind}")
+        self.kind = kind
+
+
+def _kind_of(value: Any) -> str:
+    """The kind of `value` as a refusal names it, never the value itself."""
+    if isinstance(value, time):
+        return "a time"
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return "binary data"
+    return f"a value of type {type(value).__name__}"
+
+
+def _left_unmasked(column: str, kind: str) -> ValueError:
+    return ValueError(
+        f"Cannot mask column {column!r}: the mask does not apply to {kind} "
+        "and would load it unmasked"
+    )
+
+
 def _interval_left_unmasked(column: str) -> ValueError:
     # A mask that does not apply to a value returns it as it is. An interval is
     # then turned into loadable text after masking, so it would load in clear.
-    return ValueError(
-        f"Cannot mask column {column!r}: the mask does not apply to an interval "
-        "and would load it unmasked"
-    )
+    return _left_unmasked(column, "an interval")
 
 
 def _plain_intervals(mask: Callable) -> Callable:
@@ -732,6 +874,8 @@ def create_masking_mapper(
                 if column in data:
                     try:
                         masked = mask_func(data[column])
+                    except _NoReplacement as refusal:
+                        raise _left_unmasked(column, refusal.kind) from None
                     except Exception as e:
                         if isinstance(data[column], timedelta):
                             # Left in place, the interval would load unmasked.

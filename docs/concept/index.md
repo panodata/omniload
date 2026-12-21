@@ -8,6 +8,8 @@ affect it.
 - [How omniload works](how-it-works.md) follows a request from the source
   connector through dlt to the destination, including validation, transforms,
   state, and dry runs.
+- [Connector and ecosystem taxonomy](taxonomy.md) defines connector categories
+  and related ecosystem topics, and maps them to the connector catalog.
 - [Source & destination URIs](uris.md) identify a source or destination and
   carry its connection details.
 - [Source & destination tables](tables.md) specify the source and destination
@@ -37,6 +39,7 @@ destination equal to it, deletions included. Start with the
 :maxdepth: 1
 :hidden:
 how-it-works
+taxonomy
 uris
 tables
 loading-strategies
