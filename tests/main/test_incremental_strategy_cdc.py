@@ -622,6 +622,23 @@ def test_a_merge_passes_where_no_row_is_loaded_twice(tmp_path, dest_uri, options
     )
 
 
+def test_a_bucket_takes_a_source_that_ignores_the_strategy(monkeypatch):
+    """A source that manages its own incrementality drops the option, so the refusal of
+    a `merge` it never applies would only stop a load that runs."""
+    monkeypatch.setattr(
+        SourceDestinationFactory, "get_source", lambda self: _ManagedSource()
+    )
+    run_ingest(
+        source_uri="influxdb://placeholder",
+        dest_uri=BUCKET_URIS["s3"],
+        source_table="rows",
+        dest_table="out/rows",
+        incremental_strategy="merge",
+        dry_run=True,
+        progress="log",
+    )
+
+
 @pytest.mark.parametrize("scheme", ["csv", "file"])
 def test_a_single_file_destination_still_takes_a_merge(tmp_path, scheme):
     """The file is rewritten on each run, so a second run does not add rows again."""
