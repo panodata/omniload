@@ -38,3 +38,11 @@ img.landing-hero {
   border-radius: 16px;
   box-shadow: 0 10px 30px rgba(2, 6, 23, 0.22);
 }
+
+/* Center the sidebar brand text under the theme-aware mark, matching Furo's
+ * `centered` brand style. Furo only adds that class when `html_logo` is set,
+ * not when `light_logo` and `dark_logo` are configured instead. */
+.sidebar-brand {
+  align-items: center;
+  text-align: center;
+}
