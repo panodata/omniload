@@ -1068,19 +1068,19 @@ def _assemble_and_run(
         and incremental_strategy != IncrementalStrategy.none
     ):
         checked_merge_strategy = IncrementalStrategy.delete_insert
-    if checked_merge_strategy is not None:
-        capabilities = pipeline.destination.capabilities()
-        raw_strategies = list(capabilities.supported_merge_strategies or [])
-        strategies = raw_strategies
-        if strategies and capabilities.merge_strategies_selector:
-            table_format = destination.dlt_run_params(
-                uri=jr.dest_uri, table=dest_table, staging_bucket=jr.staging_bucket
-            ).get("table_format")
-            strategies = list(
-                capabilities.merge_strategies_selector(
-                    strategies, table_schema={"table_format": table_format}
-                )
+    capabilities = pipeline.destination.capabilities()
+    raw_strategies = list(capabilities.supported_merge_strategies or [])
+    strategies = raw_strategies
+    if strategies and capabilities.merge_strategies_selector:
+        table_format = destination.dlt_run_params(
+            uri=jr.dest_uri, table=dest_table, staging_bucket=jr.staging_bucket
+        ).get("table_format")
+        strategies = list(
+            capabilities.merge_strategies_selector(
+                strategies, table_schema={"table_format": table_format}
             )
+        )
+    if checked_merge_strategy is not None:
         default_strategy = (capabilities.supported_merge_strategies or [None])[0]
         if checked_merge_strategy == IncrementalStrategy.delete_insert:
             supported = (
@@ -1323,6 +1323,17 @@ def _assemble_and_run(
                 incremental.primary_key = ()
 
         resource.for_each(dlt_source, set_primary_key)
+
+    # dlt appends to a table it has no merge strategy for, such as plain files in a
+    # bucket. A custom sink declares none and merges on its own.
+    table_merges = bool(strategies) or not raw_strategies
+    if source.handles_incrementality() and table_merges:
+
+        def reload_boundary(x):
+            if _is_merge(x.write_disposition) and _has_table_key(x):
+                resource.load_boundary_rows(x)
+
+        resource.for_each(dlt_source, reload_boundary)
 
     if (
         factory.destination_scheme in PARQUET_SUPPORTED_DESTINATIONS

@@ -7,10 +7,12 @@ incremental cursor, stays the same.
 import json
 from urllib.parse import parse_qs, urlparse
 
+import dlt
 import duckdb
 import pendulum
 import pytest
 import requests
+from dlt_filesystem.target.remote import S3Destination
 from facebook_business.adobjects.adsinsights import AdsInsights
 from requests.adapters import HTTPAdapter
 
@@ -96,7 +98,7 @@ class FakeReports:
         return reports
 
 
-@pytest.mark.parametrize(
+REPORTS = pytest.mark.parametrize(
     "uri, table, name, clicks",
     [
         (
@@ -122,15 +124,23 @@ class FakeReports:
         ),
     ],
 )
+
+
+@pytest.fixture
+def reports(monkeypatch, tmp_path) -> FakeReports:
+    fake = FakeReports(tmp_path)
+    monkeypatch.setattr(HTTPAdapter, "send", fake.send)
+    facebook_ads = "omniload.source.facebook_ads.adapter"
+    monkeypatch.setattr(f"{facebook_ads}.get_ads_account", lambda *_: fake)
+    monkeypatch.setattr(f"{facebook_ads}.execute_job", lambda job, **_: job)
+    return fake
+
+
+@REPORTS
 def test_second_load_updates_the_newest_day(
-    monkeypatch, tmp_path, uri, table, name, clicks
+    reports, tmp_path, uri, table, name, clicks
 ):
     """A changed row is updated, and an unchanged row stays."""
-    reports = FakeReports(tmp_path)
-    monkeypatch.setattr(HTTPAdapter, "send", reports.send)
-    facebook_ads = "omniload.source.facebook_ads.adapter"
-    monkeypatch.setattr(f"{facebook_ads}.get_ads_account", lambda *_: reports)
-    monkeypatch.setattr(f"{facebook_ads}.execute_job", lambda job, **_: job)
     database = tmp_path / "destination.duckdb"
 
     for numbers in ({"changed": 1, "same": 2}, {"changed": 9, "same": 2}):
@@ -147,3 +157,31 @@ def test_second_load_updates_the_newest_day(
                 f"SELECT {name}, {clicks} FROM reports.daily ORDER BY ALL"  # noqa: S608
             ).fetchall()
         assert rows == list(numbers.items())
+
+
+@REPORTS
+def test_second_load_does_not_repeat_the_newest_day_in_a_bucket(
+    reports, monkeypatch, tmp_path, uri, table, name, clicks
+):
+    """dlt appends to files in a bucket, so rows it has seen must not load again."""
+    bucket = tmp_path / "bucket"
+    monkeypatch.setattr(
+        S3Destination,
+        "dlt_dest",
+        lambda *_, **__: dlt.destinations.filesystem(str(bucket)),
+    )
+    reports.clicks = {"one": 1, "two": 2}
+
+    for _ in range(2):
+        run_ingest(
+            source_uri=uri,
+            source_table=table,
+            dest_uri="s3://?access_key_id=key&secret_access_key=secret",
+            dest_table="bucket/daily",
+            interval_start=pendulum.parse(NEWEST),
+            pipelines_dir=str(tmp_path / "pipelines"),
+        )
+        rows = duckdb.execute(
+            f"SELECT {name}, {clicks} FROM read_parquet('{bucket}/**/daily/*') ORDER BY ALL"  # noqa: S608
+        ).fetchall()
+        assert rows == list(reports.clicks.items())

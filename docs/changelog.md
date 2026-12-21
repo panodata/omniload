@@ -45,16 +45,6 @@
 
 ### Fixed
 
-- **Anthropic:** Fixed `claude_code_usage` keeping the numbers of the newest loaded
-  day as they were. The next load now updates them. Days loaded before stay as
-  they are until you load them again with `--interval-start` and `--interval-end`.
-- **AppLovin MAX:** Fixed `user_ad_revenue` losing the unchanged rows of the newest
-  loaded day when the next load found a change on that day. To restore them, load
-  the days again with `--interval-start` and `--interval-end`.
-- **AppsFlyer:** Fixed `campaigns` and `creatives` losing the unchanged rows of the
-  newest loaded day when the next load found a change on that day, and `custom:`
-  tables keeping the numbers of that day as they were. To repair loaded days, load
-  them again with `--interval-start` and `--interval-end`.
 - **ClickUp:** Fixed `lists` leaving out every list inside a folder, and `tasks`
   leaving out the tasks in those lists. Existing `tasks` loads continue from
   their last `date_updated`, so run once with an `--interval-start`
@@ -62,6 +52,16 @@
   older tasks from folders.
 - **ClickUp:** Fixed a possible endless loop when a workspace has 100 spaces or more,
   or a space has 100 lists or more outside folders.
+- **Core:** Fixed a second load leaving wrong numbers for the newest day of a report,
+  in sources that merge on their own. Rows that dlt had seen at the newest
+  value of the incremental key were dropped, also when they had changed. Anthropic
+  `claude_code_usage`, AppsFlyer `custom:`, Frankfurter `exchange_rates`, and Indeed
+  `campaign_stats` kept the old numbers. AppLovin MAX `user_ad_revenue`, AppsFlyer
+  `campaigns` and `creatives`, Facebook Ads `facebook_insights`, and Indeed
+  `traffic_stats` lost the unchanged rows of that day when another row had changed.
+  The next load now updates the newest day. To repair days before it, load them
+  again with `--interval-start` and `--interval-end`. Destinations where dlt appends
+  instead of merging, such as files in a bucket, behave as before.
 - **Core:** Handle bracketed IPv6 literal hosts when rebuilding URLs and connection
   strings for InfluxDB, Elasticsearch, DynamoDB, CrateDB, rsync, and Databricks
   OAuth. rsync and IBM MQ over mq-bridge also accept IPv6 literals in their URIs
@@ -71,9 +71,6 @@
   (`s3://`, `gs://`, `az://`, `abfss://`, `adls://`), and `file://` or `csv://`
   destinations, instead of silently falling back to another strategy or
   appending. Document the supported Delta Lake strategies.
-- **Facebook Ads:** Fixed `facebook_insights` losing the unchanged rows of the newest
-  loaded day when the next load found a change on that day. To restore them, load
-  the days again with `--interval-start` and `--interval-end`.
 - **Facebook Ads:** Honour `--interval-start` and `--interval-end` on `campaigns`
   and `leads` through their dlt incremental, including an end without a start,
   keeping older rows in newest-first responses and bounding the end date.
@@ -88,15 +85,11 @@
 - **Fluxx:** Resolve instance domains with the bundled Public Suffix List instead of
   downloading and caching it, so concurrent processes no longer fail on the
   `tldextract` cache lock.
-- **Indeed:** Fixed `campaign_stats` keeping the numbers of the newest loaded day as
-  they were, deleting the rows of other campaigns on that day when a new campaign
-  appeared, and leaving out older days of campaigns, depending on the order in which
-  their statistics arrived. Loading an interval no longer deletes the rows of
-  campaigns that are not active any more. A day Indeed no longer returns for a
-  campaign now stays in the table.
-- **Indeed:** Fixed `traffic_stats` losing the unchanged rows of the newest loaded day
-  when the next load found a change on that day. To repair loaded days of either
-  table, load them again with `--interval-start` and `--interval-end`.
+- **Indeed:** Fixed `campaign_stats` leaving out older days of campaigns, depending on
+  the order in which their statistics arrived, and deleting the rows of campaigns
+  that are not part of a load, such as paused ones. A day Indeed no longer returns
+  for a campaign now stays in the table. To load missing days, use `--interval-start`
+  and `--interval-end`.
 - **Mailchimp:** Honour `--interval-start` and `--interval-end` on merge resources
   using the resource's incremental cursor, including intervals with only a start
   or only an end,

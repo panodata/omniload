@@ -92,8 +92,6 @@ def indeed_source(
     def campaign_stats(
         date: dlt.sources.incremental[str] = dlt.sources.incremental(
             "Date",
-            # Load the newest day again, its numbers change until the day is over.
-            primary_key=(),
             initial_value=start_date.to_date_string(),
             end_value=end_date.to_date_string() if end_date else None,
             range_start="closed",
@@ -138,8 +136,6 @@ def indeed_source(
     def traffic_stats(
         date: dlt.sources.incremental[str] = dlt.sources.incremental(
             "date",
-            # Load the newest day in full: the merge key replaces the whole day.
-            primary_key=(),
             initial_value=start_date.to_date_string(),
             end_value=end_date.to_date_string() if end_date else None,
             range_start="closed",

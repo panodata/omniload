@@ -4,6 +4,7 @@ import csv
 import io
 import json
 from dataclasses import dataclass, field
+from threading import Barrier
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
@@ -160,6 +161,20 @@ def test_campaign_stats_starts_every_campaign_at_the_same_day(load):
     assert [row for row in rows if row[1] == NEWEST] == [
         (campaign, NEWEST, 2) for campaign in sorted(indeed.stats)
     ]
+
+
+def test_campaign_stats_requests_campaigns_in_parallel(load):
+    """Each of two requests waits for the other one, which fails in sequence."""
+    both = Barrier(2, timeout=10)
+
+    class Waiting(FakeIndeed):
+        def reply(self, path, params):
+            if path.endswith("/stats") and path != "/stats":
+                both.wait()
+            return super().reply(path, params)
+
+    indeed = Waiting(stats={"a": {NEWEST: 1}, "b": {NEWEST: 2}})
+    assert load(indeed, "campaign_stats") == [("a", NEWEST, 1), ("b", NEWEST, 2)]
 
 
 def test_campaign_stats_resumes_after_a_failed_request(load, rows):

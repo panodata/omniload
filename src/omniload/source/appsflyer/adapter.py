@@ -212,8 +212,6 @@ def appsflyer_source(
     def campaigns(
         datetime=dlt.sources.incremental(
             "install_time",
-            # Load the newest day in full: the merge key replaces the whole day.
-            primary_key=(),
             initial_value=(
                 start_date
                 if start_date
@@ -245,8 +243,6 @@ def appsflyer_source(
     def creatives(
         datetime=dlt.sources.incremental(
             "install_time",
-            # Load the newest day in full: the merge key replaces the whole day.
-            primary_key=(),
             initial_value=(
                 start_date
                 if start_date
@@ -288,8 +284,6 @@ def appsflyer_source(
     def custom(
         datetime=dlt.sources.incremental(
             "install_time",
-            # Load the newest day again, its numbers keep changing.
-            primary_key=(),
             initial_value=(
                 start_date
                 if start_date

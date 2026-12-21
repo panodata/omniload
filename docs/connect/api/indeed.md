@@ -70,8 +70,9 @@ omniload ingest \
   --interval-end '2024-01-31'
 ```
 
-Without an interval, a load continues from the newest day in the table and loads that
-day again, because Indeed updates its numbers until the day is over.
+Without an interval, a load continues from the newest day of the last load that had no
+`--interval-end`, and loads that day again, because Indeed updates its numbers until the
+day is over. The first such load covers the last 365 days.
 
 `campaign_stats` covers the campaigns that are active at the time of the load. The rows
 of a campaign that is paused or deleted later stay in the table, with the numbers of

@@ -1,5 +1,7 @@
+import inspect
 from typing import Callable
 
+from dlt.extract.incremental import Incremental, IncrementalResourceWrapper
 from dlt.sources import DltResource, DltSource
 
 
@@ -51,3 +53,27 @@ class TypeHintMap:
 
         self.handled_typehints = True
         return item
+
+
+def load_boundary_rows(resource: DltResource) -> None:
+    """Let a resource load the rows at its last cursor value again.
+
+    dlt drops the rows at that value which it has seen in the run before, by primary
+    key, or by the whole row if there is none. A row that changed since, such as the
+    numbers of a day in a report by date, then keeps its old values. With a merge key
+    alone, the unchanged rows are dropped and the merge deletes them.
+
+    Only for a table that merges, because it would append these rows again otherwise.
+    """
+    function = resource._pipe.gen
+    if not callable(function):
+        return
+    parameter = IncrementalResourceWrapper.get_incremental_arg(
+        inspect.signature(function)
+    )
+    if parameter is None or not isinstance(parameter.default, Incremental):
+        return
+    # A copy, because the default can belong to a function at module level.
+    incremental = parameter.default.copy()
+    incremental.primary_key = ()
+    resource.apply_hints(incremental=incremental)
