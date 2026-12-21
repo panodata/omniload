@@ -35,18 +35,18 @@
   are refused for replace tables. Existing tables need one `--full-refresh` run.
 - **Kafka:** Made the mq-bridge Kafka source (`kafka+mqb://`) canonical with
   `format=json` and `format=text` payload layouts. Empty and non-JSON messages no
-  longer stall consumption, legacy connection options point to the mq-bridge
-  mapping table, and `consumer_options` keeps dotted librdkafka setting names
-  intact. Binary payloads are unsupported; the native `kafka://` source remains
-  for its event layouts and Kafka key and timestamp.
+  longer stall consumption, legacy connection options fail with a pointer to the
+  mq-bridge mapping table, and `consumer_options` keeps dotted librdkafka setting
+  names intact. Binary payloads are unsupported; the native `kafka://` source
+  remains for its event layouts and Kafka key and timestamp.
 - **OCI:** Included the Apache Pulsar mq-bridge plugin through `omniload[full,pulsar]`
   on both image architectures.
 - **Salesforce:** Updated the connector to the rewritten dlt verified source
-  using Bulk API 2.0. Tables merge on `id` with typed columns and remove records
-  deleted while they remain in Salesforce's recycle bin; `user_role` replaces its
-  table because it has no `IsDeleted` field. `account` tracks `SystemModstamp`,
-  custom objects use the new table loader, and intervals bound incremental
-  reads. Existing tables need one `--full-refresh` run.
+  using Bulk API 2.0. Tables keep their names, merge on `id` with typed columns,
+  and remove records deleted while they remain in Salesforce's recycle bin;
+  `user_role` replaces its table because it has no `IsDeleted` field. `account`
+  tracks `SystemModstamp`, custom objects use the new table loader, and intervals
+  bound incremental reads. Existing tables need one `--full-refresh` run.
 
 ### Fixed
 
@@ -100,13 +100,13 @@
   now text; a text column with a declared length that a hash or `sequential`
   token can outgrow is now text without the length; `sequential` on a JSON or
   boolean column and `round` on a boolean column are now integers; and
-  `month_year` through `sqlalchemy`, which loaded the first day of the month,
-  needs `--columns "purchase_date:date"` to keep that date. On every source
-  yielding Arrow data, a page whose only column is masked and holds only NULL
-  takes the mask's value type, as it already did for `hash` and `sequential`: an
-  integer for `round` and `year_only`, and text for `month_year`, `range`, and
-  `date_shift` on a column without dates. Such a page previously failed beside
-  the pages after it.
+  `month_year` on a date through `sqlalchemy`, which previously loaded the first
+  day of the month, now loads `YYYY-MM`; use `--columns "purchase_date:date"` to
+  keep the old date. On every source yielding Arrow data, a page whose only
+  column is masked and holds only NULL takes the mask's value type, as it
+  already did for `hash` and `sequential`: an integer for `round` and
+  `year_only`, and text for `month_year`, `range`, and `date_shift` on a column
+  without dates. Such a page previously failed beside the pages after it.
 
 - **Masking:** Refused `random` on values without a random replacement, such as a
   time, binary data, or a JSON object. It loaded a time as it was, and binary
