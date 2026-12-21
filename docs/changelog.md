@@ -3,6 +3,17 @@
 ## in progress
 
 - Jira: Updated the connector to the rewritten dlt 1.32 verified source. `issues` now loads incrementally by `updated` and merges on `id`, Jira fields become top-level columns, and new `issue_comments`, `worklogs`, `issue_fields`, `workflows` and `workflow_statuses` tables are available. Removed `issue_types`, `statuses`, `priorities`, `resolutions`, `project_versions`, `project_components` and `events`. `--interval-start` and `--interval-end` bound the incremental tables and are refused for replace tables. Existing tables need one `--full-refresh` run.
+- Documentation: Documented the optional dependency policy for
+  platform-limited extras such as `pulsar` and how to combine them with `full`.
+  On Linux x86_64, `omniload[full]` needs glibc 2.34, or a compiler and libxml2,
+  for `ibm-db`.
+- OCI: Included the Apache Pulsar mq-bridge plugin through `omniload[full,pulsar]`
+  on both image architectures.
+- Core: Reject `delete+insert` for destinations without dlt's `delete-insert`
+  strategy, including Delta Lake, MongoDB, plain object-storage destinations
+  (`s3://`, `gs://`, `az://`, `abfss://`, `adls://`), and `file://` or `csv://`
+  destinations, instead of silently falling back to another strategy or
+  appending. Document the supported Delta Lake strategies.
 - Security: Stopped BigQuery, Athena, and Spanner from writing credentials and
   destination settings into `os.environ`, so they no longer leak into later
   runs, other connectors, or child processes. Spanner supplies credentials on

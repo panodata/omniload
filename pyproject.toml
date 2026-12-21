@@ -164,6 +164,11 @@ optional-dependencies.exasol = [
 optional-dependencies.filesystem = [
   "dlt-filesystem>=0.27",
 ]
+# Stays broadly installable across supported platforms, with a known exception:
+# on Linux x86_64, full needs glibc 2.34, or a compiler and libxml2, for ibm-db.
+# See docs/decisions/ADR-003-native-optional-dependencies.md. Narrow native plugins
+# whose platform constraint standard environment markers cannot express (pulsar)
+# stay out of this aggregate and users combine extras as `omniload[full,pulsar]`.
 optional-dependencies.full = [ "omniload[adbcbridge,exasol,ibm-db,iterable,notify,oci,odbc,oracle,reshape,turso,vortex]" ]
 optional-dependencies.ibm-db = [
   "ibm-db<4; platform_machine!='aarch64'",
@@ -188,10 +193,12 @@ optional-dependencies.oracle = [
 ]
 # Apache Pulsar support for the mq-bridge source, shipped as a separate native plugin
 # (mq-bridge itself has no Pulsar dependency). Kept out of the base install -- and out of
-# [full] -- because its wheels are narrower than omniload's own platform floor: glibc >= 2.34
-# on x86_64 but >= 2.38 on aarch64, and no Windows arm64, all places where duckdb -- and
-# therefore omniload -- still installs fine. It publishes no sdist, so an unsupported platform
-# fails at resolve time rather than trying to build.
+# [full] -- because its wheels are narrower than omniload's platform floor: glibc >= 2.34
+# on x86_64 but >= 2.38 on aarch64. Standard environment markers cannot express the
+# glibc floors, so [full] omits the extra; install `omniload[pulsar]` or combine
+# `omniload[full,pulsar]` on supported platforms. See
+# docs/decisions/ADR-003-native-optional-dependencies.md. It publishes no sdist, so an
+# unsupported platform fails at resolve time rather than trying to build.
 optional-dependencies.pulsar = [
   "mq-bridge-pulsar>=0.1.4,<0.4",
 ]

@@ -686,3 +686,61 @@ def test_a_delta_table_runs_both_strategies(tmp_path, strategy):
         dry_run=True,
         progress="log",
     )
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+@pytest.mark.parametrize(
+    ("dest_uri", "destination", "detail"),
+    [
+        (
+            "file+delta://{tmp}/lake",
+            "file+delta",
+            "Supported incremental strategies for this table: cdc, merge, upsert.",
+        ),
+        (
+            "mongodb://localhost:1/db",
+            "mongodb",
+            "It has no delete+insert strategy for this table. Use "
+            "'--incremental-strategy merge' instead; it does not pass a merge key.",
+        ),
+        (
+            "s3://bucket/prefix?access_key_id=x&secret_access_key=y",
+            "s3",
+            "It has no merge strategy for it.",
+        ),
+        (
+            "file://{tmp}/out.parquet",
+            "file",
+            "It has no merge strategy for it.",
+        ),
+        (
+            "csv://{tmp}/out.csv",
+            "csv",
+            "It has no merge strategy for it.",
+        ),
+    ],
+    ids=["delta", "mongodb", "bucket", "file", "csv"],
+)
+def test_destination_rejects_delete_insert(
+    tmp_path, dry_run, dest_uri, destination, detail
+):
+    """Destinations without dlt's delete-insert strategy must refuse delete+insert before
+    loading, dry run included, rather than falling back to another strategy or appending."""
+    src = tmp_path / "src.db"
+    _make_sqlite(src, THREE)
+    with pytest.raises(ValidationError) as exc:
+        run_ingest(
+            source_uri=f"sqlite:///{src}",
+            dest_uri=dest_uri.format(tmp=tmp_path),
+            source_table="main.people",
+            dest_table="out.people",
+            incremental_strategy="delete+insert",
+            incremental_key="seen",
+            primary_key=["id"],
+            dry_run=dry_run,
+            progress="log",
+        )
+    assert str(exc.value) == (
+        f"The '{destination}' destination does not support incremental strategy "
+        f"'delete+insert' for this table. {detail}"
+    )
