@@ -252,11 +252,10 @@ batch size.
 - As a source, the whole-table read exposes no incremental or merge key, so
   `merge`, `delete+insert`, and `upsert` are rejected, as are `scd2` and `cdc`,
   which are for SQL database sources only.
-- As a destination, Delta Lake supports `replace` from a staging table,
-  `append`, `merge`, `upsert`, and `cdc`. `merge` and `upsert` use dlt's `upsert`
-  strategy for Delta tables; `delete+insert` and `scd2` are rejected before
-  loading. omniload does not expose a `truncate+insert` strategy; dlt's
-  `replace` path for Delta uses staging.
+- As a destination, Delta Lake supports `replace`, which overwrites the table
+  in one commit, `append`, `merge`, `upsert`, and `cdc`. `merge` and `upsert`
+  use dlt's `upsert` strategy for Delta tables; `delete+insert` and `scd2` are
+  rejected before loading.
 
 [Delta Lake]: https://delta.io/
 [`polars.scan_delta`]: https://docs.pola.rs/api/python/stable/reference/api/polars.scan_delta.html

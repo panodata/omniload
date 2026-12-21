@@ -2,9 +2,11 @@
 
 ## in progress
 
-- Core: Reject `delete+insert` for Delta Lake destinations instead of falling
-  back to `upsert` and ignoring the merge key, and document the supported Delta
-  Lake strategies.
+- Core: Reject `delete+insert` for destinations without dlt's `delete-insert`
+  strategy, including Delta Lake, MongoDB, plain object-storage destinations
+  (`s3://`, `gs://`, `az://`, `abfss://`, `adls://`), and `file://` or `csv://`
+  destinations, instead of silently falling back to another strategy or
+  appending. Document the supported Delta Lake strategies.
 - Security: Stopped BigQuery, Athena, and Spanner from writing credentials and
   destination settings into `os.environ`, so they no longer leak into later
   runs, other connectors, or child processes. Spanner supplies credentials on

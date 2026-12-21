@@ -81,4 +81,8 @@ strategy before loading, `--dry-run` included, on a destination that has no
 such strategy for the table.
 
 On Delta Lake destinations, `merge` uses the `upsert` strategy; `delete+insert`
-and `scd2` are not supported and are rejected before loading.
+and `scd2` are not supported and are rejected before loading. `delete+insert`
+is also rejected on MongoDB, plain object-storage destinations (`s3://`,
+`gs://`, `az://`, `abfss://`, `adls://`), and `file://` or `csv://` destinations,
+where dlt has no `delete-insert` merge strategy for the table. Use `merge`
+where the destination supports it, or `replace` or `append`.
