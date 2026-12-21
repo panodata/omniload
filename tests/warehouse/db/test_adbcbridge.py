@@ -420,13 +420,15 @@ def test_postgresql_a_column_over_a_domain_has_the_type_under_it(postgresql):
             f"CREATE DOMAIN {schema}.seen AS TIMESTAMP(3)",
             f"CREATE DOMAIN {schema}.seen_tz AS TIMESTAMP(3) WITH TIME ZONE",
             f"CREATE DOMAIN {schema}.prices AS NUMERIC(20, 12)[]",
+            f"CREATE DOMAIN {schema}.amounts AS {schema}.sized[]",
             f"CREATE DOMAIN {schema}.bits AS BIT(5)",
             f"CREATE TABLE {schema}.input (id INTEGER, sized {schema}.sized,"
             f" nested {schema}.nested, unsized {schema}.unsized, seen {schema}.seen,"
-            f" seen_tz {schema}.seen_tz, prices {schema}.prices, bits {schema}.bits)",
+            f" seen_tz {schema}.seen_tz, prices {schema}.prices,"
+            f" amounts {schema}.amounts, bits {schema}.bits)",
             f"INSERT INTO {schema}.input VALUES (1, 1.123456789012, 2.123456789012,"
             " 3.123456789, '2024-02-29 13:45:10.123', '2024-02-29 13:45:10.123+02',"
-            " '{4.123456789012}', '10101')",
+            " '{4.123456789012}', '{5.123456789012}', '10101')",
             # The types swapped, in a table of that name elsewhere and in one beside it:
             # whichever of two answers for a column came last, one would be wrong.
             f"CREATE TABLE {other}.input"
@@ -441,7 +443,16 @@ def test_postgresql_a_column_over_a_domain_has_the_type_under_it(postgresql):
     table = f"{schema}.input".replace('"', "")
     result = _load(postgresql, table, dest_uri, dest_table)
     assert result.exit_code == 0, result.output
-    names = ("sized", "nested", "unsized", "seen", "seen_tz", "prices", "bits")
+    names = (
+        "sized",
+        "nested",
+        "unsized",
+        "seen",
+        "seen_tz",
+        "prices",
+        "amounts",
+        "bits",
+    )
     kinds = ", ".join(f"typeof({name})" for name in names)
     # dlt has no type for a domain, and takes any timestamp for an instant then.
     assert _rows(dest_uri, f"SELECT {kinds} FROM {dest_table}") == [
@@ -453,12 +464,13 @@ def test_postgresql_a_column_over_a_domain_has_the_type_under_it(postgresql):
             "TIMESTAMP WITH TIME ZONE",
             "VARCHAR",
             "VARCHAR",
+            "VARCHAR",
         )
     ]
     assert _rows(
         dest_uri,
         "SELECT sized, nested, unsized, epoch_ms(seen), epoch_ms(seen_tz),"
-        f" prices, bits FROM {dest_table}",
+        f" prices, amounts, bits FROM {dest_table}",
     ) == [
         (
             Decimal("1.123456789012"),
@@ -467,6 +479,7 @@ def test_postgresql_a_column_over_a_domain_has_the_type_under_it(postgresql):
             1709214310123,
             1709207110123,
             '["4.123456789012"]',
+            '["5.123456789012"]',
             "10101",
         )
     ]

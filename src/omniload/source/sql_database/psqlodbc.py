@@ -55,22 +55,24 @@ def declared_types(
     SQLAlchemy cuts the type under a domain at its first parenthesis, so that a
     ``timestamp(3) with time zone`` has no zone, a ``numeric(20,12)`` no precision, and
     a ``numeric(20,12)[]`` is no array. PostgreSQL is asked where there is a domain, and
-    a domain over any other type stays one, as its reflected type has lost a length.
+    a domain over any other type stays one, as its reflected type has lost a length. An
+    array that is reflected as one was not cut, and knows the type of its elements.
     """
+    cut = [
+        isinstance(column.type, postgresql.DOMAIN)
+        and not isinstance(declared_type(column.type), sa.ARRAY)
+        for column in columns
+    ]
     names: dict[str, str] = {}
-    if any(isinstance(column.type, postgresql.DOMAIN) for column in columns):
+    if any(cut):
         with engine.connect() as conn:
             found = conn.execute(
                 sa.text(DOMAIN_TYPES), {"schema": table.schema, "table": table.name}
             )
             names = {name: type_name for name, type_name in found}
     return [
-        (
-            isinstance(column.type, postgresql.DOMAIN)
-            and _type_from_name(names.get(str(column.name), ""))
-        )
-        or column.type
-        for column in columns
+        (is_cut and _type_from_name(names.get(str(column.name), ""))) or column.type
+        for column, is_cut in zip(columns, cut)
     ]
 
 
