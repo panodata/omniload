@@ -988,20 +988,48 @@ def _includes_field(value: Any) -> bool:
     return not _is_exclusion_value(value)
 
 
-def _exclude_projection_path(projection: Dict[str, Any], field: str) -> List[str]:
-    """Remove exclusions that would hide `field`; return the removed paths.
+def _exclude_projection_path(
+    projection: Dict[str, Any], field: str, parent: str = ""
+) -> List[str]:
+    """Remove exclusions that would hide `field` or a part of it.
+
+    Exclusions are found in dotted and in nested form, `{"nested.field": 0}` and
+    `{"nested": {"field": 0}}`. Other exclusions beside them stay. A document key
+    such as `_id` needs all its parts: without one, different rows share a key.
 
     Projection expressions, such as ``{"updated_at": "$updated_at"}``, are not
     exclusions and must be left alone.
+
+    Args:
+        projection: The projection to change, or a nested level of it.
+        field: The full path of the field to keep.
+        parent: The path of the nested level, ending with a dot.
+
+    Returns:
+        The full paths of the removed exclusions.
     """
-    removed = [
-        key
-        for key in projection
-        if (key == field or field.startswith(f"{key}."))
-        and _is_exclusion_value(projection[key])
-    ]
-    for key in removed:
-        del projection[key]
+    removed: List[str] = []
+    for key, value in list(projection.items()):
+        path = f"{parent}{key}"
+        related = f"{path}.".startswith(f"{field}.") or field.startswith(f"{path}.")
+        # `{"$slice": 0}` is an operator, not a nested exclusion.
+        if key.startswith("$") or not related:
+            continue
+        if _is_exclusion_value(value):
+            del projection[key]
+            removed.append(path)
+        elif isinstance(value, Mapping):
+            # Copy, because the nested level belongs to the caller's projection.
+            nested = dict(value)
+            removed_below = _exclude_projection_path(nested, field, f"{path}.")
+            if not removed_below:
+                continue
+            removed.extend(removed_below)
+            if nested:
+                projection[key] = nested
+            else:
+                # MongoDB refuses an empty nested projection.
+                del projection[key]
     return removed
 
 

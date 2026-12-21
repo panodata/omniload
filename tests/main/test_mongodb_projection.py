@@ -7,9 +7,12 @@ nested dict, which is not a valid MongoDB projection, and it only knew how to
 handle single-string primary keys.
 """
 
+import copy
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest import mock
+
+import pytest
 
 from omniload.source.mongodb.helpers import CollectionLoader
 
@@ -152,6 +155,67 @@ def test_exclusion_projection_removes_an_ancestor_of_the_cursor():
     assert warn.call_count == 1
     assert "nested.updated_at" in warn.call_args.args[0]
     assert "nested" in warn.call_args.args[0]
+
+
+@pytest.mark.parametrize(
+    "projection, expected, removed",
+    [
+        ({"nested": {"updated_at": 0}}, {}, "nested.updated_at"),
+        ({"nested": {"updated_at": False}}, {}, "nested.updated_at"),
+        (
+            {"nested": {"updated_at": 0, "secret": 0}, "password": 0},
+            {"nested": {"secret": 0}, "password": 0},
+            "nested.updated_at",
+        ),
+        (
+            {"nested": {"updated_at": 0, "items": {"$slice": 1}}},
+            {"nested": {"items": {"$slice": 1}}},
+            "nested.updated_at",
+        ),
+    ],
+)
+def test_exclusion_projection_removes_a_nested_cursor(projection, expected, removed):
+    original = copy.deepcopy(projection)
+    loader = make_loader("id", cursor_path="nested.updated_at")
+
+    with mock.patch("dlt.common.logger.warn") as warn:
+        assert loader._projection_op(projection) == expected
+
+    warn.assert_called_once()
+    assert f"`{removed}`" in warn.call_args.args[0]
+    # The caller's projection stays as it was.
+    assert projection == original
+
+
+@pytest.mark.parametrize(
+    "projection, expected",
+    [
+        ({"a": {"b": {"updated_at": 0, "secret": 0}}}, {"a": {"b": {"secret": 0}}}),
+        ({"a": {"b": {"updated_at": 0}, "secret": 0}}, {"a": {"secret": 0}}),
+        ({"a": {"b": 0}}, {}),
+        ({"a.b": {"updated_at": 0}}, {}),
+        ({"a": {"b.updated_at": 0}}, {}),
+        # A path that only starts with the same letters is another field.
+        ({"a": {"b": {"updated": 0}}}, {"a": {"b": {"updated": 0}}}),
+    ],
+)
+def test_exclusion_projection_removes_a_deeply_nested_cursor(projection, expected):
+    loader = make_loader("id", cursor_path="a.b.updated_at")
+
+    assert loader._projection_op(projection) == expected
+
+
+@pytest.mark.parametrize("projection", [{"_id": {"n": 0}}, {"_id.n": 0}])
+def test_exclusion_projection_keeps_a_document_primary_key_whole(projection):
+    loader = make_loader("_id")
+
+    assert loader._projection_op({**projection, "password": 0}) == {"password": 0}
+
+
+def test_exclusion_projection_keeps_an_empty_slice_of_a_key():
+    loader = make_loader("tags")
+
+    assert loader._projection_op({"tags": {"$slice": 0}}) == {"tags": {"$slice": 0}}
 
 
 def test_exclusion_projection_removes_composite_primary_key():
