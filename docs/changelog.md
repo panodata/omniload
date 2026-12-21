@@ -4,46 +4,17 @@
 
 ### Added
 
-- **SQL:** Added `--sql-backend arrow_odbc`, which reads a SQL source through the
-  database's ODBC driver via [arrow-odbc](https://github.com/pacman82/arrow-odbc-py)
-  and yields Arrow record batches, without Python rows in between. It is tested
-  with CrateDB, Microsoft SQL Server, and PostgreSQL, and loads the values and
-  types the `pyarrow` backend does, except for the differences the handbook lists.
-  Incremental keys, `append`, and `merge` work as with the other backends, except
-  that some types of column are refused as the key. `scd2` is rejected. Use
-  `--sql-odbc-uri` for other databases. Install the `arrow-odbc` extra, part of
-  `full`.
+- **SQL:** Added `--sql-backend arrow_odbc`, reading SQL sources as Arrow record
+  batches through [arrow-odbc](https://github.com/pacman82/arrow-odbc-py) over
+  ODBC. It supports CrateDB, Microsoft SQL Server and PostgreSQL and works with
+  incremental keys, `append` and `merge`. Install the `arrow-odbc` extra; use
+  `--sql-odbc-uri` for other databases.
 
 ### Changed
 
 - **CLI:** Rendered `example-uris` output with Rich in terminal colors instead of
   raw markup, corrected the DuckDB and SQLite example URIs, and listed the
   current streaming source schemes.
-- **Documentation:** Added a credential-free tutorial that loads a SQLite table into
-  DuckDB, changes a row, and runs the same `merge` ingestion again. Removed the
-  duplicate feature list from the landing page and replaced the public backlog
-  page with issues.
-- **Documentation:** Added JSON and JSONL format pages and linked them from the
-  format catalog and the filesystem format table.
-- **Documentation:** Added OpenGraph preview cards with the new Omni Hub logo
-  so link embeds render with a large image on Signal, Telegram, and Discourse.
-- **Documentation:** Defined the connector and ecosystem taxonomy and mapped its
-  categories and related topics to the connector catalog.
-- **Documentation:** Document how to address IPv6 literal hosts in source and
-  destination URIs, including brokers and listen addresses.
-- **Documentation:** Documented the optional dependency policy for
-  platform-limited extras such as `pulsar` and how to combine them with `full`.
-  On Linux x86_64, `omniload[full]` needs glibc 2.34, or a compiler and libxml2,
-  for `ibm-db`.
-- **Documentation:** Expanded installation guidance into its own section with
-  PyPI package and container variants, covering both Docker and Podman.
-- **Documentation:** Restructured the handbook around section landing pages, a new
-  "How omniload works" concept page, separate installation and deployment
-  sections, and a refreshed tutorial set.
-- **Documentation:** Split change data capture out of the incremental loading page,
-  added a loading strategies overview comparing incremental loading and CDC,
-  and updated the documentation, README, CLI reference, and Python API links to
-  present both modes as peers.
 - **Kafka:** Made the mq-bridge Kafka source (`kafka+mqb://`) canonical with its
   `format=json` and `format=text` payload layouts, replacing the native source as
   the recommended connector. Empty payloads and non-JSON messages no longer stall
@@ -148,47 +119,14 @@
   the ID list in the path. Paginated endpoints no longer send `limit` unless the
   API documents it, while still following the next-page cursor; `members` and
   `roles` refuse an interval instead of ignoring it.
-- **SQL:** Fixed `--sql-backend adbcbridge` reading as another user, or from another
-  server or database, than reflection did, when the source URI's query string names
-  one, as `?user=` and `?dbname=` do for PostgreSQL, or signs in another way, as
-  SQL Server's `Authentication` does. Such a URI is refused and needs
-  `--sql-odbc-uri`; `arrow_odbc` refuses it too. A connection with an Azure
-  access token, for which the string named `localhost` and carried no token, is
-  refused as well.
-- **SQL:** Fixed `query:` sources with `--sql-backend adbcbridge` to no longer need
-  the adbcBridge package, as they are read through SQLAlchemy.
-- **SQL:** Fixed a `cratedb://` source URI with an unknown `sslmode`, such as
-  `verify_ca`, to be refused with every SQL backend and for `query:` sources. It
-  connected over plain HTTP and sent the password unencrypted.
 - **SQL:** Fixed reading from a `postgres://` source URI, which failed with
   `NoSuchModuleError` because SQLAlchemy only knows the `postgresql` name.
-- **SQL:** Fixed the ODBC connection string `--sql-backend adbcbridge` derives for a
-  password with a `}`, or with a `{` at its start, and for a user or database name
-  with a `}`. For PostgreSQL and CrateDB, a password with a `%` or a `+` is no
-  longer URL-decoded a second time.
-- **SQL:** Fixed the ODBC connection string `--sql-backend adbcbridge` derives from a
-  PostgreSQL or CrateDB URI to ask for TLS as libpq does; `arrow_odbc` derives the
-  same one. The driver's own default never asked for it, so the session went
-  unencrypted, and so did the password under cleartext authentication. The string
-  follows the URI's `sslmode`, then `PGSSLMODE`, then `prefer`. CrateDB's
-  `ssl=true`, and a `cratedb://` `sslmode` that asks for TLS, are `verify-full` with
-  the CAs its client checks the certificate with. Without `ca_cert` or
-  `REQUESTS_CA_BUNDLE` that is `sslrootcert=system`, which needs libpq 16 or later
-  under psqlodbc; with an older one, give `ca_cert`. libpq's parameters for TLS,
-  GSSAPI encryption and signing in, such as `sslrootcert`, `gssencmode` and
-  `channel_binding`, reach the driver's libpq, where they were dropped and the
-  session could go unencrypted. MySQL's TLS parameters and a CrateDB client
-  certificate are refused and need `--sql-odbc-uri`.
-
-  A mode in another case, such as `Require`, is sent in lower case. A mode outside
-  libpq's list is refused, where psqlodbc before 18.00.0007 read most such values as
-  `disable` and connected without TLS; a PostgreSQL source already failed on it in
-  reflection.
-- **SQL:** Fixed the ODBC connection string `--sql-backend adbcbridge` derives from a
-  PostgreSQL URI to honour a host and port in the query string. Several hosts, there
-  or before the path, are refused and need `--sql-odbc-uri`. For PostgreSQL and
-  CrateDB, the driver on Windows no longer changes newlines in text, and a user or
-  database name the driver would read as another is refused.
+- **SQL:** Fixed the ODBC connection string `--sql-backend adbcbridge` derives:
+  credentials are quoted as the driver reads them, PostgreSQL hosts, ports, TLS
+  and libpq sign-in options are honoured, and query parameters that would connect
+  elsewhere or request TLS or sign-in options the string cannot carry are refused.
+  Invalid `cratedb://` `sslmode` values and multiple PostgreSQL hosts are refused
+  before connecting, and `query:` sources no longer need the adbcBridge package.
 
 ### Security
 
@@ -203,8 +141,6 @@
 
 ### Changed
 
-- **Documentation:** Reworked the connector index pages with icon grids, categorized
-  sections, and direct links to each integration.
 - **Elasticsearch:** Honour write dispositions. `replace` deletes the index once
   per load package; `append` no longer clears it. A file-family load without
   `--incremental-strategy` appends instead of replacing the index, so add
@@ -1126,7 +1062,6 @@
 
 - **Dependencies:** Permitted installation of SQLAlchemy 2.0.
 - **Dependencies:** Relaxed package requirements across the board.
-- **Documentation:** Migrated from VitePress to Sphinx.
 - **Runtime:** Used tqdm progress bar instead of spinner.
 
 ## 2026/05/17 v0.0.0
@@ -1139,7 +1074,6 @@
 
 - **CI:** Validated on Python 3.14.
 - **dlt:** Turned off telemetry due to excessive requests.
-- **Documentation:** Trimmed README, copy editing.
 - **OCI:** Modernized `Dockerfile`.
 - **OCI:** Updated to Python 3.14 and Debian 13 "trixie".
 - **Packaging:** Modernized PyPI and OCI publishing.
