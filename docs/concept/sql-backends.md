@@ -163,7 +163,9 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
   needs {ref}`one that sorts by code point <incremental-loading-text-key>`, as with the
   other backends.
 - `--mask` hashes the text of a value, so a value that loads in another form than with
-  `pyarrow` masks to another hash.
+  `pyarrow` masks to another hash. An `interval` is text to a mask: `partial` keeps
+  pieces of it, and a date mask reads one such as `13:45:10` as a time today, where
+  both fail the run with `pyarrow`.
 - `--page-size` sets the largest number of rows in an Arrow batch. Batches of a table
   with wide columns have fewer.
 - `scd2` is rejected with this backend, and a `query:` source is read with
@@ -219,10 +221,9 @@ refused, even to the value the rest of the URI gives, as SQLAlchemy would reflec
 with it and the ODBC driver read without it: `user`, `password`, `dbname`,
 `options`, `service` or `hostaddr` for PostgreSQL, `username`, `password`,
 `jwt_token` or `servers` for CrateDB (except a `servers` that names the URI's own
-host and port, as the router adds for an IPv6 address), `user`, `password`, `db` or
-`init_command` for MySQL, `host`,
-`user`, `password`, `database`, `Authentication`, `odbc_connect` or `dsn` for SQL
-Server, and a few others. Give the user, password, host and database in the URI
+host and port, as omniload adds for an IPv6 address), `user`, `password`, `db` or
+`init_command` for MySQL, `host`, `user`, `password`, `database`, `Authentication`,
+`odbc_connect` or `dsn` for SQL Server, and a few others. Give the user, password, host and database in the URI
 itself, and anything else in the whole connection string with `--sql-odbc-uri`.
 
 A URI whose query string asks for TLS or a way of signing in that the string cannot
@@ -234,7 +235,8 @@ the `cert_file` and `key_file` of a CrateDB client certificate.
 For PostgreSQL and CrateDB:
 
 - TLS is asked for as libpq would ask for it. The URI's `sslmode` comes first, and
-  means what it means to libpq: `require` checks no certificate, and `verify-ca` no
+  means what it means to libpq: `require` checks the certificate only where libpq
+  finds a root certificate, such as the one in `sslrootcert`, and `verify-ca` checks no
   host name. A `cratedb://` URI is the exception. Its `require`, `verify-ca` and
   `verify-full` reach the CrateDB client as `ssl=true`, with which it checks both. So
   they, and a `crate://` URI's `ssl=true`, ask for `SSLmode=verify-full`, with the
