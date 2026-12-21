@@ -77,9 +77,9 @@ campaigns, days, and rows, also rows that were loaded before. Load the interval 
 without the limit to complete them.
 
 Plain files in a bucket cannot replace rows, so both tables
-[need `--full-refresh`](../../concept/incremental-loading.md#merge) there. `traffic_stats`
-replaces whole days, so it also needs it in Delta Lake, and does not load into MongoDB.
-`campaign_stats` replaces rows by primary key and loads into both.
+[need `--full-refresh`](../../concept/incremental-loading.md#merge) there, which keeps
+only the days of that load. `traffic_stats` replaces whole days, so it does not load into
+Delta Lake or MongoDB. `campaign_stats` replaces rows by primary key and loads into both.
 
 `campaign_stats` covers the campaigns that are active at the time of the load. The rows
 of a campaign that is paused or deleted later stay in the table, with the numbers of
