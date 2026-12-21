@@ -373,18 +373,24 @@ def test_a_cratedb_ssl_that_is_not_a_boolean_is_refused(ssl):
 
 
 @pytest.mark.parametrize(
-    ("sslmode", "ssl"),
+    ("sslmode", "ssl", "mode"),
     [
-        ("verify-full", "true"),
-        ("Verify-Full", "true"),
-        ("verify-ca", "true"),
-        ("require", "true"),
-        ("prefer", "false"),
-        ("disable", "false"),
+        ("verify-full", "true", "verify-full"),
+        ("Verify-Full", "true", "verify-full"),
+        # The dialect's client then checks the certificate and the host name.
+        ("verify-ca", "true", "verify-full"),
+        ("require", "true", "verify-full"),
+        ("prefer", "false", "prefer"),
+        ("disable", "false", "disable"),
     ],
 )
-def test_a_cratedb_uri_keeps_its_sslmode_through_the_router(monkeypatch, sslmode, ssl):
-    """The router turns `sslmode` into the dialect's `ssl`, which has no levels."""
+def test_a_cratedb_uri_keeps_its_sslmode_through_the_router(
+    monkeypatch, sslmode, ssl, mode
+):
+    """The router turns `sslmode` into the dialect's `ssl`, which has no levels.
+
+    The derived string checks what the dialect's client checks over HTTPS.
+    """
     seen = {}
 
     def sql_table(**kwargs):
@@ -405,8 +411,41 @@ def test_a_cratedb_uri_keeps_its_sslmode_through_the_router(monkeypatch, sslmode
 
     _stub_adbcbridge(monkeypatch, connect)
     list(_loader(engine, chunk_size=100).load_rows(seen["backend_kwargs"]))
-    assert f";SSLmode={sslmode.lower()};" in seen["connect"].pop("uri")
+    assert f";SSLmode={mode};" in seen["connect"].pop("uri")
     assert seen["connect"] == {"autocommit": True, "batch_size": 100}
+
+
+def test_a_cratedb_uri_that_asks_for_tls_checks_with_its_ca_cert():
+    """`require` turns into the dialect's `ssl=true`, which checks with `ca_cert`."""
+    seen = {}
+
+    def sql_table(**kwargs):
+        seen.update(kwargs)
+        return types.SimpleNamespace(max_table_nesting=None)
+
+    SqlSourceRouter(table_builder=sql_table).dlt_source(
+        uri="cratedb://u:p@db.example.org:4200/?sslmode=require&ca_cert=/ca.pem",
+        table="doc.t",
+        sql_backend="adbcbridge",
+    )
+    url = sqlalchemy.make_url(seen["credentials"].to_url())
+    derived = odbc_uri_from_url(url, **seen["backend_kwargs"])
+    assert ";SSLmode=verify-full;pqopt={sslrootcert='/ca.pem'};" in derived
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "crate://u@[2001:db8::1]:4200/?servers=%5B2001%3Adb8%3A%3A1%5D%3A4200",
+        "crate://u@[2001:db8::1]/?servers=%5B2001%3Adb8%3A%3A1%5D%3A4200",
+        "crate://u@db.example.org:4200/?servers=db.example.org%3A4200",
+    ],
+)
+def test_a_cratedb_servers_that_names_the_uri_s_own_address_is_not_refused(uri):
+    """For an IPv6 host the router adds it, in brackets, for the dialect."""
+    derived = odbc_uri_from_url(uri)
+    host = sqlalchemy.make_url(uri).host
+    assert derived.startswith(f"Driver={{PostgreSQL Unicode}};Server={host};Port=5432;")
 
 
 def test_newlines_reach_psqlodbc_unconverted():
@@ -467,6 +506,11 @@ def test_several_hosts_are_refused(uri):
         ("crate://u:p@h/?username=admin&password=other", "'password', 'username'"),
         ("crate://u:p@h/?jwt_token=t", "'jwt_token'"),
         ("crate://u:p@h/?servers=other:4200", "'servers'"),
+        ("crate://u:p@h:4200/?servers=h:4201", "'servers'"),
+        (
+            "crate://u@[2001:db8::1]:4200/?servers=%5B2001%3Adb8%3A%3A2%5D%3A4200",
+            "'servers'",
+        ),
         ("crate://u:p@h/?host=other&port=4201", "'host', 'port'"),
         ("mysql://u:p@h/d?user=admin&password=other", "'password', 'user'"),
         ("mysql://u:p@h/d?passwd=other&db=other", "'db', 'passwd'"),
@@ -480,6 +524,7 @@ def test_several_hosts_are_refused(uri):
         ("mysql+mysqlconnector://u:p@h/d?password1=other", "'password1'"),
         ("mysql+mysqlconnector://u:p@h/d?dns_srv=true", "'dns_srv'"),
         ("mysql+pymysql://u:p@h/d?named_pipe=true", "'named_pipe'"),
+        ("mysql://u:p@h/d?init_command=USE%20other", "'init_command'"),
         pytest.param(
             "mssql://u:p@h/d?odbc_connect=DSN%3Dother",
             "'odbc_connect'",

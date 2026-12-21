@@ -72,12 +72,14 @@ OVERRIDING_KEYWORDS: dict[str, tuple[str, ...]] = {
         "username",
     ),
     # Connector/Python's `password1` to `password3` are the factors of signing in, and
-    # `dns_srv` looks the host up. `named_pipe` connects to a local server on Windows.
+    # `dns_srv` looks the host up. `named_pipe` connects to a local server on Windows,
+    # and `init_command` can change the database or the role, as `options` can.
     "mysql": (
         "database",
         "db",
         "dns_srv",
         "host",
+        "init_command",
         "named_pipe",
         "option_files",
         "passwd",
@@ -176,6 +178,7 @@ def family_of_dialect(backend: str) -> str | None:
 
 
 def _family(url: URL, backend_name: str = "adbcbridge") -> str:
+    """The database family of a source URI, or a refusal that names the override."""
     backend = url.get_backend_name()
     family = family_of_dialect(backend)
     if family is None:
@@ -188,6 +191,7 @@ def _family(url: URL, backend_name: str = "adbcbridge") -> str:
 
 
 def _driver(family: str, url: URL) -> str:
+    """The ODBC driver for a family: the override, an mssql URI's own, or the default."""
     override = os.environ.get(f"OMNILOAD_ODBC_DRIVER_{family.upper()}")
     if override:
         return override
@@ -351,7 +355,8 @@ def _refuse_overriding_keywords(url: URL, family: str, backend_name: str) -> Non
     found = sorted(
         key
         for key in url.query
-        if key in OVERRIDING_KEYWORDS[family] or key.lower() in uncarried
+        if (key in OVERRIDING_KEYWORDS[family] or key.lower() in uncarried)
+        and not (family == "cratedb" and key == "servers" and _names_own_server(url))
     )
     if found:
         names = ", ".join(f"'{key}'" for key in found)
@@ -362,6 +367,16 @@ def _refuse_overriding_keywords(url: URL, family: str, backend_name: str) -> Non
             "and database in the URI itself, or pass the ODBC connection string "
             "explicitly with '--sql-odbc-uri'."
         )
+
+
+def _names_own_server(url: URL) -> bool:
+    """Whether a CrateDB ``servers`` names the URI's own host and port.
+
+    The router adds one for an IPv6 host, in brackets, which the dialect does not add
+    itself. It connects where the derived string does.
+    """
+    host = f"[{url.host}]" if ":" in (url.host or "") else url.host
+    return _query_value(url, "servers") == f"{host}:{url.port or CRATEDB_HTTP_PORT}"
 
 
 def _refuse_unprotected_keywords(url: URL, family: str, backend_name: str) -> None:
@@ -417,6 +432,7 @@ def _cratedb_root_certificate(url: URL, mode: str) -> str | None:
 
 
 def _query_value(url: URL, key: str) -> str | None:
+    """A query value, with the values of a repeated key joined by commas."""
     value = url.query.get(key)
     if value is None or isinstance(value, str):
         return value
@@ -429,16 +445,20 @@ def _sslmode(url: URL, sslmode: str | None = None) -> str:
 
     psqlodbc's own default is to never ask, and it reads no environment. A CrateDB URI
     may ask with ``ssl=true``, with which its client checks the certificate and the
-    host name: ``verify-full``. The client takes ``verify_ssl_cert`` from a URI as text,
-    which is true. As libpq does, a ``sslrootcert`` of ``system`` asks for
-    ``verify-full`` too. ``sslmode`` is the URI's own where the URL has lost it.
+    host name: ``verify-full``. So does the router for a ``cratedb://`` URI whose
+    ``sslmode`` asks for TLS, which ``sslmode`` here then carries. The client takes
+    ``verify_ssl_cert`` from a URI as text, which is true. A ``sslmode`` in a
+    ``crate://`` URI's own query decides what its dialect checks. As libpq does, a
+    ``sslrootcert`` of ``system`` asks for ``verify-full`` too.
     """
-    sslmode = sslmode or _query_value(url, "sslmode")
-    if sslmode:
+    query_mode = _query_value(url, "sslmode")
+    checked = url.get_backend_name() == "crate" and not query_mode and _cratedb_ssl(url)
+    sslmode = sslmode or query_mode
+    if sslmode and not checked:
         return known_sslmode(sslmode, "The source URI's 'sslmode'")
     environment = os.environ.get("PGSSLMODE")
     environment = known_sslmode(environment, "PGSSLMODE") if environment else None
-    if url.get_backend_name() == "crate" and _cratedb_ssl(url):
+    if checked:
         return "verify-full"
     root_certificate = _query_value(url, "sslrootcert")
     if (root_certificate or os.environ.get("PGSSLROOTCERT")) == "system":
@@ -505,6 +525,7 @@ _MISSING_DRIVER_MARKERS = (
 
 
 def looks_like_missing_driver(exc: BaseException) -> bool:
+    """Whether the driver manager's error says it could not load the driver."""
     text = str(exc)
     return any(marker in text for marker in _MISSING_DRIVER_MARKERS)
 

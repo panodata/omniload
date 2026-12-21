@@ -218,7 +218,9 @@ A URI whose query string sets the user, password, role, server or database is
 refused, even to the value the rest of the URI gives, as SQLAlchemy would reflect
 with it and the ODBC driver read without it: `user`, `password`, `dbname`,
 `options`, `service` or `hostaddr` for PostgreSQL, `username`, `password`,
-`jwt_token` or `servers` for CrateDB, `user`, `password` or `db` for MySQL, `host`,
+`jwt_token` or `servers` for CrateDB (except a `servers` that names the URI's own
+host and port, as the router adds for an IPv6 address), `user`, `password`, `db` or
+`init_command` for MySQL, `host`,
 `user`, `password`, `database`, `Authentication`, `odbc_connect` or `dsn` for SQL
 Server, and a few others. Give the user, password, host and database in the URI
 itself, and anything else in the whole connection string with `--sql-odbc-uri`.
@@ -231,13 +233,14 @@ the `cert_file` and `key_file` of a CrateDB client certificate.
 
 For PostgreSQL and CrateDB:
 
-- TLS is asked for as libpq would ask for it. The URI's `sslmode` comes first, that
-  of a `cratedb://` URI included. A `crate://` URI's `ssl=true` asks for
-  `SSLmode=verify-full`, as its client checks the certificate and the host name, with
-  the CAs in its `ca_cert`, else in `REQUESTS_CA_BUNDLE`, else the system's
-  (`sslrootcert=system`, which needs libpq 16 or later under the driver). Its
-  `verify_ssl_cert` reaches the client as text, which it takes as true. Without
-  either, the string takes `PGSSLMODE` from the environment, or else has
+- TLS is asked for as libpq would ask for it. The URI's `sslmode` comes first. A
+  CrateDB client over HTTPS checks the certificate and the host name, so a `crate://`
+  URI's `ssl=true`, and a `cratedb://` URI whose `sslmode` asks for TLS, ask for
+  `SSLmode=verify-full`, with the client's CAs: those in its `ca_cert`, else in
+  `REQUESTS_CA_BUNDLE`, else the system's (`sslrootcert=system`, which needs libpq 16
+  or later under the driver). Its `verify_ssl_cert` reaches the client as text,
+  which it takes as true. Without either, the string takes `PGSSLMODE` from the
+  environment, or else has
   `SSLmode=prefer`: TLS where the server offers it, or `verify-full` where
   `sslrootcert` is `system`, as in libpq. A mode goes to the driver in lower case,
   and one libpq does not know is refused, since psqlodbc before 18.00.0007 reads a
@@ -248,7 +251,8 @@ For PostgreSQL and CrateDB:
   psycopg's, in the driver's `pqopt`:
   `postgresql://u@host/db?sslmode=verify-full&sslrootcert=/ca.pem` gives
   `SSLmode=verify-full;pqopt={sslrootcert='/ca.pem'};`. A parameter that libpq does
-  not know fails the connection.
+  not know fails the connection. psqlodbc 16 passes at most 29 parameters to libpq,
+  its own six to ten included, and drops further ones without an error.
 - A host and port in a PostgreSQL URI's query string (`?host=db&port=6432`,
   `?host=db:6432`, or a socket directory) are where the driver connects. Several
   hosts, in the query string or before the path (`postgresql://u@a,b/db`), need
