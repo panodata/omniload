@@ -1164,35 +1164,46 @@ def _assemble_and_run(
             resolved_merge_strategies = strategies
         return resolved_merge_strategies
 
-    def refuse_ignored_merge_key(resource_name, disposition) -> None:
-        """Refuse a merge resource whose source-declared merge key is ignored or unsupported."""
-        if jr.full_refresh:
+    def full_refresh_drops_tables() -> bool:
+        """Return whether dlt's destination client drops tables for ``--full-refresh``."""
+        client_class = getattr(pipeline.destination, "client_class", None)
+        return callable(getattr(client_class, "drop_tables", None))
+
+    def refuse_ignored_merge_key(resource_name, disposition) -> str | None:
+        """Refuse a merge resource whose source-declared merge key is ignored, or
+        return the merge strategy the run will use when it is known."""
+        if jr.full_refresh and full_refresh_drops_tables():
             # The table is dropped before the load, so there is nothing for the
             # source-declared merge key to replace.
-            return
+            return None
         if not (callable(disposition) or _is_merge(disposition)):
-            return
+            return None
         strategies = table_merge_strategies()
         strategy = (
             disposition["strategy"]
             if isinstance(disposition, dict) and disposition.get("strategy")
             else (strategies[0] if strategies else None)
         )
+        # Custom sinks such as MongoDB do not implement drop_tables, so a full
+        # refresh does not lift the refusal there.
+        full_refresh_hint = (
+            ", or '--full-refresh' to drop and reload the table"
+            if full_refresh_drops_tables()
+            else ""
+        )
         if strategy in ("upsert", "insert-only"):
             raise ValidationError(
                 f"The '{factory.destination_scheme}' destination uses the '{strategy}' "
                 f"merge strategy for resource '{resource_name}', which ignores the merge "
                 "key declared by the source. Use a destination or table format that "
-                "supports the 'delete-insert' merge strategy, or '--full-refresh' to "
-                "drop and reload the table."
+                f"supports the 'delete-insert' merge strategy{full_refresh_hint}."
             )
         if strategies and strategy is not None and strategy not in strategies:
             raise ValidationError(
                 f"The '{factory.destination_scheme}' destination does not support the "
                 f"'{strategy}' merge strategy declared by resource '{resource_name}'. "
                 f"Supported merge strategies for this table: {', '.join(strategies)}. "
-                "Use a destination or table format that supports it, or '--full-refresh' "
-                "to drop and reload the table."
+                f"Use a destination or table format that supports it{full_refresh_hint}."
             )
         if (
             not strategies
@@ -1203,9 +1214,9 @@ def _assemble_and_run(
                 f"The '{factory.destination_scheme}' destination has no merge strategy "
                 f"for this table, so it cannot use the merge key declared by resource "
                 f"'{resource_name}'. Use a destination or table format that supports the "
-                "'delete-insert' merge strategy, or '--full-refresh' to drop and reload "
-                "the table."
+                f"'delete-insert' merge strategy{full_refresh_hint}."
             )
+        return strategy
 
     if jr.dry_run:
         # Building `dlt_source` may connect or read credentials, so a source whose
@@ -1295,7 +1306,20 @@ def _assemble_and_run(
             return
         if not _has_merge_key(x):
             return
-        refuse_ignored_merge_key(getattr(x, "name", repr(x)), disposition)
+        strategy = refuse_ignored_merge_key(getattr(x, "name", repr(x)), disposition)
+        # dlt reuses a table's persisted x-merge-strategy when a run names none,
+        # so pin the source-declared merge resource to the validated default.
+        if (
+            strategy is not None
+            and write_disposition is None
+            and (
+                disposition == "merge"
+                or (isinstance(disposition, dict) and not disposition.get("strategy"))
+            )
+        ):
+            x.apply_hints(
+                write_disposition={"disposition": "merge", "strategy": strategy}
+            )
 
     resource.for_each(dlt_source, check_source_merge_key)
 

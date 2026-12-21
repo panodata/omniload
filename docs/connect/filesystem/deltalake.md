@@ -263,7 +263,8 @@ batch size.
   destinations and MongoDB likewise refuse these resources because they have no
   merge strategy for the table. Use a destination or table format that supports
   the `delete-insert` merge strategy, or `--full-refresh` to drop and reload the
-  table.
+  table where the destination supports dropping tables. MongoDB does not, so
+  `--full-refresh` does not lift the refusal there.
 
 [Delta Lake]: https://delta.io/
 [`polars.scan_delta`]: https://docs.pola.rs/api/python/stable/reference/api/polars.scan_delta.html

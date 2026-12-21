@@ -599,11 +599,58 @@ def test_destination_without_merge_strategy_rejects_a_source_declared_merge_key(
     )
     with pytest.raises(ValidationError) as exc:
         _run_stub_source(tmp_path, monkeypatch, source, dest_uri, dry_run=dry_run)
+    full_refresh_hint = (
+        ", or '--full-refresh' to drop and reload the table"
+        if dest_scheme == "s3"
+        else ""
+    )
     assert str(exc.value) == (
         f"The '{dest_scheme}' destination has no merge strategy for this table, so it "
         "cannot use the merge key declared by resource 'events'. Use a destination or "
-        "table format that supports the 'delete-insert' merge strategy, or "
-        "'--full-refresh' to drop and reload the table."
+        "table format that supports the 'delete-insert' merge strategy"
+        f"{full_refresh_hint}."
+    )
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_mongodb_full_refresh_does_not_bypass_a_source_declared_merge_key(
+    tmp_path, monkeypatch, dry_run
+):
+    source = _SourceWithDeclaredMergeKey(
+        [{"id": 1, "day": "2024-01-01", "name": "old"}]
+    )
+    with pytest.raises(ValidationError) as exc:
+        _run_stub_source(
+            tmp_path,
+            monkeypatch,
+            source,
+            "mongodb://localhost:27017",
+            dry_run=dry_run,
+            full_refresh=True,
+        )
+    assert str(exc.value) == (
+        "The 'mongodb' destination has no merge strategy for this table, so it "
+        "cannot use the merge key declared by resource 'events'. Use a destination or "
+        "table format that supports the 'delete-insert' merge strategy."
+    )
+
+
+def test_object_storage_full_refresh_dry_run_accepts_a_source_declared_merge_key(
+    tmp_path, monkeypatch
+):
+    source = _SourceWithDeclaredMergeKey(
+        [{"id": 1, "day": "2024-01-01", "name": "old"}]
+    )
+    assert (
+        _run_stub_source(
+            tmp_path,
+            monkeypatch,
+            source,
+            "s3://bucket/lake",
+            dry_run=True,
+            full_refresh=True,
+        )
+        is None
     )
 
 
@@ -658,3 +705,48 @@ def test_delta_full_refresh_dry_run_accepts_a_source_declared_merge_key(
         )
         is None
     )
+
+
+class _SourceWithPrimaryKey:
+    """A source-owned merge resource with only a primary key."""
+
+    def __init__(self, rows):
+        self.rows = rows
+
+    def handles_incrementality(self) -> bool:
+        return False
+
+    def dlt_source(self, uri, table, **kwargs):
+        import dlt
+
+        rows = list(self.rows)
+
+        @dlt.resource(name="events", write_disposition="merge", primary_key="id")
+        def events():
+            yield from rows
+
+        return events()
+
+
+def test_source_declared_merge_key_overrides_a_persisted_upsert_strategy(
+    tmp_path, monkeypatch
+):
+    import duckdb
+
+    dest_uri = f"duckdb:///{tmp_path / 'warehouse.duckdb'}"
+    first = _SourceWithPrimaryKey(
+        [
+            {"id": 1, "day": "2024-01-01", "name": "old"},
+            {"id": 2, "day": "2024-01-01", "name": "other"},
+        ]
+    )
+    _run_stub_source(
+        tmp_path, monkeypatch, first, dest_uri, incremental_strategy="upsert"
+    )
+    second = _SourceWithDeclaredMergeKey(
+        [{"id": 3, "day": "2024-01-01", "name": "new"}]
+    )
+    _run_stub_source(tmp_path, monkeypatch, second, dest_uri)
+    with duckdb.connect(str(tmp_path / "warehouse.duckdb")) as conn:
+        rows = conn.sql("select id, name from out.events order by id").fetchall()
+    assert rows == [(3, "new")]
