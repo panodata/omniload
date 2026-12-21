@@ -66,8 +66,10 @@
   `campaign_stats` kept the old numbers. AppLovin MAX `user_ad_revenue`, AppsFlyer
   `campaigns` and `creatives`, Facebook Ads `facebook_insights`, and Indeed
   `traffic_stats` lost unchanged rows of that day. To repair earlier days, load them
-  again with `--interval-start` and `--interval-end`. Files in a bucket and loads
-  with `--yield-limit` behave as before.
+  again with `--interval-start` and `--interval-end`. `claude_code_usage` and `custom:`
+  exclude the end, so set it one day later. Plain files in a bucket behave as before. A
+  load with `--yield-limit` can leave days incomplete, also days that were complete
+  before.
 - **Core:** Handle bracketed IPv6 literal hosts when rebuilding URLs and connection
   strings for InfluxDB, Elasticsearch, DynamoDB, CrateDB, rsync, and Databricks
   OAuth. rsync and IBM MQ over mq-bridge also accept IPv6 literals in their URIs

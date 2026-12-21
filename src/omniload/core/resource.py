@@ -60,7 +60,8 @@ def loads_newest_rows_again(resource: DltResource) -> Incremental | None:
 
     dlt drops the rows at the last cursor value that it has seen in the run before. A
     report by date sets an empty primary key on its incremental to load them again,
-    because the numbers of a day change while its date does not.
+    because the numbers of a day change while its date does not. Only an incremental
+    that is the default of a parameter is found, not one passed as an argument.
     """
     function = resource._pipe.gen
     if not callable(function):
