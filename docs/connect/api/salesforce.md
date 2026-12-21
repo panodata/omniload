@@ -49,22 +49,22 @@ Salesforce source allows ingesting the following objects into separate tables:
 
 | Table | PK | Inc Key | Inc Strategy | Details |
 |-------|----|---------|--------------|---------|
-| `user` | - | - | replace | Refers to an individual who has access to a Salesforce org or instance. |
-| `user_role` | - | - | replace | A standard object that represents a role within the organization's hierarchy.|
-| `opportunity` | id | last_timestamp | merge | Represents a sales opportunity for a specific account or contact. |
-| `opportunity_line_item` | id | last_timestamp | merge | Represents individual line items or products associated with an Opportunity. |
-| `opportunity_contact_role` | id | last_timestamp | merge | Represents the association between an Opportunity and a Contact. |
-| `account` | id | last_timestamp | merge | Individual or organization that interacts with your business. |
-| `contact`  | id | - | replace | An individual person associated with an account or organization. |
-| `lead`  | id | - | replace | Prospective customer/individual/org. that has shown interest in a company's products/services. |
-| `campaign`  | id | - | replace | Marketing initiative or project designed to achieve specific goals, such as generating leads. |
-| `campaign_member`  | id | last_timestamp | merge  | Association between a Contact or Lead and a Campaign. |
-|  `product`  | id | - | replace  | For managing and organizing your product-related data within the Salesforce ecosystem. |
-|  `pricebook`   | id | - | replace  | Used to manage product pricing and create price books. |
-|  `pricebook_entry`   | id | - | replace  | Represents a specific price for a product in a price book. |
-|  `task`   | id | last_timestamp | merge | Used to track and manage various activities and tasks within the Salesforce platform.  |
-|  `event`   | id | last_timestamp | merge | Used to track and manage calendar-based events, such as meetings, appointments, or calls. |
-|  `custom:<custom_object_name>`   | - | - | replace | Track and store data that’s unique to your organization. For more information about custom objects in Salesforce, read [here](https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_custom_objects.htm)|
+| `user` | id | SystemModstamp | merge | Refers to an individual who has access to a Salesforce org or instance. |
+| `user_role` | id | - | replace | A standard object that represents a role within the organization's hierarchy. Replaced on every run because `UserRole` has no `IsDeleted` field.|
+| `opportunity` | id | SystemModstamp | merge | Represents a sales opportunity for a specific account or contact. |
+| `opportunity_line_item` | id | SystemModstamp | merge | Represents individual line items or products associated with an Opportunity. |
+| `opportunity_contact_role` | id | SystemModstamp | merge | Represents the association between an Opportunity and a Contact. |
+| `account` | id | SystemModstamp | merge | Individual or organization that interacts with your business. |
+| `contact` | id | SystemModstamp | merge | An individual person associated with an account or organization. |
+| `lead` | id | SystemModstamp | merge | Prospective customer/individual/org. that has shown interest in a company's products/services. |
+| `campaign` | id | SystemModstamp | merge | Marketing initiative or project designed to achieve specific goals, such as generating leads. |
+| `campaign_member` | id | SystemModstamp | merge | Association between a Contact or Lead and a Campaign. |
+| `product` | id | SystemModstamp | merge | For managing and organizing your product-related data within the Salesforce ecosystem. |
+| `pricebook` | id | SystemModstamp | merge | Used to manage product pricing and create price books. |
+| `pricebook_entry` | id | SystemModstamp | merge | Represents a specific price for a product in a price book. |
+| `task` | id | SystemModstamp | merge | Used to track and manage various activities and tasks within the Salesforce platform. |
+| `event` | id | SystemModstamp | merge | Used to track and manage calendar-based events, such as meetings, appointments, or calls. |
+| `custom:<custom_object_name>` | id | SystemModstamp | merge | Track and store data that’s unique to your organization. Requires a `SystemModstamp` field. For more information about custom objects in Salesforce, read [here](https://developer.salesforce.com/docs/atlas.en-us.object_reference.meta/object_reference/sforce_api_objects_custom_objects.htm)|
 
 Use these as `--source-table` parameters in the `omniload ingest` command.
 
@@ -87,6 +87,14 @@ omniload ingest \
   --dest-table "public.my_community"
 ```
 
-:::{warning}
-Salesforce API limits may affect the frequency and volume of data ingestion. Incremental loading is supported for objects with the `SystemModstamp` field, but some objects may require full-refresh loads. This is indicated by `mode` in the tables above. Tables with mode `replace` don't support incremental loads, while the ones with `merge` do.
+## Incremental Loading
+
+Salesforce loads records with Bulk API 2.0. Tables with a `SystemModstamp` field merge on `id` and load changed records incrementally; `user_role` has no `IsDeleted` field, so it replaces its table on every run. omniload defers table reflection until extraction, so a `custom:` object must have a `SystemModstamp` field.
+
+Use `--interval-start` and `--interval-end` to bound an interval; an interval without a start loads from the beginning. On the first run, an interval without an end loads from the start through the current time; on later runs the saved cursor takes over, and `--interval-start` alone does not rewind it. Passing `--interval-end` as well re-reads the bounded interval and leaves the saved cursor unchanged.
+
+Records deleted in Salesforce are removed from the destination on merge while they remain in Salesforce's recycle bin, for 15 days; a record purged between two runs stays in the destination. Records deleted on their own that skip the recycle bin, such as `OpportunityLineItem`, are also not seen. Formula fields can change without `SystemModstamp` moving, so an incremental load keeps their old value. Destinations that cannot merge, such as Elasticsearch and Turso, refuse these tables. On append-only destinations such as `csv://`, deleted records are written as rows with `is_deleted` set to true rather than removing rows.
+
+:::{note}
+Column types come from the sObject description. Upgrading from an earlier version changes table columns, adds primary keys to every table and changes `account` to track `SystemModstamp`. Existing tables need one `--full-refresh` run.
 :::

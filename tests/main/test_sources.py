@@ -12,6 +12,7 @@ from dlt.sources.credentials import ConnectionStringCredentials
 
 import omniload.source.adjust.adapter
 from omniload.core.router import SqlSourceRouter
+from omniload.error import ValidationError
 from omniload.source.adjust.api import AdjustSource
 from omniload.source.couchbase.api import CouchbaseSource
 from omniload.source.fluxx.api import FluxxSource
@@ -430,6 +431,46 @@ def test_spanner_callback_loads_credentials_for_each_connection(
     assert isinstance(first["credentials"], Credentials)
     assert isinstance(second["credentials"], Credentials)
     assert first["credentials"] is not second["credentials"]
+
+
+@pytest.mark.parametrize("table", ["doc.widgets", "query:SELECT 1 AS id"])
+@pytest.mark.parametrize("sslmode", ["verify_ca", "on", "true", "require,disable"])
+def test_a_cratedb_sslmode_that_is_none_is_refused(table, sslmode):
+    """It would turn TLS off, and reflection would send the password in plaintext."""
+
+    def sql_table(**kwargs):
+        raise AssertionError("the source was built")
+
+    with pytest.raises(ValidationError, match="source URI's 'sslmode'"):
+        SqlSourceRouter(table_builder=sql_table).dlt_source(
+            f"cratedb://u:p@localhost:4200/?sslmode={sslmode}", table
+        )
+
+
+@pytest.mark.parametrize("table", ["doc.widgets", "query:SELECT 1 AS id"])
+@pytest.mark.parametrize(
+    ("sslmode", "ssl"),
+    [
+        ("disable", "false"),
+        ("allow", "false"),
+        ("prefer", "false"),
+        ("require", "true"),
+        ("verify-ca", "true"),
+        ("VERIFY-FULL", "true"),
+    ],
+)
+def test_a_cratedb_sslmode_turns_tls_on_from_require(table, sslmode, ssl):
+    """CrateDB's HTTP client cannot negotiate, so `allow` and `prefer` stay without."""
+    captured = []
+
+    def sql_table(credentials: ConnectionStringCredentials, **kwargs):
+        captured.append(credentials.to_url().query)
+        return dlt.resource()
+
+    SqlSourceRouter(table_builder=sql_table).dlt_source(
+        f"cratedb://u:p@localhost:4200/?sslmode={sslmode}", table
+    )
+    assert captured == [{"ssl": ssl}]
 
 
 @pytest.mark.parametrize("table", ["public.widgets", "query:SELECT 1 AS id"])
