@@ -346,8 +346,8 @@ class SqlSourceRouter:
 
             engine_adapter_callback = eng_callback
 
-        # The `sslmode` of a `cratedb://` URI, which the ODBC backends ask the
-        # driver for, where the rewrite below leaves the dialect only on or off.
+        # The `sslmode` of a `cratedb://` URI, from which the ODBC backends derive
+        # the driver's, where the rewrite below leaves the dialect only on or off.
         cratedb_sslmode: str | None = None
         if uri.startswith("cratedb://"):
             # CrateDB's SQLAlchemy dialect uses the `crate://` protocol scheme,

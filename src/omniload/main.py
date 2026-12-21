@@ -257,7 +257,8 @@ def ingest(
             "backends, e.g. "
             "'Driver={PostgreSQL Unicode};Server=host;Port=5432;Database=db;"
             "Uid=u;Pwd=p;'. For PostgreSQL and CrateDB, add 'SSLmode=prefer;' and "
-            "'LFConversion=0;'. Derived from the source URI when omitted "
+            "'LFConversion=0;', and for 'arrow_odbc' also 'MaxVarcharSize' and "
+            "'MaxLongVarcharSize'. Derived from the source URI when omitted "
             "(PostgreSQL, SQL Server, CrateDB, MySQL)",
             envvar=["SQL_ODBC_URI", "OMNILOAD_SQL_ODBC_URI"],
         ),
