@@ -147,6 +147,11 @@
   the ID list in the path. Paginated endpoints no longer send `limit` unless the
   API documents it, while still following the next-page cursor; `members` and
   `roles` refuse an interval instead of ignoring it.
+- **SQL:** Fixed large numbers loading as other numbers with the default `pyarrow`
+  backend, from columns without a declared precision, such as a PostgreSQL
+  `NUMERIC` or an Oracle `NUMBER`, and from text loaded as `decimal`. A number
+  with more digits before the decimal point than the destination type holds now
+  fails the read, naming the column and how to load it as text.
 - **SQL:** Fixed reading from a `postgres://` source URI, which failed with
   `NoSuchModuleError` because SQLAlchemy only knows the `postgresql` name.
 - **SQL:** Fixed the ODBC connection string `--sql-backend adbcbridge` derives:

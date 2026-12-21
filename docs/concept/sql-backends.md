@@ -20,6 +20,30 @@ work the same way for all of them, and the `append` and `merge` strategies keep
 their cursor state as usual. `arrow_odbc` refuses some types of column as the
 `--incremental-key`, whatever the strategy, as its section says.
 
+## Large decimals
+
+A decimal column that declares no precision, such as a PostgreSQL `NUMERIC` or an Oracle
+`NUMBER`, loads with the default precision of the destination. For most destinations,
+DuckDB and PostgreSQL among them, that is `DECIMAL(38, 9)`: 29 digits before the decimal
+point and 9 after it. The same goes for a text column loaded with
+`--columns "amount:decimal"`.
+
+A number with more digits fails the load with the `pyarrow` and `sqlalchemy` backends.
+Load its column as text to keep every digit:
+
+```shell
+omniload ingest \
+    --source-uri 'postgresql://user:password@localhost:5432/shop' \
+    --source-table 'public.transfers' \
+    --dest-uri 'duckdb:///warehouse.duckdb' \
+    --dest-table 'shop.transfers' \
+    --sql-backend sqlalchemy \
+    --columns 'amount:text'
+```
+
+If the destination table exists, add `--full-refresh`, since the type of its column
+changes.
+
 ## `adbcbridge`: ADBC over ODBC
 
 ```shell
