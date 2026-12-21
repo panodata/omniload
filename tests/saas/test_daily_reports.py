@@ -15,6 +15,7 @@ from facebook_business.adobjects.adsinsights import AdsInsights
 from requests.adapters import HTTPAdapter
 
 from omniload import run_ingest
+from omniload.error import ValidationError
 from omniload.source.appsflyer.adapter import DIMENSION_RESPONSE_MAPPING
 
 # AppLovin MAX loads reports up to yesterday.
@@ -96,32 +97,22 @@ class FakeReports:
         return reports
 
 
-REPORTS = pytest.mark.parametrize(
-    "uri, table, name, clicks",
-    [
-        (
-            "anthropic://?api_key=key",
-            "claude_code_usage",
-            "actor_id",
-            "num_sessions",
-        ),
-        (
-            "applovinmax://?api_key=key",
-            "user_ad_revenue:app",
-            "name",
-            "clicks",
-        ),
-        ("appsflyer://?api_key=key", "campaigns", "campaign", "clicks"),
-        ("appsflyer://?api_key=key", "creatives", "campaign", "clicks"),
-        ("appsflyer://?api_key=key", "custom:c:clicks", "campaign", "clicks"),
-        (
-            "facebookads://?access_token=token&account_id=1",
-            "facebook_insights",
-            "ad_id",
-            "clicks",
-        ),
-    ],
-)
+# Source URI, source table, and the columns of the name and the clicks.
+MERGED_BY_PRIMARY_KEY = [
+    ("anthropic://?api_key=key", "claude_code_usage", "actor_id", "num_sessions"),
+    ("appsflyer://?api_key=key", "custom:c:clicks", "campaign", "clicks"),
+]
+MERGED_BY_DAY = [
+    ("applovinmax://?api_key=key", "user_ad_revenue:app", "name", "clicks"),
+    ("appsflyer://?api_key=key", "campaigns", "campaign", "clicks"),
+    ("appsflyer://?api_key=key", "creatives", "campaign", "clicks"),
+    (
+        "facebookads://?access_token=token&account_id=1",
+        "facebook_insights",
+        "ad_id",
+        "clicks",
+    ),
+]
 
 
 @pytest.fixture
@@ -134,7 +125,9 @@ def reports(monkeypatch, tmp_path) -> FakeReports:
     return fake
 
 
-@REPORTS
+@pytest.mark.parametrize(
+    "uri, table, name, clicks", [*MERGED_BY_PRIMARY_KEY, *MERGED_BY_DAY]
+)
 def test_second_load_updates_the_newest_day(
     reports, tmp_path, uri, table, name, clicks
 ):
@@ -157,7 +150,7 @@ def test_second_load_updates_the_newest_day(
         assert rows == list(numbers.items())
 
 
-@REPORTS
+@pytest.mark.parametrize("uri, table, name, clicks", MERGED_BY_PRIMARY_KEY)
 def test_second_load_does_not_repeat_the_newest_day_in_a_bucket(
     reports, bucket, tmp_path, uri, table, name, clicks
 ):
@@ -179,35 +172,42 @@ def test_second_load_does_not_repeat_the_newest_day_in_a_bucket(
         assert rows == list(reports.clicks.items())
 
 
+@pytest.mark.parametrize("uri, table, _name, _clicks", MERGED_BY_DAY)
+def test_bucket_refuses_a_table_merged_by_day(
+    reports, bucket, tmp_path, uri, table, _name, _clicks
+):
+    """dlt cannot replace a day in the files of a bucket."""
+    reports.clicks = {"one": 1}
+
+    with pytest.raises(ValidationError, match="has no merge strategy for this table"):
+        run_ingest(
+            source_uri=uri,
+            source_table=table,
+            dest_uri="s3://?access_key_id=key&secret_access_key=secret",
+            dest_table="bucket/daily",
+            interval_start=pendulum.parse(NEWEST),
+            pipelines_dir=str(tmp_path / "pipelines"),
+        )
+    assert not bucket.exists()
+
+
 @pytest.mark.parametrize(
-    "uri, table, name, clicks, primary_key",
+    "primary_key, expected",
     [
         # The key of the table.
-        (
-            "anthropic://?api_key=key",
-            "claude_code_usage",
-            "actor_id",
-            "num_sessions",
-            None,
-        ),
-        # The key of the load.
-        (
-            "appsflyer://?api_key=key",
-            "campaigns",
-            "campaign",
-            "clicks",
-            ["campaign", "install_time"],
-        ),
+        (None, [("one", 1), ("two", 2)]),
+        # The key of the load. It includes the number, so a changed row is a new one.
+        (["actor_id", "num_sessions"], [("one", 1), ("one", 9), ("two", 2)]),
     ],
 )
 def test_primary_key_identifies_seen_rows_in_a_bucket(
-    reports, bucket, tmp_path, uri, table, name, clicks, primary_key
+    reports, bucket, tmp_path, primary_key, expected
 ):
     """A row with a known key is not added again, also when its numbers changed."""
     for reports.clicks in ({"one": 1}, {"one": 9, "two": 2}):
         run_ingest(
-            source_uri=uri,
-            source_table=table,
+            source_uri="anthropic://?api_key=key",
+            source_table="claude_code_usage",
             dest_uri="s3://?access_key_id=key&secret_access_key=secret",
             dest_table="bucket/daily",
             interval_start=pendulum.parse(NEWEST),
@@ -216,9 +216,9 @@ def test_primary_key_identifies_seen_rows_in_a_bucket(
         )
 
     rows = duckdb.execute(
-        f"SELECT {name}, {clicks} FROM read_parquet('{bucket}/**/daily/*') ORDER BY ALL"  # noqa: S608
+        f"SELECT actor_id, num_sessions FROM read_parquet('{bucket}/**/daily/*') ORDER BY ALL"  # noqa: S608
     ).fetchall()
-    assert rows == [("one", 1), ("two", 2)]
+    assert rows == expected
 
 
 def test_loads_with_a_yield_limit_advance(reports, tmp_path):

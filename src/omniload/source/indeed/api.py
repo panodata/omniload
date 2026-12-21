@@ -16,6 +16,10 @@ class IndeedSource:
             return table
         return None
 
+    def merge_key_equals_primary_key(self, uri: str, table: str) -> bool:
+        """Return whether the merge key of the selected resource is its primary key."""
+        return table == "campaign_stats"
+
     def dlt_source(self, uri: str, table: str, **kwargs):
         parsed_uri = urlparse(uri)
         params = parse_qs(parsed_uri.query)

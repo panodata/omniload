@@ -27,5 +27,9 @@ class MongoDBDestination:
             "table_name": parsed_table.table,
         }
 
+    def replaces_by_primary_key(self) -> bool:
+        """Return ``True``: a merge replaces the documents with the same primary key."""
+        return True
+
     def post_load(self):
         pass

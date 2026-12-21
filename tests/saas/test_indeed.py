@@ -4,6 +4,7 @@ import csv
 import io
 import json
 from dataclasses import dataclass, field
+from pathlib import Path
 from threading import Barrier
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
@@ -11,12 +12,14 @@ from urllib.parse import parse_qs, urlparse
 import dlt
 import duckdb
 import pendulum
+import polars as pl
 import pytest
 import requests
 from dlt.pipeline.exceptions import PipelineStepFailed
 from requests.adapters import HTTPAdapter
 
 from omniload import run_ingest
+from omniload.error import ValidationError
 from omniload.source.indeed.api import IndeedSource
 from omniload.target.mongodb import MongoDBDestination
 
@@ -24,6 +27,15 @@ INDEED_URI = "indeed://?client_id=id&client_secret=secret&employer_id=1"
 TODAY, NEWEST, OLDER, OLDEST = (
     pendulum.now("UTC").subtract(days=days).to_date_string() for days in (0, 1, 2, 5)
 )
+
+
+def destination_uri(scheme: str, directory: Path) -> str:
+    """Return the URI of a destination. Only Delta Lake is loaded into."""
+    return {
+        "s3": "s3://?access_key_id=key&secret_access_key=secret",
+        "file+delta": (directory / "lake").as_uri().replace("file:", "file+delta:"),
+        "mongodb": "mongodb://localhost",
+    }[scheme]
 
 
 @dataclass
@@ -226,33 +238,72 @@ def test_campaign_stats_refreshes_the_newest_day_in_a_custom_sink(
     assert loaded == [[("a", 1)], [("a", 9)]]
 
 
-@pytest.mark.parametrize("table", ["campaign_stats", "traffic_stats"])
-def test_second_load_does_not_repeat_the_newest_day_in_a_bucket(
-    monkeypatch, bucket, tmp_path, table
-):
-    """dlt appends to files in a bucket, so rows it has seen must not load again."""
-    monkeypatch.setattr(
-        "omniload.source.indeed.helpers.time", SimpleNamespace(sleep=lambda _: None)
-    )
-    indeed = FakeIndeed(
-        stats={"a": {NEWEST: 1}, "b": {NEWEST: 2}},
-        traffic={NEWEST: {"a": 1, "b": 2}},
-    )
+def test_campaign_stats_refreshes_the_newest_day_in_delta_lake(monkeypatch, tmp_path):
+    """Delta Lake ignores the merge key, which equals the primary key."""
+    indeed = FakeIndeed(stats={"active": {NEWEST: 1}, "paused": {NEWEST: 2}})
     monkeypatch.setattr(HTTPAdapter, "send", indeed.send)
 
-    for _ in range(2):
+    for stats in (indeed.stats, {"active": {NEWEST: 9, TODAY: 3}}):
+        indeed.stats = stats
+        run_ingest(
+            source_uri=INDEED_URI,
+            source_table="campaign_stats",
+            dest_uri=destination_uri("file+delta", tmp_path),
+            dest_table="indeed.campaign_stats",
+            pipelines_dir=str(tmp_path / "pipelines"),
+        )
+
+    table = pl.read_delta(str(tmp_path / "lake" / "indeed" / "campaign_stats"))
+    assert sorted(table.select("campaign_id", "date", "clicks").rows()) == [
+        ("active", NEWEST, 9),
+        ("active", TODAY, 3),
+        ("paused", NEWEST, 2),
+    ]
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+@pytest.mark.parametrize(
+    "scheme, table, options",
+    [
+        ("s3", "traffic_stats", {}),
+        ("s3", "campaign_stats", {}),
+        ("file+delta", "traffic_stats", {}),
+        ("mongodb", "traffic_stats", {}),
+        # The merge key no longer equals the primary key.
+        ("file+delta", "campaign_stats", {"primary_key": ["campaignId"]}),
+        ("mongodb", "campaign_stats", {"primary_key": ["campaignId"]}),
+    ],
+)
+def test_merge_key_is_refused_where_it_is_ignored(
+    monkeypatch, tmp_path, scheme, table, options, dry_run
+):
+    """Only a merge key equal to the primary key can be ignored, and not in a bucket."""
+    monkeypatch.setattr(HTTPAdapter, "send", FakeIndeed().send)
+
+    with pytest.raises(ValidationError, match="merge key declared by"):
         run_ingest(
             source_uri=INDEED_URI,
             source_table=table,
-            dest_uri="s3://?access_key_id=key&secret_access_key=secret",
-            dest_table="bucket/daily",
+            dest_uri=destination_uri(scheme, tmp_path),
+            dest_table="bucket/daily" if scheme == "s3" else "indeed.daily",
             interval_start=pendulum.parse(NEWEST),
             pipelines_dir=str(tmp_path / "pipelines"),
+            dry_run=dry_run,
+            **options,
         )
-        rows = duckdb.execute(
-            f"SELECT clicks::BIGINT FROM read_parquet('{bucket}/**/daily/*') ORDER BY ALL"  # noqa: S608
-        ).fetchall()
-        assert rows == [(1,), (2,)]
+
+
+@pytest.mark.parametrize("scheme", ["file+delta", "mongodb"])
+def test_dry_run_accepts_campaign_stats(tmp_path, scheme):
+    """As a load does, where rows are replaced by primary key."""
+    run_ingest(
+        source_uri=INDEED_URI,
+        source_table="campaign_stats",
+        dest_uri=destination_uri(scheme, tmp_path),
+        dest_table="indeed.daily",
+        pipelines_dir=str(tmp_path / "pipelines"),
+        dry_run=True,
+    )
 
 
 @pytest.mark.parametrize("stored_merge_key", ["Date", None])

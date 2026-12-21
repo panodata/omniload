@@ -534,12 +534,12 @@ def test_delta_dry_run_refuses_indeed_merge_key_without_connecting(
         "dlt_source",
         mock.MagicMock(side_effect=AssertionError("source must not be constructed")),
     )
-    with pytest.raises(ValidationError, match="resource 'campaign_stats'"):
+    with pytest.raises(ValidationError, match="resource 'traffic_stats'"):
         run_ingest(
             source_uri="indeed://?client_id=a&client_secret=b&employer_id=c",
-            source_table="campaign_stats",
+            source_table="traffic_stats",
             dest_uri=_local_delta_uri(tmp_path / "lake"),
-            dest_table="out.campaign_stats",
+            dest_table="out.traffic_stats",
             dry_run=True,
             progress="log",
         )
@@ -570,11 +570,14 @@ def test_delta_dry_run_allows_an_adjust_resource_without_a_merge_key(
     )
 
 
+@pytest.mark.parametrize("merge_key", ["day", "id"])
 def test_delta_rejects_an_unsupported_source_declared_merge_strategy(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, merge_key
 ):
+    """Also with a merge key that equals the primary key."""
     source = _SourceWithDeclaredMergeKey(
         [{"id": 1, "day": "2024-01-01", "name": "old"}],
+        merge_key=merge_key,
         write_disposition={"disposition": "merge", "strategy": "delete-insert"},
     )
     with pytest.raises(ValidationError) as exc:
@@ -756,3 +759,18 @@ def test_source_declared_merge_key_overrides_a_persisted_upsert_strategy(
     with duckdb.connect(str(tmp_path / "warehouse.duckdb")) as conn:
         rows = conn.sql("select id, name from out.events order by id").fetchall()
     assert rows == [(3, "new")]
+
+
+def test_delta_rejects_insert_only_with_a_merge_key_equal_to_the_primary_key(
+    tmp_path, monkeypatch
+):
+    """`insert-only` matches on the primary key, but leaves the old row in place."""
+    source = _SourceWithDeclaredMergeKey(
+        [{"id": 1, "day": "2024-01-01", "name": "old"}],
+        merge_key="id",
+        write_disposition={"disposition": "merge", "strategy": "insert-only"},
+    )
+    with pytest.raises(ValidationError, match="uses the 'insert-only' merge strategy"):
+        _run_stub_source(
+            tmp_path, monkeypatch, source, _local_delta_uri(tmp_path / "lake")
+        )
