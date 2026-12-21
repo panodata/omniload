@@ -43,7 +43,7 @@ Jira source allows ingesting the following tables:
 
 | Table | PK | Inc Key | Inc Strategy | Details |
 | ----- | -- | ------- | ------------ | ------- |
-| `issues` | id | updated | merge | Issues matching JQL, loaded incrementally from the `updated` field. Each Jira field is a top-level column named by its field ID. |
+| `issues` | id | updated | merge | Issues loaded incrementally from the `updated` field. Each Jira field is a top-level column named by its field ID. |
 | `issue_comments` | id | - | merge | Comments of the issues loaded by `issues`, including edits and deletions. |
 | `issue_changelogs` | id | - | merge | Changelog entries of the issues loaded by `issues`. |
 | `worklogs` | id | updated | merge | Worklogs changed since the last run, including deletions. |
@@ -56,6 +56,8 @@ Jira source allows ingesting the following tables:
 Use these as the `--source-table` parameter in the `omniload ingest` command.
 
 The `attachment`, `issuelinks`, `votes` and `watches` fields are skipped on `issues` by default because they cap bulk issue fetches at 100 issues. Comments and worklogs are loaded by their own tables.
+
+`workflows` and `workflow_statuses` need the "Administer Jira" permission, or a project-level permission for project workflows. Other tables need the "Browse projects" permission.
 
 ## Filtering archived projects
 
@@ -74,8 +76,8 @@ Will only load non-archived projects.
 
 ## Incremental Loading
 
-`issues`, `issue_comments`, `issue_changelogs` and `worklogs` load incrementally and merge into their destination tables. Use `--interval-start` and `--interval-end` to bound an interval; an interval without a start loads from the beginning and an interval without an end loads from the start through the current time. The replace tables (`issue_fields`, `users`, `workflows`, `workflow_statuses` and `projects`) do not accept an interval.
+`issues`, `issue_comments`, `issue_changelogs` and `worklogs` load incrementally and merge into their destination tables. Use `--interval-start` and `--interval-end` to bound an interval; an interval without a start loads from the beginning. On the first run, an interval without an end loads from the start through the current time; on later runs the saved cursor takes over, and `--interval-start` alone does not rewind it. Passing `--interval-end` as well re-reads the bounded interval and leaves the saved cursor unchanged. The replace tables (`issue_fields`, `users`, `workflows`, `workflow_statuses` and `projects`) do not accept an interval.
 
 :::{note}
-Upgrading from an earlier version changes the `issues` table columns and adds new tables. Run once with `--full-refresh` to recreate the affected destination tables. Earlier versions loaded `issue_types`, `statuses`, `priorities`, `resolutions`, `project_versions`, `project_components` and `events`; these tables are no longer available.
+Upgrading from an earlier version changes the `issues` table columns and adds new tables. Run once with `--full-refresh` to recreate the affected destination tables. Earlier versions loaded `issue_types`, `statuses`, `priorities`, `resolutions`, `project_versions`, `project_components` and `events`; these tables are no longer available. `statuses` is now `workflow_statuses`, issue types are in the `projects__issue_types` child table, priority and resolution are columns on `issues`, and the other three have no replacement.
 :::

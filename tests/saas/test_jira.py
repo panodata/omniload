@@ -79,6 +79,7 @@ class FakeJira:
     def __init__(self):
         self.searches = []
         self.bulk_fetches = []
+        self.project_params = []
         self.projects = [
             {"id": "1", "key": "LIVE", "name": "Live"},
             {"id": "2", "key": "OLD", "name": "Archived", "archived": True},
@@ -113,6 +114,7 @@ class FakeJira:
                 issues.append(issue)
             return _response(request, {"issues": issues, "issueErrors": []})
         if url.path == "/rest/api/3/project/search":
+            self.project_params.append(params)
             return _response(
                 request,
                 {"values": self.projects, "total": len(self.projects), "isLast": True},
@@ -176,9 +178,31 @@ def test_jira_resources_and_old_tables():
         source = JiraSource().dlt_source(URI, table)
         assert table in source.selected_resources
 
-    for table in ("issue_types", "statuses", "project_versions", "events"):
-        with pytest.raises(ValueError, match="not supported"):
+    assert JiraSource().dlt_source(URI, "issues").name == "jira_source"
+
+    removed = {
+        "issue_types": "projects__issue_types",
+        "statuses": "workflow_statuses",
+        "priorities": "column on 'issues'",
+        "resolutions": "column on 'issues'",
+        "project_versions": "no replacement",
+        "project_components": "no replacement",
+        "events": "no replacement",
+    }
+    for table, replacement in removed.items():
+        with pytest.raises(ValueError, match=replacement):
             JiraSource().dlt_source(URI, table)
+
+
+@pytest.mark.parametrize(
+    "host",
+    ["jira.example.org", "company.atlassian.net.evil.example", "atlassian.net"],
+)
+def test_only_jira_cloud_hosts_are_accepted(host):
+    with pytest.raises(ValueError, match="Only Jira Cloud sites are supported"):
+        JiraSource().dlt_source(
+            f"jira://{host}?email=user%40example.com&api_token=token", "issues"
+        )
 
 
 def test_interval_is_refused_for_replace_table():
@@ -240,6 +264,7 @@ def test_projects_skip_archived(jira, tmp_path):
         dest_table="main.projects",
         progress="log",
     )
+    assert jira.project_params[-1]["status"] == "live,archived"
     with duckdb.connect(str(database)) as connection:
         rows = connection.execute("SELECT id FROM main.projects").fetchall()
     assert rows == [("1",)]

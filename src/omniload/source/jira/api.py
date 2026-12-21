@@ -29,6 +29,17 @@ INCREMENTAL_RESOURCES = {
 # Start bound for an interval that only has an end, matching the source all-time default.
 EARLY_START = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
+# Tables of earlier connector versions, with where their data lives now.
+REMOVED_TABLES = {
+    "issue_types": "it is now the 'projects__issue_types' child table of 'projects'",
+    "statuses": "use 'workflow_statuses' instead",
+    "priorities": "it is now a column on 'issues'",
+    "resolutions": "it is now a column on 'issues'",
+    "project_versions": "it has no replacement",
+    "project_components": "it has no replacement",
+    "events": "it has no replacement",
+}
+
 
 class JiraSource:
     resources = list(RESOURCES)
@@ -45,11 +56,17 @@ class JiraSource:
         parsed_uri = urlparse(uri)
         params = parse_qs(parsed_uri.query)
 
-        if not parsed_uri.hostname:
+        hostname = parsed_uri.hostname
+        if not hostname:
             raise ValueError("Jira host must be specified in the URI")
+        if not hostname.endswith(".atlassian.net"):
+            raise ValueError(
+                f"Only Jira Cloud sites are supported: the host '{hostname}' must end "
+                "in '.atlassian.net'"
+            )
 
         # The verified source expects the subdomain of the Atlassian Cloud site.
-        subdomain = parsed_uri.hostname.removesuffix(".atlassian.net")
+        subdomain = hostname.removesuffix(".atlassian.net")
         email = params.get("email")
         api_token = params.get("api_token")
 
@@ -67,6 +84,10 @@ class JiraSource:
             for k in rest.split(":"):
                 flags[k] = True
 
+        if table in REMOVED_TABLES:
+            raise ValueError(
+                f"Jira table '{table}' is no longer available: {REMOVED_TABLES[table]}."
+            )
         if table not in self.resources:
             raise ValueError(
                 f"Resource '{table}' is not supported for Jira source yet, if you are interested in it please create a GitHub issue at https://github.com/panodata/omniload"

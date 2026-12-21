@@ -53,7 +53,7 @@ __all__ = [
 ]
 
 
-@dlt.source(max_table_nesting=2)
+@dlt.source(name="jira_source", max_table_nesting=2)
 def jira(
     subdomain: str = dlt.secrets.value,
     email: str = dlt.secrets.value,

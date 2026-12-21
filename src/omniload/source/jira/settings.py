@@ -57,7 +57,9 @@ DEFAULT_ENDPOINTS: Dict[str, TEndpoint] = {
         # the documented maximum
         "page_size": 100,
         "params": {
-            "expand": "description,lead,issueTypes,url,projectKeys,permissions,insight"
+            "expand": "description,lead,issueTypes,url,projectKeys,permissions,insight",
+            # Jira defaults to live only, which would hide archived projects.
+            "status": "live,archived",
         },
     },
 }
