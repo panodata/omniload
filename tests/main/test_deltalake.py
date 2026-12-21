@@ -398,8 +398,15 @@ def test_adapter_falls_back_when_no_batch_size_is_given(monkeypatch):
 class _SourceWithDeclaredMergeKey:
     """A source-owned merge resource carrying a primary key and a merge key."""
 
-    def __init__(self, rows, merge_key="day", write_disposition: Any = "merge"):
+    def __init__(
+        self,
+        rows,
+        merge_key="day",
+        write_disposition: Any = "merge",
+        primary_key: Any = "id",
+    ):
         self.rows = rows
+        self.primary_key = primary_key
         self.merge_key = merge_key
         self.write_disposition = write_disposition
 
@@ -417,7 +424,7 @@ class _SourceWithDeclaredMergeKey:
         @dlt.resource(
             name="events",
             write_disposition=self.write_disposition,
-            primary_key="id",
+            primary_key=self.primary_key,
             merge_key=self.merge_key,
         )
         def events():
@@ -458,9 +465,11 @@ def test_source_declared_merge_key_replaces_the_day_in_duckdb(tmp_path, monkeypa
     assert rows == [(2, "new")]
 
 
-def test_delta_rejects_a_source_declared_merge_key(tmp_path, monkeypatch):
+@pytest.mark.parametrize("primary_key", ["id", ["id", "day"]])
+def test_delta_rejects_a_source_declared_merge_key(tmp_path, monkeypatch, primary_key):
+    """Also with a merge key that is only a part of the primary key."""
     source = _SourceWithDeclaredMergeKey(
-        [{"id": 1, "day": "2024-01-01", "name": "old"}]
+        [{"id": 1, "day": "2024-01-01", "name": "old"}], primary_key=primary_key
     )
     with pytest.raises(ValidationError) as exc:
         _run_stub_source(
@@ -774,3 +783,26 @@ def test_delta_rejects_insert_only_with_a_merge_key_equal_to_the_primary_key(
         _run_stub_source(
             tmp_path, monkeypatch, source, _local_delta_uri(tmp_path / "lake")
         )
+
+
+def test_bucket_rejects_upsert_with_a_merge_key_equal_to_the_primary_key(
+    tmp_path, monkeypatch
+):
+    """dlt would append to plain files, whatever strategy the source names."""
+    import dlt
+    from dlt_filesystem.target.api import S3Destination
+
+    bucket = tmp_path / "bucket"
+    monkeypatch.setattr(
+        S3Destination,
+        "dlt_dest",
+        lambda *_, **__: dlt.destinations.filesystem(str(bucket)),
+    )
+    source = _SourceWithDeclaredMergeKey(
+        [{"id": 1, "day": "2024-01-01", "name": "old"}],
+        merge_key="id",
+        write_disposition={"disposition": "merge", "strategy": "upsert"},
+    )
+    with pytest.raises(ValidationError, match="merge key declared by"):
+        _run_stub_source(tmp_path, monkeypatch, source, "s3://bucket/lake")
+    assert not bucket.exists()

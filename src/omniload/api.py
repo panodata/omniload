@@ -1219,7 +1219,8 @@ def _assemble_and_run(
             else ""
         )
         if replaceable and (
-            strategy == "upsert" or (strategy is None and replaces_by_primary_key)
+            (strategy == "upsert" and strategy in strategies)
+            or (strategy is None and replaces_by_primary_key)
         ):
             return strategy
         if strategy in ("upsert", "insert-only"):

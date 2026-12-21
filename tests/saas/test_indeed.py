@@ -275,7 +275,7 @@ def test_campaign_stats_refreshes_the_newest_day_in_delta_lake(monkeypatch, tmp_
     ],
 )
 def test_merge_key_is_refused_where_it_is_ignored(
-    monkeypatch, tmp_path, scheme, table, options, dry_run
+    monkeypatch, bucket, tmp_path, scheme, table, options, dry_run
 ):
     """Only a merge key equal to the primary key can be ignored, and not in a bucket."""
     monkeypatch.setattr(HTTPAdapter, "send", FakeIndeed().send)
