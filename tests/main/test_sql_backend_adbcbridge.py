@@ -180,6 +180,7 @@ def test_a_name_psqlodbc_cannot_be_given_is_refused(scheme, name):
         # The dialect lets a `sslmode` of its own win over `ssl`.
         ("crate://u@h/?ssl=true&sslmode=require", "require"),
         ("crate://u@h/?ssl=true&sslmode=disable", "disable"),
+        ("crate://u@h/?ssl=true&sslmode=prefer", "require"),
     ],
 )
 def test_tls_is_asked_for_as_the_source_uri_asks_for_it(uri, mode):
