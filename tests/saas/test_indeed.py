@@ -11,6 +11,7 @@ import duckdb
 import pendulum
 import pytest
 import requests
+from dlt.pipeline.exceptions import PipelineStepFailed
 from requests.adapters import HTTPAdapter
 
 from omniload import run_ingest
@@ -29,6 +30,8 @@ class FakeIndeed:
     stats: dict[str, dict[str, int]] = field(default_factory=dict)
     # Day to the clicks per job in the traffic report.
     traffic: dict[str, dict[str, int]] = field(default_factory=dict)
+    # Campaign ID whose statistics fail to load.
+    failing: str | None = None
     # Campaign ID to the first day requested in the last load.
     requested: dict[str, str] = field(default_factory=dict)
 
@@ -57,6 +60,8 @@ class FakeIndeed:
                 return 200, {"access_token": "token"}
             case ["campaigns"]:
                 return 200, {"data": {"Campaigns": [{"Id": id_} for id_ in self.stats]}}
+            case ["campaigns", self.failing, "stats"]:
+                return 500, {}
             case ["campaigns", campaign, "stats"]:
                 start, end = params["startDate"], params["endDate"]
                 self.requested[campaign] = start
@@ -79,13 +84,25 @@ class FakeIndeed:
 
 
 @pytest.fixture
-def load(monkeypatch, tmp_path):
-    """Load an Indeed table into DuckDB and return the rows in the destination."""
-    database = tmp_path / "destination.duckdb"
+def rows(tmp_path):
+    """Return the rows of an Indeed table in the destination."""
     columns = {
         "campaign_stats": "campaign_id, date, clicks",
         "traffic_stats": "job, date, clicks::BIGINT",
     }
+
+    def read(table: str) -> list[tuple]:
+        with duckdb.connect(str(tmp_path / "destination.duckdb")) as connection:
+            return connection.execute(
+                f"SELECT {columns[table]} FROM indeed.{table} ORDER BY ALL"  # noqa: S608
+            ).fetchall()
+
+    return read
+
+
+@pytest.fixture
+def load(monkeypatch, tmp_path, rows):
+    """Load an Indeed table into DuckDB and return the rows in the destination."""
     monkeypatch.setattr(
         "omniload.source.indeed.helpers.time", SimpleNamespace(sleep=lambda _: None)
     )
@@ -96,14 +113,11 @@ def load(monkeypatch, tmp_path):
         run_ingest(
             source_uri="indeed://?client_id=id&client_secret=secret&employer_id=1",
             source_table=table,
-            dest_uri=f"duckdb:///{database}",
+            dest_uri=f"duckdb:///{tmp_path / 'destination.duckdb'}",
             dest_table=f"indeed.{table}",
             **options,
         )
-        with duckdb.connect(str(database)) as connection:
-            return connection.execute(
-                f"SELECT {columns[table]} FROM indeed.{table} ORDER BY ALL"  # noqa: S608
-            ).fetchall()
+        return rows(table)
 
     return run
 
@@ -145,6 +159,26 @@ def test_campaign_stats_starts_every_campaign_at_the_same_day(load):
     assert set(indeed.requested.values()) == {NEWEST}
     assert [row for row in rows if row[1] == NEWEST] == [
         (campaign, NEWEST, 2) for campaign in sorted(indeed.stats)
+    ]
+
+
+def test_campaign_stats_resumes_after_a_failed_request(load, rows):
+    """A load with one failed campaign changes nothing, and the next one catches up."""
+    campaigns = [f"{number:02}" for number in range(10)]
+    indeed = FakeIndeed(stats={campaign: {NEWEST: 1} for campaign in campaigns})
+    before = load(indeed, "campaign_stats")
+
+    indeed.stats = {campaign: {NEWEST: 2, TODAY: 1} for campaign in campaigns}
+    indeed.failing = campaigns[-1]
+    with pytest.raises(PipelineStepFailed):
+        load(indeed, "campaign_stats")
+    assert rows("campaign_stats") == before
+
+    indeed.failing = None
+    assert load(indeed, "campaign_stats") == [
+        row
+        for campaign in campaigns
+        for row in ((campaign, NEWEST, 2), (campaign, TODAY, 1))
     ]
 
 
