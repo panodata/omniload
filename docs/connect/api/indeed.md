@@ -76,10 +76,10 @@ first such load covers the last 365 days. A load with `--yield-limit` can leave 
 campaigns, days, and rows, also rows that were loaded before. Load the interval again
 without the limit to complete them.
 
-Neither table loads into plain files in a bucket, which cannot replace rows.
-`traffic_stats` replaces whole days, so Delta Lake and MongoDB
-[refuse it](../../concept/incremental-loading.md#merge) as well. `campaign_stats` replaces
-rows by primary key and loads into both.
+Plain files in a bucket cannot replace rows, so both tables
+[need `--full-refresh`](../../concept/incremental-loading.md#merge) there. `traffic_stats`
+replaces whole days, so it also needs it in Delta Lake, and does not load into MongoDB.
+`campaign_stats` replaces rows by primary key and loads into both.
 
 `campaign_stats` covers the campaigns that are active at the time of the load. The rows
 of a campaign that is paused or deleted later stay in the table, with the numbers of
