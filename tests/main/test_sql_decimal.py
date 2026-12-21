@@ -1,6 +1,7 @@
 """Text loaded as a decimal with the `pyarrow` backend is exact, or fails the read."""
 
 import sqlite3
+import time
 from decimal import Decimal
 
 import duckdb
@@ -124,7 +125,17 @@ def test_only_a_number_that_does_not_fit_is_looked_at_again():
 
 
 def test_a_long_text_that_is_no_number_is_told_apart_at_once():
-    """A pattern that tries each way to split the digits takes minutes here."""
+    """A pattern that tries each way to split the digits takes many seconds here."""
     column = DecimalColumn(0, "amount", pa.decimal128(38, 9))
-    text = f"{'1' * 200_000}x"
+    text = f"{'1' * 40_000}x"
+    start = time.process_time()
     assert column.fit(text) == text
+    assert time.process_time() - start < 1
+
+
+def test_a_number_with_few_digits_loses_its_extra_zeros_as_well():
+    """With 48 decimals, Arrow would read past its powers of ten."""
+    column = DecimalColumn(0, "amount", pa.decimal128(38, 18))
+    fitted = column.fit(Decimal(f"0.{'0' * 17}1{'0' * 30}"))
+    assert fitted == Decimal("1E-18")
+    assert fitted.as_tuple().exponent == -18
