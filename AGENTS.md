@@ -84,7 +84,7 @@ Guidelines for any project.
   ## References
   - GH-xxx
   ```
-- Add an entry to `docs/changelog.md` under `## Unreleased` for features and
+- Add an entry to `CHANGELOG.md` under `## Unreleased` for features and
   important user-visible changes, adhering to the [Keep a Changelog] conventions.
   Prefix the past-tense summary with the affected area,
   e.g. `Core: ...`, `SQL: ...`, `Oracle: ...`, `Masking: ...`, or
@@ -276,7 +276,7 @@ tests/rsync/               Rsync connector tests
   invariants fixed.
 - **Public API changes.** Update every in-repo consumer and affected
   documentation. Record externally visible breaking changes in
-  `docs/changelog.md`.
+  `CHANGELOG.md`.
 - **Python compatibility.** Keep code compatible with Python 3.10 and newer; see
   `requires-python` in `pyproject.toml` and the CI matrix in
   `.github/workflows/tests.yml` for the versions currently tested.
@@ -314,7 +314,7 @@ tests/rsync/               Rsync connector tests
   - https://omniload--546.org.readthedocs.build/install/managed/aws-lambda.html
   ```
   The link points to the Read the Docs preview URL closest to the changed files
-  in `docs/` of that PR. Do not announce changes to `docs/changelog.md`.
+  in `docs/` of that PR. Do not announce changes to `CHANGELOG.md`.
 
 ### Secrets
 
@@ -333,7 +333,7 @@ tests/rsync/               Rsync connector tests
   `poe test` when integration behavior changes.
 - Do not default to the full suite or repeat a passing check; CI owns exhaustive
   coverage and the platform matrix.
-- Update documentation and `docs/changelog.md` when needed.
+- Update documentation and `CHANGELOG.md` when needed.
 
 
 
