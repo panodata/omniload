@@ -8,6 +8,8 @@
   batches through [arrow-odbc](https://github.com/pacman82/arrow-odbc-py) over
   ODBC. Install the `arrow-odbc` extra; see the SQL backends documentation for
   supported databases, types and options.
+- **Quality:** Added gitleaks to `poe lint` using the `nogoo9-gitleaks`
+  package.
 
 ### Changed
 
@@ -22,6 +24,8 @@
   format catalog and the filesystem format table.
 - **Documentation:** Added OpenGraph preview cards with the new Omni Hub logo
   so link embeds render with a large image on Signal, Telegram, and Discourse.
+- **Documentation:** Added square variants of the Omni Hub logo mark as the Sphinx
+  sidebar icon and site favicon.
 - **Documentation:** Defined the connector and ecosystem taxonomy and mapped its
   categories and related topics to the connector catalog.
 - **Documentation:** Document how to address IPv6 literal hosts in source and
@@ -79,6 +83,10 @@
   (`s3://`, `gs://`, `az://`, `abfss://`, `adls://`), and `file://` or `csv://`
   destinations, instead of silently falling back to another strategy or
   appending. Document the supported Delta Lake strategies.
+- **Core:** Reject source-declared merge keys when the destination's selected merge
+  strategy would ignore them, such as Delta Lake's `upsert` strategy, bucket
+  destinations, or MongoDB. `--full-refresh` drops and reloads the table and is
+  allowed where the destination supports dropping tables; MongoDB does not.
 - **Facebook Ads:** Honour `--interval-start` and `--interval-end` on `campaigns`
   and `leads` through their dlt incremental, including an end without a start,
   keeping older rows in newest-first responses and bounding the end date.

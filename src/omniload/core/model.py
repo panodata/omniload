@@ -28,6 +28,12 @@ class SourceProtocol(Protocol):
     Sources that may dispatch several tables can optionally define
     ``produces_multiple_tables(uri, table) -> bool``. It defaults to False when absent.
 
+    A source whose selected resource merges on a ``merge_key`` the source declares itself
+    may define ``declared_merge_key_resource(uri, table) -> str | None``, returning the
+    resource name without reading data. run_ingest uses it to refuse a destination whose
+    merge strategy ignores merge keys on ``--dry-run`` too; on a real run it inspects the
+    built resources directly. It defaults to None when absent.
+
     A source may optionally define ``consumed_run_options(self) -> frozenset[str]``,
     naming the subset of omniload's run vocabulary its ``dlt_source`` actually accepts.
     When present, run_ingest filters the run options it passes down to that subset

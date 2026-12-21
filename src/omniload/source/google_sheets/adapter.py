@@ -69,7 +69,7 @@ def google_spreadsheet(
     all_range_names = set(range_names or [])
     # if no explicit ranges, get sheets and named ranges from metadata
     # get metadata with list of sheets and named ranges in the spreadsheet
-    sheet_names, named_ranges, spreadsheet_title = api_calls.get_known_range_names(
+    sheet_names, named_ranges, _spreadsheet_title = api_calls.get_known_range_names(
         spreadsheet_id=spreadsheet_id, service=service
     )
     if not range_names:
@@ -95,19 +95,7 @@ def google_spreadsheet(
 
     # warn and remove empty ranges
     range_data = []
-    metadata_table = []
     for name, parsed_range, meta_range, values in all_range_data:
-        # # pass all ranges to spreadsheet info - including empty
-        # metadata_table.append(
-        #     {
-        #         "spreadsheet_id": spreadsheet_id,
-        #         "title": spreadsheet_title,
-        #         "range_name": name,
-        #         "range": str(parsed_range),
-        #         "range_parsed": parsed_range._asdict(),
-        #         "skipped": True,
-        #     }
-        # )
         if values is None or len(values) == 0:
             logger.warning(f"Range {name} does not contain any data. Skipping.")
             continue
@@ -119,7 +107,6 @@ def google_spreadsheet(
                 f"First row of range {name} does not contain data. Skipping."
             )
             continue
-        # metadata_table[-1]["skipped"] = False
         range_data.append((name, parsed_range, meta_range, values))
 
     meta_values = api_calls.get_meta_for_ranges(
@@ -149,9 +136,3 @@ def google_spreadsheet(
             name=name,
             write_disposition="replace",
         )
-    yield dlt.resource(
-        metadata_table,
-        write_disposition="merge",
-        name="spreadsheet_info",
-        merge_key="spreadsheet_id",
-    )

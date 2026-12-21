@@ -794,3 +794,179 @@ class FluxxSourceTest(unittest.TestCase):
                 source.dlt_source(uri, "grant_request")
 
             self.assertIn("Invalid Fluxx URI format", str(exc_info.exception))
+
+
+@pytest.mark.parametrize(
+    ("source_path", "uri", "table", "resource"),
+    [
+        (
+            "omniload.source.adjust.api.AdjustSource",
+            "adjust://?api_key=x",
+            "campaigns",
+            "campaigns",
+        ),
+        (
+            "omniload.source.adjust.api.AdjustSource",
+            "adjust://?api_key=x",
+            "custom:day,clicks:installs",
+            "custom",
+        ),
+        (
+            "omniload.source.adjust.api.AdjustSource",
+            "adjust://?api_key=x",
+            "events",
+            None,
+        ),
+        (
+            "omniload.source.indeed.api.IndeedSource",
+            "indeed://?client_id=a&client_secret=b&employer_id=c",
+            "campaign_stats",
+            "campaign_stats",
+        ),
+        (
+            "omniload.source.indeed.api.IndeedSource",
+            "indeed://?client_id=a&client_secret=b&employer_id=c",
+            "traffic_stats",
+            "traffic_stats",
+        ),
+        (
+            "omniload.source.indeed.api.IndeedSource",
+            "indeed://?client_id=a&client_secret=b&employer_id=c",
+            "campaigns",
+            None,
+        ),
+        (
+            "omniload.source.google_analytics.api.GoogleAnalyticsSource",
+            "google_analytics://",
+            "custom:date,country:users",
+            "custom",
+        ),
+        (
+            "omniload.source.google_analytics.api.GoogleAnalyticsSource",
+            "google_analytics://",
+            "realtime:country:activeUsers",
+            "realtime",
+        ),
+        (
+            "omniload.source.google_analytics.api.GoogleAnalyticsSource",
+            "google_analytics://",
+            "unknown",
+            None,
+        ),
+        (
+            "omniload.source.applovin.api.AppLovinSource",
+            "applovin://?api_key=x",
+            "publisher-report",
+            "publisher-report",
+        ),
+        (
+            "omniload.source.applovin.api.AppLovinSource",
+            "applovin://?api_key=x",
+            "custom:report:advertiser:day",
+            "custom_report",
+        ),
+        (
+            "omniload.source.applovin.api.AppLovinSource",
+            "applovin://?api_key=x",
+            "unknown",
+            None,
+        ),
+        (
+            "omniload.source.facebook_ads.api.FacebookAdsSource",
+            "facebook_ads://?access_token=x",
+            "facebook_insights",
+            "facebook_insights",
+        ),
+        (
+            "omniload.source.facebook_ads.api.FacebookAdsSource",
+            "facebook_ads://?access_token=x",
+            "facebook_insights:country",
+            "facebook_insights",
+        ),
+        (
+            "omniload.source.facebook_ads.api.FacebookAdsSource",
+            "facebook_ads://?access_token=x",
+            "facebook_insights_with_account_ids:1,2",
+            "facebook_insights",
+        ),
+        (
+            "omniload.source.facebook_ads.api.FacebookAdsSource",
+            "facebook_ads://?access_token=x",
+            "campaigns",
+            None,
+        ),
+        (
+            "omniload.source.appsflyer.api.AppsflyerSource",
+            "appsflyer://?api_key=x",
+            "campaigns",
+            "campaigns",
+        ),
+        (
+            "omniload.source.appsflyer.api.AppsflyerSource",
+            "appsflyer://?api_key=x",
+            "creatives",
+            "creatives",
+        ),
+        (
+            "omniload.source.appsflyer.api.AppsflyerSource",
+            "appsflyer://?api_key=x",
+            "custom:a:b",
+            None,
+        ),
+        (
+            "omniload.source.applovin_max.api.ApplovinMaxSource",
+            "applovinmax://?api_key=x",
+            "user_ad_revenue:app1",
+            "user_ad_revenue",
+        ),
+        (
+            "omniload.source.applovin_max.api.ApplovinMaxSource",
+            "applovinmax://?api_key=x",
+            "other:app1",
+            None,
+        ),
+    ],
+)
+def test_declared_merge_key_resource(source_path, uri, table, resource):
+    import importlib
+
+    module_path, class_name = source_path.rsplit(".", 1)
+    source = getattr(importlib.import_module(module_path), class_name)()
+    assert source.declared_merge_key_resource(uri, table) == resource
+
+
+def test_google_sheets_has_no_declared_merge_key():
+    assert not hasattr(GoogleSheetsSource(), "declared_merge_key_resource")
+
+
+def test_couchbase_default_write_disposition_is_replace(monkeypatch):
+    from omniload.source.couchbase import adapter
+
+    monkeypatch.setattr(adapter, "client_from_credentials", lambda *a: object())
+    resource = adapter.couchbase_collection(
+        connection_string="couchbase://localhost",
+        username="u",
+        password="p",  # noqa: S106
+        bucket="b",
+        scope="s",
+        collection="c",
+    )
+    assert resource.write_disposition == "replace"
+
+
+def test_couchbase_default_load_does_not_build_a_missing_schema(tmp_path, monkeypatch):
+    from omniload import run_ingest
+    from omniload.source.couchbase import adapter
+
+    def fetch_documents(**_kwargs):
+        yield [{"id": 1, "name": "Alice"}]
+
+    monkeypatch.setattr(adapter, "client_from_credentials", lambda *a: object())
+    monkeypatch.setattr(adapter, "fetch_documents", fetch_documents)
+    run_ingest(
+        source_uri="couchbase://user:pass@localhost/bucket",
+        source_table="scope.collection",
+        dest_uri=f"duckdb:///{tmp_path / 'warehouse.duckdb'}",
+        dest_table="out.rows",
+        progress="log",
+    )
