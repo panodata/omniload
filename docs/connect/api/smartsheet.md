@@ -4,7 +4,7 @@
 
 [Smartsheet](https://www.smartsheet.com/) is a software as a service (SaaS) offering for collaboration and work management.
 
-omniload supports Smartsheet as a source.
+omniload supports Smartsheet as a source and destination.
 
 ## URI format
 
@@ -46,5 +46,27 @@ omniload ingest \
 The result of this command will be a `my_sheet_data` table containing data from your Smartsheet in the `smartsheet_data.duckdb` database.
 
 :::{caution}
-Smartsheet integration does not currently support incremental loading. Every time you run the command, the entire sheet will be copied from Smartsheet to the destination. This can be slow for large sheets. 
+As a source, Smartsheet does not support incremental loading. Every time you run the command, the entire sheet will be copied from Smartsheet to the destination. This can be slow for large sheets.
 :::
+
+## Using Smartsheet as a destination
+
+The destination appends rows to an existing sheet. `--dest-table` is the
+target sheet ID. The sheet's columns must already exist: the destination
+matches input columns to column titles and refuses a column the sheet does
+not have.
+
+Only `append` is supported. Pass `--incremental-strategy append`; `replace`,
+the merge strategies, and `--full-refresh` are refused before loading.
+
+```sh
+omniload ingest \
+    --source-uri 'csv:///path/to/tasks.csv' \
+    --source-table 'tasks' \
+    --dest-uri 'smartsheet://?access_token=llk2k3j4l5k6j7h8g9f0' \
+    --dest-table '1234567890123456' \
+    --incremental-strategy append
+```
+
+Values are converted using the destination column's Smartsheet type.
+`MULTI_CONTACT_LIST` and `MULTI_PICKLIST` columns are not supported yet.

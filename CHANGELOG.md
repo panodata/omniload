@@ -8,6 +8,9 @@
   batches through [arrow-odbc](https://github.com/pacman82/arrow-odbc-py) over
   ODBC. Install the `arrow-odbc` extra; see the SQL backends documentation for
   supported databases, types and options.
+- **Smartsheet:** Added an append-only Smartsheet destination that writes
+  into an existing sheet, matching columns by title and refusing missing
+  columns and unsupported column types.
 
 ### Changed
 
