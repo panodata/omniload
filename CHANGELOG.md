@@ -33,8 +33,9 @@
   become top-level columns, and new `issue_comments`, `worklogs`, `issue_fields`,
   `workflows`, and `workflow_statuses` tables are available. Removed
   `issue_types`, `statuses`, `priorities`, `resolutions`, `project_versions`,
-  `project_components`, and `events`. Intervals bound the incremental tables and
-  are refused for replace tables. Existing tables need one `--full-refresh` run.
+  `project_components`, and `events`. `--interval-start` and `--interval-end`
+  bound the incremental tables and are refused for replace tables. Existing
+  tables need one `--full-refresh` run.
 - **Kafka:** Made the mq-bridge Kafka source (`kafka+mqb://`) canonical with
   `format=json` and `format=text` payload layouts. Empty and non-JSON messages no
   longer stall consumption, legacy connection options fail with a pointer to the
@@ -47,8 +48,9 @@
   using Bulk API 2.0. Tables keep their names, merge on `id` with typed columns,
   and remove records deleted while they remain in Salesforce's recycle bin;
   `user_role` replaces its table because it has no `IsDeleted` field. `account`
-  tracks `SystemModstamp`, custom objects use the new table loader, and intervals
-  bound incremental reads. Existing tables need one `--full-refresh` run.
+  tracks `SystemModstamp`, custom objects use the new table loader, and
+  `--interval-start` and `--interval-end` bound incremental reads. Existing
+  tables need one `--full-refresh` run.
 
 ### Fixed
 
@@ -79,12 +81,12 @@
 - **Fluxx:** Resolve instance domains with the bundled Public Suffix List instead
   of downloading and caching it, so concurrent processes no longer fail on the
   `tldextract` cache lock.
-- **Mailchimp:** Honour intervals on merge resources using their incremental
-  cursor, including start-only and end-only intervals, and refuse intervals for
-  replace resources that cannot apply them. Without an interval, merge resources
-  merge all rows so edits to records with a creation or send-time cursor load;
-  `--incremental-strategy replace` is ignored and deleted records remain in the
-  destination until `--full-refresh`.
+- **Mailchimp:** Honour `--interval-start` and `--interval-end` on merge
+  resources using their incremental cursor, including start-only and end-only
+  intervals, and refuse intervals for replace resources that cannot apply them.
+  Without an interval, merge resources merge all rows so edits to records with a
+  creation or send-time cursor load; `--incremental-strategy replace` is ignored
+  and deleted records remain in the destination until `--full-refresh`.
 - **Masking:** Fixed the type of masked columns from SQL sources. Masked columns
   kept the source type: `year_only` on a `DATE` loaded 1970-01-01 through
   `sqlalchemy` and failed through `pyarrow`, and text masks such as `hash` or
@@ -114,10 +116,10 @@
   time, binary data, or a JSON object. It loaded a time as it was, and binary
   data or a JSON object as the value's own text. The run now fails, as it does
   for an interval.
-- **Monday.com:** Honour intervals on `boards` and `updates` through their
-  `updated_at` incremental cursor, including the end bound. `updates` reads every
-  page without Monday's creation-date filter, so older updates edited since the
-  previous run are not missed. Without an interval, `boards` and `updates` merge
+- **Monday.com:** Honour `--interval-start` and `--interval-end` on `boards` and
+  `updates` through their `updated_at` incremental cursor, including the end
+  bound. `updates` reads every page without Monday's creation-date filter, so
+  older updates edited since the previous run are not missed. Without an interval, `boards` and `updates` merge
   instead of replacing, so `--incremental-strategy replace` is ignored and
   deleted boards remain in the destination until `--full-refresh`; replace tables
   refuse an interval instead of ignoring it.
@@ -145,8 +147,9 @@
 - **SQL:** Fixed the ODBC connection string `--sql-backend adbcbridge` derives:
   credentials are quoted as the driver reads them, PostgreSQL hosts, ports, TLS,
   and libpq sign-in options are honoured, and query parameters that would connect
-  elsewhere or request uncarried TLS or sign-in options are refused. Invalid
-  `cratedb://` `sslmode` values and multiple PostgreSQL hosts are refused before
+  elsewhere or request TLS or sign-in options the string cannot carry are
+  refused. Invalid `cratedb://` `sslmode` values and multiple PostgreSQL hosts
+  are refused before
   connecting, and `query:` sources no longer need the adbcBridge package.
 
 ### Security
