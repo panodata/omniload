@@ -38,6 +38,9 @@ from .settings import (
     TEndpoint,
 )
 
+# Resources built here resolve config under `sources.jira`, as upstream's package module did.
+__source_name__ = SOURCE_SECTION
+
 __all__ = [
     "DEFAULT_ENDPOINTS",
     "DEFAULT_PAGE_SIZE",
@@ -53,7 +56,7 @@ __all__ = [
 ]
 
 
-@dlt.source(name="jira_source", max_table_nesting=2)
+@dlt.source(name="jira_source", section="jira", max_table_nesting=2)
 def jira(
     subdomain: str = dlt.secrets.value,
     email: str = dlt.secrets.value,
