@@ -51,7 +51,20 @@ pip install 'omniload[notify]'
 
 The {ref}`feature pages <features>` and each {ref}`connector page <connectors>`
 name the extra they need. `omniload[full]` includes the common optional
-features and drivers in one install.
+connectors, features, and drivers in one install. On Linux x86_64,
+`omniload[full]` needs glibc 2.34, or a compiler and libxml2, for `ibm-db`.
+
+Some native plugins publish wheels for fewer platforms than the base
+distribution, and standard environment markers cannot describe every platform
+constraint. Those plugins use a separate extra, such as `omniload[pulsar]` for
+Apache Pulsar. On a supported platform, combine extras to install everything:
+
+```shell
+pip install 'omniload[full,pulsar]'
+```
+
+See {ref}`Apache Pulsar → Installation <pulsar-installation>` and the
+[optional dependency policy](../decisions/ADR-003-native-optional-dependencies.md).
 
 To run the published container image instead, see {ref}`Container Setup
 <install-container>`.

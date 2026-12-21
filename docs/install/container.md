@@ -3,8 +3,10 @@
 # Container setup
 
 OCI images are published to GitHub Container Registry. The image contains
-`omniload[full]`, and the entrypoint is `omniload`, so pass commands and
-options directly.
+`omniload[full,pulsar]`, and the entrypoint is `omniload`, so pass commands and
+options directly. The Debian 13 base provides glibc 2.41 on both `linux/amd64`
+and `linux/arm64`, so both architectures support the Pulsar plugin; see the
+[optional dependency policy](../decisions/ADR-003-native-optional-dependencies.md).
 
 The image works with Docker and Podman:
 
