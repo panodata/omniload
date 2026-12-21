@@ -174,7 +174,9 @@ def test_a_name_psqlodbc_cannot_be_given_is_refused(scheme, name):
         ("crate://u@h/", "prefer"),
         ("crate://u@h/?ssl=false", "prefer"),
         ("crate://u@h/?ssl=true", "verify-full"),
-        ("crate://u@h/?sslmode=verify-ca", "verify-ca"),
+        # libpq reads the modes of `crate+psycopg://` itself.
+        ("crate+psycopg://u@h/d?sslmode=prefer", "prefer"),
+        ("crate+psycopg://u@h/d?sslmode=verify-ca", "verify-ca"),
         # The dialect lets a `sslmode` of its own win over `ssl`.
         ("crate://u@h/?ssl=true&sslmode=require", "require"),
         ("crate://u@h/?ssl=true&sslmode=disable", "disable"),
@@ -185,6 +187,29 @@ def test_tls_is_asked_for_as_the_source_uri_asks_for_it(uri, mode):
 
 
 @pytest.mark.parametrize(
+    ("sslmode", "mode"),
+    [
+        ("disable", "disable"),
+        ("allow", "require"),
+        ("prefer", "require"),
+        ("require", "require"),
+        ("verify-ca", "verify-full"),
+        ("verify-full", "verify-full"),
+    ],
+)
+def test_a_crate_uri_asks_for_the_tls_its_dialect_does(monkeypatch, sslmode, mode):
+    """Over HTTPS, its client checks the certificate and the host name, or neither."""
+    url = sqlalchemy.make_url(f"crate://u@h/?sslmode={sslmode}")
+    dialect = sqlalchemy.create_engine(url).dialect
+    client = {}
+    monkeypatch.setattr(dialect.dbapi, "connect", client.update)
+    dialect.connect(**dialect.create_connect_args(url)[1])
+    assert client["servers"][0].startswith("https://") == (mode != "disable")
+    assert client.get("verify_ssl_cert", False) == (mode == "verify-full")
+    assert f";SSLmode={mode};" in odbc_uri_from_url(url)
+
+
+@pytest.mark.parametrize(
     ("uri", "mode"),
     [
         ("postgresql://u@h/d", "verify-full"),
@@ -192,7 +217,7 @@ def test_tls_is_asked_for_as_the_source_uri_asks_for_it(uri, mode):
         ("crate://u@h/", "verify-full"),
         # `ssl=true` is `verify-full`, whatever PGSSLMODE says.
         ("crate://u@h/?ssl=true", "verify-full"),
-        ("crate://u@h/?sslmode=allow", "allow"),
+        ("crate://u@h/?sslmode=allow", "require"),
     ],
 )
 def test_pgsslmode_applies_where_the_uri_names_no_tls(monkeypatch, uri, mode):
@@ -224,10 +249,11 @@ def test_cratedb_ssl_true_checks_the_certificate_as_its_client_does(
         ("crate://u@h/?ssl=true", None, "system"),
         ("crate://u@h/?sslmode=verify-full&ca_cert=/ca.pem", None, "/ca.pem"),
         ("crate://u@h/?sslmode=verify-ca&ca_cert=/ca.pem", None, "/ca.pem"),
-        # libpq takes the system's CAs only to check the host name as well.
-        ("crate://u@h/?sslmode=verify-ca", None, None),
+        ("crate://u@h/?sslmode=verify-ca", "/bundle.pem", "/bundle.pem"),
+        ("crate://u@h/?sslmode=verify-ca", None, "system"),
         # Without a check, a CA would have libpq check the certificate after all.
         ("crate://u@h/?sslmode=require&ca_cert=/ca.pem", None, None),
+        ("crate://u@h/?sslmode=prefer&ca_cert=/ca.pem", "/bundle.pem", None),
         ("crate://u@h/?ca_cert=/ca.pem", None, None),
         # libpq's own keywords, as psycopg takes them.
         ("crate+psycopg://u@h:5432/doc?sslmode=verify-full", "/bundle.pem", None),
@@ -245,6 +271,14 @@ def test_cratedb_certificates_are_checked_with_the_cas_of_its_client(
         assert "pqopt" not in derived
     else:
         assert f";pqopt={{sslrootcert='{expected}'}};" in derived
+
+
+def test_the_system_cas_are_not_named_for_a_check_without_the_host_name(monkeypatch):
+    """libpq takes `sslrootcert=system` only with `verify-full`."""
+    monkeypatch.setenv("PGSSLMODE", "verify-ca")
+    derived = odbc_uri_from_url("crate://u@h/")
+    assert ";SSLmode=verify-ca;" in derived
+    assert "pqopt" not in derived
 
 
 @pytest.mark.parametrize(
@@ -353,7 +387,7 @@ def test_tls_or_signing_in_the_string_cannot_carry_is_refused(uri, keywords):
     ("uri", "pgsslmode", "mode"),
     [
         ("postgresql://u@h/d?sslmode=Require", None, "require"),
-        ("crate://u@h/?sslmode=VERIFY-CA", None, "verify-ca"),
+        ("crate://u@h/?sslmode=VERIFY-CA", None, "verify-full"),
         ("postgresql://u@h/d", "Verify-Full", "verify-full"),
     ],
 )

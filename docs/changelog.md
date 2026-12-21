@@ -171,14 +171,15 @@
   same one. The driver's own default never asked for it, so the session went
   unencrypted, and so did the password under cleartext authentication. The string
   follows the URI's `sslmode`, then `PGSSLMODE`, then `prefer`. CrateDB's
-  `ssl=true`, and a `cratedb://` `sslmode` that asks for TLS, are `verify-full` with
-  the CAs its client checks the certificate with. Without `ca_cert` or
-  `REQUESTS_CA_BUNDLE` that is `sslrootcert=system`, which needs libpq 16 or later
-  under psqlodbc; with an older one, give `ca_cert`. libpq's parameters for TLS,
-  GSSAPI encryption and signing in, such as `sslrootcert`, `gssencmode` and
-  `channel_binding`, reach the driver's libpq, where they were dropped and the
-  session could go unencrypted. MySQL's TLS parameters and a CrateDB client
-  certificate are refused and need `--sql-odbc-uri`.
+  `ssl=true`, a `cratedb://` `sslmode` that asks for TLS, and a `crate://` `sslmode`
+  of `verify-ca` are `verify-full` with the CAs its client checks the certificate
+  with. Without `ca_cert` or `REQUESTS_CA_BUNDLE` that is `sslrootcert=system`, which
+  needs libpq 16 or later under psqlodbc; with an older one, give `ca_cert`. A
+  `crate://` `sslmode` of `allow` or `prefer`, which its client takes as HTTPS only,
+  is `require`. libpq's parameters for TLS, GSSAPI encryption and signing in, such as
+  `sslrootcert`, `gssencmode` and `channel_binding`, reach the driver's libpq, where
+  they were dropped and the session could go unencrypted. MySQL's TLS parameters and
+  a CrateDB client certificate are refused and need `--sql-odbc-uri`.
 
   A mode in another case, such as `Require`, is sent in lower case. A mode outside
   libpq's list is refused, where psqlodbc before 18.00.0007 read most such values as

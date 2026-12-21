@@ -237,12 +237,14 @@ For PostgreSQL and CrateDB:
 - TLS is asked for as libpq would ask for it. The URI's `sslmode` comes first, and
   means what it means to libpq: `require` checks the certificate only where libpq
   finds a root certificate, such as the one in `sslrootcert`, and `verify-ca` checks no
-  host name. A `cratedb://` URI is the exception. Its `require`, `verify-ca` and
-  `verify-full` reach the CrateDB client as `ssl=true`, with which it checks both. So
-  they, and a `crate://` URI's `ssl=true`, ask for `SSLmode=verify-full`, with the
-  client's CAs: those in its `ca_cert`, else in `REQUESTS_CA_BUNDLE`, else the
-  system's (`sslrootcert=system`, which needs libpq 16 or later under the driver).
-  `verify_ssl_cert` reaches the client as text, which it takes as true. A URI with
+  host name. CrateDB's HTTP client is the exception, as it checks both or neither.
+  `ssl=true`, the `verify-ca` and `verify-full` of a `crate://` URI, and the `require`,
+  `verify-ca` and `verify-full` of a `cratedb://` URI have it check both. So they ask
+  for `SSLmode=verify-full`, with the client's CAs: those in its `ca_cert`, else in
+  `REQUESTS_CA_BUNDLE`, else the system's (`sslrootcert=system`, which needs libpq 16
+  or later under the driver). `verify_ssl_cert` reaches the client as text, which it
+  takes as true. The `allow` and `prefer` of a `crate://` URI ask for
+  `SSLmode=require`, as the client then connects over HTTPS only. A URI with
   neither `sslmode` nor `ssl=true` takes `PGSSLMODE` from the environment, or else has
   `SSLmode=prefer`: TLS where the server offers it, or `verify-full` where
   `sslrootcert` is `system`, as in libpq. A mode goes to the driver in lower case,

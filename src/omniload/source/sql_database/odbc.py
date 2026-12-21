@@ -163,6 +163,16 @@ UNCARRIED_KEYWORDS: dict[str, tuple[str, ...]] = {"mssql": ("authentication",)}
 #: case, and most values it does not know, as ``disable``, and connects without TLS.
 SSL_MODES = ("disable", "allow", "prefer", "require", "verify-ca", "verify-full")
 
+#: libpq's mode for what a ``crate://`` URI's dialect does with its own ``sslmode``,
+#: where the mode of that name would have libpq do less. The dialect connects over
+#: HTTPS in every mode but ``disable``. In ``verify-ca`` and ``verify-full`` its client
+#: checks the certificate and the host name, and in the others neither.
+CRATEDB_CLIENT_SSL_MODES = {
+    "allow": "require",
+    "prefer": "require",
+    "verify-ca": "verify-full",
+}
+
 
 def family_of_dialect(backend: str) -> str | None:
     """Name the database family of a SQLAlchemy dialect, if it is one known here."""
@@ -420,14 +430,21 @@ def _pqopt(settings: dict[str, str]) -> str:
     return "pqopt={" + text.replace("}", "}}") + "};"
 
 
+def _uses_cratedb_client(url: URL) -> bool:
+    """Whether the dialect connects over HTTP, with CrateDB's client.
+
+    ``crate+psycopg://`` connects with libpq, whose keywords are its own.
+    """
+    return url.get_backend_name() == "crate" and url.get_driver_name() != "psycopg"
+
+
 def _cratedb_root_certificate(url: URL, mode: str) -> str | None:
     """The CAs the CrateDB client checks a certificate with, as libpq names them.
 
     Its ``ca_cert``, else the ``REQUESTS_CA_BUNDLE`` it also reads, else the system's,
-    which libpq takes only to check the host name as well. Not for
-    ``crate+psycopg://``, whose libpq keywords are its own.
+    which libpq takes only to check the host name as well.
     """
-    if url.get_driver_name() == "psycopg" or mode not in ("verify-ca", "verify-full"):
+    if not _uses_cratedb_client(url) or mode not in ("verify-ca", "verify-full"):
         return None
     bundle = _query_value(url, "ca_cert") or os.environ.get("REQUESTS_CA_BUNDLE")
     if bundle:
@@ -452,14 +469,18 @@ def _sslmode(url: URL, sslmode: str | None = None) -> str:
     host name: ``verify-full``. So does the router for a ``cratedb://`` URI whose
     ``sslmode`` asks for TLS, which ``sslmode`` here then carries. The client takes
     ``verify_ssl_cert`` from a URI as text, which is true. A ``sslmode`` in a
-    ``crate://`` URI's own query decides what its dialect checks. As libpq does, a
-    ``sslrootcert`` of ``system`` asks for ``verify-full`` too.
+    ``crate://`` URI's own query is what its dialect makes of it: see
+    ``CRATEDB_CLIENT_SSL_MODES``. As libpq does, a ``sslrootcert`` of ``system`` asks
+    for ``verify-full`` too.
     """
     query_mode = _query_value(url, "sslmode")
     checked = url.get_backend_name() == "crate" and not query_mode and _cratedb_ssl(url)
     sslmode = sslmode or query_mode
     if sslmode and not checked:
-        return known_sslmode(sslmode, "The source URI's 'sslmode'")
+        mode = known_sslmode(sslmode, "The source URI's 'sslmode'")
+        if query_mode and _uses_cratedb_client(url):
+            return CRATEDB_CLIENT_SSL_MODES.get(mode, mode)
+        return mode
     environment = os.environ.get("PGSSLMODE")
     environment = known_sslmode(environment, "PGSSLMODE") if environment else None
     if checked:
