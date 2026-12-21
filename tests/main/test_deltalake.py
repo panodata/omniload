@@ -6,6 +6,7 @@ write loads live in ``tests/warehouse/lakehouse/test_delta.py``.
 """
 
 import contextlib
+from pathlib import Path
 from typing import Any
 from unittest import mock
 
@@ -17,6 +18,11 @@ from omniload.error import ValidationError
 from omniload.source.deltalake.adapter import DEFAULT_BATCH_SIZE, deltalake_source
 from omniload.source.deltalake.api import DeltaLakeSource
 from omniload.target.deltalake import DeltaLakeDestination
+
+
+def _local_delta_uri(path) -> str:
+    """Return a canonical ``file+delta://`` URI for a local path."""
+    return Path(path).as_uri().replace("file://", "file+delta://", 1)
 
 
 def passed_params(destination):
@@ -328,7 +334,7 @@ def test_source_rejects_a_requested_incremental_key(tmp_path):
     to read the requested value to reject it rather than ignore it."""
     with pytest.raises(ValueError, match="incrementality on its own"):
         DeltaLakeSource().dlt_source(
-            uri=f"file+delta://{tmp_path}",
+            uri=_local_delta_uri(tmp_path),
             table="analytics.events",
             incremental_key=None,
             requested_incremental_key="updated_at",
@@ -355,7 +361,7 @@ def test_source_forwards_page_size_as_the_batch_size(tmp_path, monkeypatch):
         "omniload.source.deltalake.adapter.deltalake_source", record, raising=True
     )
     DeltaLakeSource().dlt_source(
-        uri=f"file+delta://{tmp_path}", table="analytics.events", page_size=1000
+        uri=_local_delta_uri(tmp_path), table="analytics.events", page_size=1000
     )
 
     assert seen["batch_size"] == 1000
@@ -458,7 +464,7 @@ def test_delta_rejects_a_source_declared_merge_key(tmp_path, monkeypatch):
     )
     with pytest.raises(ValidationError) as exc:
         _run_stub_source(
-            tmp_path, monkeypatch, source, f"file+delta://{tmp_path / 'lake'}"
+            tmp_path, monkeypatch, source, _local_delta_uri(tmp_path / "lake")
         )
     assert str(exc.value) == (
         "The 'file+delta' destination uses the 'upsert' merge strategy for resource "
@@ -483,7 +489,7 @@ def test_delta_rejects_a_source_declared_merge_key_in_a_dry_run(tmp_path, monkey
             tmp_path,
             monkeypatch,
             source,
-            f"file+delta://{tmp_path / 'lake'}",
+            _local_delta_uri(tmp_path / "lake"),
             dry_run=True,
         )
     assert str(exc.value) == (
@@ -510,7 +516,7 @@ def test_delta_dry_run_refuses_adjust_merge_key_without_connecting(
         run_ingest(
             source_uri="adjust://?api_key=testing",
             source_table="campaigns",
-            dest_uri=f"file+delta://{tmp_path / 'lake'}",
+            dest_uri=_local_delta_uri(tmp_path / "lake"),
             dest_table="out.campaigns",
             dry_run=True,
             progress="log",
@@ -532,7 +538,7 @@ def test_delta_dry_run_refuses_indeed_merge_key_without_connecting(
         run_ingest(
             source_uri="indeed://?client_id=a&client_secret=b&employer_id=c",
             source_table="campaign_stats",
-            dest_uri=f"file+delta://{tmp_path / 'lake'}",
+            dest_uri=_local_delta_uri(tmp_path / "lake"),
             dest_table="out.campaign_stats",
             dry_run=True,
             progress="log",
@@ -555,7 +561,7 @@ def test_delta_dry_run_allows_an_adjust_resource_without_a_merge_key(
         run_ingest(
             source_uri="adjust://?api_key=testing",
             source_table="events",
-            dest_uri=f"file+delta://{tmp_path / 'lake'}",
+            dest_uri=_local_delta_uri(tmp_path / "lake"),
             dest_table="out.events",
             dry_run=True,
             progress="log",
@@ -573,7 +579,7 @@ def test_delta_rejects_an_unsupported_source_declared_merge_strategy(
     )
     with pytest.raises(ValidationError) as exc:
         _run_stub_source(
-            tmp_path, monkeypatch, source, f"file+delta://{tmp_path / 'lake'}"
+            tmp_path, monkeypatch, source, _local_delta_uri(tmp_path / "lake")
         )
     assert str(exc.value) == (
         "The 'file+delta' destination does not support the 'delete-insert' merge "
@@ -675,7 +681,7 @@ def test_local_single_file_destination_accepts_a_source_declared_merge_key(
 def test_delta_full_refresh_loads_a_source_declared_merge_key(tmp_path, monkeypatch):
     import polars as pl
 
-    dest_uri = f"file+delta://{tmp_path / 'lake'}"
+    dest_uri = _local_delta_uri(tmp_path / "lake")
     source = _SourceWithDeclaredMergeKey(
         [{"id": 1, "day": "2024-01-01", "name": "old"}]
     )
@@ -699,7 +705,7 @@ def test_delta_full_refresh_dry_run_accepts_a_source_declared_merge_key(
             tmp_path,
             monkeypatch,
             source,
-            f"file+delta://{tmp_path / 'lake'}",
+            _local_delta_uri(tmp_path / "lake"),
             dry_run=True,
             full_refresh=True,
         )
