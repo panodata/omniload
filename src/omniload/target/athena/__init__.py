@@ -1,4 +1,3 @@
-import os
 from urllib.parse import parse_qs, quote, urlparse
 
 import dlt
@@ -10,7 +9,8 @@ from omniload.target.model import GenericSqlDestination
 class AthenaDestination(GenericSqlDestination):
     table_capability = three_level("athena")
 
-    def dlt_dest(self, uri: str, **kwargs):
+    def _resolve(self, uri: str):
+        """Resolve the Athena bucket, credentials, and query parameters from a URI."""
         encoded_uri = quote(uri, safe=":/?&=")
         source_fields = urlparse(encoded_uri)
         source_params = parse_qs(source_fields.query)
@@ -23,13 +23,6 @@ class AthenaDestination(GenericSqlDestination):
             bucket = f"s3://{bucket}"
 
         bucket = bucket.rstrip("/")
-
-        dest_table = kwargs.get("dest_table", None)
-        if not dest_table:
-            raise ValueError("A destination table is required to connect to Athena.")
-
-        parsed_table = self.parse_table(uri, dest_table)
-        query_result_path = f"{bucket}/{parsed_table.schema}_staging/metadata"
 
         access_key_id = source_params.get("access_key_id", [None])[0]
         secret_access_key = source_params.get("secret_access_key", [None])[0]
@@ -55,16 +48,25 @@ class AthenaDestination(GenericSqlDestination):
         if not region_name:
             raise ValueError("The region_name is required to connect to Athena.")
 
-        os.environ["DESTINATION__BUCKET_URL"] = bucket
-        if access_key_id and secret_access_key:
-            os.environ["DESTINATION__CREDENTIALS__AWS_ACCESS_KEY_ID"] = access_key_id
-            os.environ["DESTINATION__CREDENTIALS__AWS_SECRET_ACCESS_KEY"] = (
-                secret_access_key
-            )
-        if session_token:
-            os.environ["DESTINATION__CREDENTIALS__AWS_SESSION_TOKEN"] = session_token
-
         from dlt.common.configuration.specs import AwsCredentials
+
+        credentials = AwsCredentials(
+            aws_access_key_id=access_key_id,  # type: ignore
+            aws_secret_access_key=secret_access_key,  # type: ignore
+            aws_session_token=session_token,
+            region_name=region_name,
+        )
+        return bucket, credentials, source_params
+
+    def dlt_dest(self, uri: str, **kwargs):
+        bucket, credentials, source_params = self._resolve(uri)
+
+        dest_table = kwargs.get("dest_table", None)
+        if not dest_table:
+            raise ValueError("A destination table is required to connect to Athena.")
+
+        parsed_table = self.parse_table(uri, dest_table)
+        query_result_path = f"{bucket}/{parsed_table.schema}_staging/metadata"
 
         catalog_params: dict[str, str] = {}
         if parsed_table.catalog:
@@ -72,23 +74,26 @@ class AthenaDestination(GenericSqlDestination):
 
         return dlt.destinations.athena(
             query_result_bucket=query_result_path,
-            athena_work_group=source_params.get("workgroup", [None])[0],  # type: ignore
-            credentials=AwsCredentials(
-                aws_access_key_id=access_key_id,  # type: ignore
-                aws_secret_access_key=secret_access_key,  # type: ignore
-                aws_session_token=session_token,
-                region_name=region_name,
-            ),
+            athena_work_group=source_params.get("workgroup", [None])[0],
+            credentials=credentials,
             destination_name=bucket,
             force_iceberg=True,
             **catalog_params,
         )
 
     def dlt_run_params(self, uri: str, table: str, **kwargs) -> dict:
-        return {
+        params = {
             "table_format": "iceberg",
             **super().dlt_run_params(uri, table, **kwargs),
         }
+        # Athena stages through S3; pass the filesystem destination explicitly so it
+        # uses the same bucket and AwsCredentials without process-global environment.
+        bucket, credentials, _ = self._resolve(uri)
+        params["staging"] = dlt.destinations.filesystem(
+            bucket_url=bucket,
+            credentials=credentials,
+        )
+        return params
 
     def post_load(self):
         pass

@@ -1,3 +1,4 @@
+import os
 import sys
 import unittest
 from typing import Any
@@ -206,6 +207,25 @@ class SqlSourceTest(unittest.TestCase):
         with pytest.raises(ValueError, match="spanner"):
             source.dlt_source(uri, "analytics.events")
 
+    def test_spanner_credentials_do_not_mutate_the_environment(self):
+        captured = {}
+
+        def sql_table(**kwargs):
+            captured.update(kwargs)
+            return dlt.resource()
+
+        source = SqlSourceRouter(table_builder=sql_table)
+        uri = (
+            "spanner://?project_id=project&instance_id=instance&database=database"
+            "&credentials_base64=e30%3D"
+        )
+        before = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
+
+        source.dlt_source(uri, "events")
+
+        self.assertEqual(os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"), before)
+        self.assertTrue(callable(captured["engine_adapter_callback"]))
+
     def test_table_instance_is_created_with_incremental(self):
         uri = "bigquery://my-project"
         table = "schema.table"
@@ -348,6 +368,68 @@ class SqlSourceTest(unittest.TestCase):
             self.assertEqual(
                 captured_uri, f"crate://crate@localhost:4200/?sslmode={sslmode}"
             )
+
+
+@pytest.mark.parametrize("mode", ["path", "base64"])
+def test_spanner_callback_loads_credentials_for_each_connection(
+    monkeypatch, tmp_path, mode
+):
+    import base64
+    import json
+
+    from google.oauth2.credentials import Credentials
+
+    captured = {}
+
+    def sql_table(**kwargs):
+        captured.update(kwargs)
+        return dlt.resource()
+
+    credentials_info = {
+        "type": "authorized_user",
+        "client_id": "client",
+        "client_secret": "secret",
+        "refresh_token": "token",
+    }
+    if mode == "path":
+        credentials_file = tmp_path / "credentials.json"
+        credentials_file.write_text(json.dumps(credentials_info))
+        credentials_param = f"credentials_path={credentials_file}"
+    else:
+        encoded = base64.b64encode(json.dumps(credentials_info).encode()).decode()
+        credentials_param = f"credentials_base64={encoded}"
+    uri = (
+        "spanner://?project_id=project&instance_id=instance&database=database"
+        f"&{credentials_param}"
+    )
+    source = SqlSourceRouter(table_builder=sql_table)
+    source.dlt_source(uri, "events")
+
+    listeners = []
+
+    class FakeEngine:
+        def execution_options(self, **kwargs):
+            captured["execution_options"] = kwargs
+            return self
+
+    monkeypatch.setattr(
+        "sqlalchemy.event.listen",
+        lambda target, event_name, fn: listeners.append((event_name, fn)),
+    )
+    engine = FakeEngine()
+    result = captured["engine_adapter_callback"](engine)
+
+    assert result is engine
+    assert captured["execution_options"] == {"read_only": True}
+    assert len(listeners) == 1
+    event_name, listener = listeners[0]
+    assert event_name == "do_connect"
+    first, second = {}, {}
+    listener(None, None, (), first)
+    listener(None, None, (), second)
+    assert isinstance(first["credentials"], Credentials)
+    assert isinstance(second["credentials"], Credentials)
+    assert first["credentials"] is not second["credentials"]
 
 
 @pytest.mark.parametrize("table", ["public.widgets", "query:SELECT 1 AS id"])

@@ -8,6 +8,19 @@
   for `ibm-db`.
 - OCI: Included the Apache Pulsar mq-bridge plugin through `omniload[full,pulsar]`
   on both image architectures.
+- Core: Reject `delete+insert` for destinations without dlt's `delete-insert`
+  strategy, including Delta Lake, MongoDB, plain object-storage destinations
+  (`s3://`, `gs://`, `az://`, `abfss://`, `adls://`), and `file://` or `csv://`
+  destinations, instead of silently falling back to another strategy or
+  appending. Document the supported Delta Lake strategies.
+- Security: Stopped BigQuery, Athena, and Spanner from writing credentials and
+  destination settings into `os.environ`, so they no longer leak into later
+  runs, other connectors, or child processes. Spanner supplies credentials on
+  each SQLAlchemy connection without leaving a temporary credentials file
+  behind, and BigQuery no longer assigns `None` to `os.environ` when building
+  its staging destination.
+- Documentation: Defined the connector and ecosystem taxonomy and mapped its
+  categories and related topics to the connector catalog.
 - Documentation: Added a credential-free tutorial that loads a SQLite table into
   DuckDB, changes a row, and runs the same `merge` ingestion again. Removed the
   duplicate feature list from the landing page and replaced the public backlog

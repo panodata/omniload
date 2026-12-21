@@ -1,9 +1,7 @@
 import base64
 import contextlib
 import json
-import os
 import sys
-import tempfile
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from typing import (
@@ -17,6 +15,7 @@ from typing import (
     Type,
     TypeAlias,
     Union,
+    cast,
 )
 from urllib.parse import parse_qs, urlencode, urlparse
 
@@ -324,25 +323,41 @@ class SqlSourceRouter:
 
             if not cred_path and not cred_base64:
                 raise ValueError(
-                    "credentials_path or credentials_base64 is required in the URI to get data from Google Sheets"
+                    "credentials_path or credentials_base64 is required in the URI to get data from Google Spanner"
                 )
+
             if cred_path:
-                os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = cred_path[0]
-            elif cred_base64:
-                credentials = json.loads(
-                    base64.b64decode(cred_base64[0]).decode("utf-8")
+                credentials_path = cred_path[0]
+
+                def spanner_credentials():
+                    from google.auth import load_credentials_from_file
+
+                    credentials, _ = load_credentials_from_file(credentials_path)
+                    return credentials
+
+            else:
+                credentials_info = json.loads(
+                    base64.b64decode(cast(List[str], cred_base64)[0]).decode("utf-8")
                 )
-                temp = tempfile.NamedTemporaryFile(
-                    mode="w", delete=False, suffix=".json"
-                )
-                json.dump(credentials, temp)
-                temp.close()
-                os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = temp.name
+
+                def spanner_credentials():
+                    from google.auth import load_credentials_from_dict
+
+                    credentials, _ = load_credentials_from_dict(credentials_info)
+                    return credentials
 
             uri = f"spanner+spanner:///projects/{project_id}/instances/{instance_id}/databases/{database}"
 
             def eng_callback(engine):
                 """Mark the Spanner SQLAlchemy engine as read-only for extraction."""
+                from sqlalchemy import event
+
+                # Provide the configured credentials on each connection rather than
+                # through process-global GOOGLE_APPLICATION_CREDENTIALS.
+                def do_connect(dialect, conn_rec, cargs, cparams):
+                    cparams["credentials"] = spanner_credentials()
+
+                event.listen(engine, "do_connect", do_connect)
                 return engine.execution_options(read_only=True)
 
             engine_adapter_callback = eng_callback
