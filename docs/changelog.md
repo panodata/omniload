@@ -4,15 +4,10 @@
 
 ### Added
 
-- **SQL:** Added `--sql-backend arrow_odbc`, which reads a SQL source through the
-  database's ODBC driver via [arrow-odbc](https://github.com/pacman82/arrow-odbc-py)
-  and yields Arrow record batches, without Python rows in between. It is tested
-  with CrateDB, Microsoft SQL Server, and PostgreSQL, and loads the values and
-  types the `pyarrow` backend does, except for the differences the handbook lists.
-  Incremental keys, `append`, and `merge` work as with the other backends, except
-  that some types of column are refused as the key. `scd2` is rejected. Use
-  `--sql-odbc-uri` for other databases. Install the `arrow-odbc` extra, part of
-  `full`.
+- **SQL:** Added `--sql-backend arrow_odbc`, reading SQL sources as Arrow record
+  batches through [arrow-odbc](https://github.com/pacman82/arrow-odbc-py) over
+  ODBC. Install the `arrow-odbc` extra; see the SQL backends documentation for
+  supported databases, types and options.
 
 ### Changed
 
@@ -148,48 +143,14 @@
   the ID list in the path. Paginated endpoints no longer send `limit` unless the
   API documents it, while still following the next-page cursor; `members` and
   `roles` refuse an interval instead of ignoring it.
-- **SQL:** Fixed `--sql-backend adbcbridge` reading as another user, or from another
-  server or database, than reflection did, when the source URI's query string names
-  one, as `?user=` and `?dbname=` do for PostgreSQL, or signs in another way, as
-  SQL Server's `Authentication` does. Such a URI is refused and needs
-  `--sql-odbc-uri`; `arrow_odbc` refuses it too. A connection with an Azure
-  access token, for which the string named `localhost` and carried no token, is
-  refused as well.
-- **SQL:** Fixed `query:` sources with `--sql-backend adbcbridge` to no longer need
-  the adbcBridge package, as they are read through SQLAlchemy.
-- **SQL:** Fixed a `cratedb://` source URI with an unknown `sslmode`, such as
-  `verify_ca`, to be refused with every SQL backend and for `query:` sources. It
-  connected over plain HTTP and sent the password unencrypted.
 - **SQL:** Fixed reading from a `postgres://` source URI, which failed with
   `NoSuchModuleError` because SQLAlchemy only knows the `postgresql` name.
-- **SQL:** Fixed the ODBC connection string `--sql-backend adbcbridge` derives for a
-  password with a `}`, or with a `{` at its start, and for a user or database name
-  with a `}`. For PostgreSQL and CrateDB, a password with a `%` or a `+` is no
-  longer URL-decoded a second time.
-- **SQL:** Fixed the ODBC connection string `--sql-backend adbcbridge` derives from a
-  PostgreSQL or CrateDB URI to ask for TLS as libpq does; `arrow_odbc` derives the
-  same one. The driver's own default never asked for it, so the session went
-  unencrypted, and so did the password under cleartext authentication. The string
-  follows the URI's `sslmode`, then `PGSSLMODE`, then `prefer`. CrateDB's
-  `ssl=true`, a `cratedb://` `sslmode` that asks for TLS, and a `crate://` `sslmode`
-  of `verify-ca` are `verify-full` with the CAs its client checks the certificate
-  with. Without `ca_cert` or `REQUESTS_CA_BUNDLE` that is `sslrootcert=system`, which
-  needs libpq 16 or later under psqlodbc; with an older one, give `ca_cert`. A
-  `crate://` `sslmode` of `allow` or `prefer`, which its client takes as HTTPS only,
-  is `require`. libpq's parameters for TLS, GSSAPI encryption and signing in, such as
-  `sslrootcert`, `gssencmode` and `channel_binding`, reach the driver's libpq, where
-  they were dropped and the session could go unencrypted. MySQL's TLS parameters and
-  a CrateDB client certificate are refused and need `--sql-odbc-uri`.
-
-  A mode in another case, such as `Require`, is sent in lower case. A mode outside
-  libpq's list is refused, where psqlodbc before 18.00.0007 read most such values as
-  `disable` and connected without TLS; a PostgreSQL source already failed on it in
-  reflection.
-- **SQL:** Fixed the ODBC connection string `--sql-backend adbcbridge` derives from a
-  PostgreSQL URI to honour a host and port in the query string. Several hosts, there
-  or before the path, are refused and need `--sql-odbc-uri`. For PostgreSQL and
-  CrateDB, the driver on Windows no longer changes newlines in text, and a user or
-  database name the driver would read as another is refused.
+- **SQL:** Fixed the ODBC connection string `--sql-backend adbcbridge` derives:
+  credentials are quoted as the driver reads them, PostgreSQL hosts, ports, TLS
+  and libpq sign-in options are honoured, and query parameters that would connect
+  elsewhere or request TLS or sign-in options the string cannot carry are refused.
+  Invalid `cratedb://` `sslmode` values and multiple PostgreSQL hosts are refused
+  before connecting, and `query:` sources no longer need the adbcBridge package.
 
 ### Security
 
