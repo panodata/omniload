@@ -65,7 +65,7 @@ def _mark(context: _RunContext | None, stage: Stage) -> None:
 #: ``dlt_source``. A source may optionally declare ``consumed_run_options()``
 #: (see ``core.model.SourceProtocol``) to narrow this to the subset it actually
 #: accepts; every name below is filtered against that declared subset before the
-#: call, so an unfiltered source keeps receiving all fifteen unchanged. Kept in
+#: call, so an unfiltered source keeps receiving all of them unchanged. Kept in
 #: step with the keywords the call site below actually passes by
 #: ``tests/main/test_source_option_ownership.py::test_run_option_keys_match_the_api_call_site``.
 RUN_OPTION_KEYS: frozenset[str] = frozenset(
@@ -77,6 +77,7 @@ RUN_OPTION_KEYS: frozenset[str] = frozenset(
         "incremental_key",
         "interval_end",
         "interval_start",
+        "mask",
         "merge_key",
         "page_size",
         "requested_incremental_key",
@@ -1146,6 +1147,7 @@ def _assemble_and_run(
         "column_types": column_types,
         "filesystem_incremental": jr.filesystem_incremental,
         "data_item_format": data_item_format,
+        "mask": jr.mask,
     }
     # A source that declared `consumed_run_options()` gets only the subset it
     # named; the ~90 that never define the hook keep receiving everything, which
