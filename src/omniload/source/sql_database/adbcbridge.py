@@ -47,6 +47,9 @@ from omniload.source.sql_database.psqlodbc import (
 
 BACKEND_NAME = "adbcbridge"
 
+#: Digits an Arrow ``decimal256`` holds.
+MAX_DECIMAL256_PRECISION = 76
+
 _registered = False
 
 
@@ -195,7 +198,12 @@ def _parsed(array: pa.Array, sql_type: t.Any) -> pa.Array:
         # Only an infinite one has more digits than the column declares.
         return array.cast(pa.timestamp(unit, array.type.tz), safe=False)
     if _is_unsized_number(sql_type):
-        return array.cast(
+        # Arrow's cast of text wraps a number that is too large, which may then fit the
+        # type. In 256 bits, a wrapped one is far too large for the 128 that follow.
+        wide = array.cast(
+            pa.decimal256(MAX_DECIMAL256_PRECISION, DEFAULT_NUMERIC_SCALE)
+        )
+        return wide.cast(
             pa.decimal128(DEFAULT_NUMERIC_PRECISION, DEFAULT_NUMERIC_SCALE)
         )
     if pa.types.is_uint32(array.type):

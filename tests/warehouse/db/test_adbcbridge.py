@@ -417,17 +417,19 @@ def test_postgresql_a_column_over_a_domain_has_the_type_under_it(postgresql):
             f"CREATE DOMAIN {schema}.sized AS NUMERIC(20, 12)",
             f"CREATE DOMAIN {schema}.nested AS {schema}.sized",
             f"CREATE DOMAIN {schema}.unsized AS NUMERIC",
+            f"CREATE DOMAIN {schema}.exact AS {schema}.unsized",
             f"CREATE DOMAIN {schema}.seen AS TIMESTAMP(3)",
             f"CREATE DOMAIN {schema}.seen_tz AS TIMESTAMP(3) WITH TIME ZONE",
             f"CREATE DOMAIN {schema}.prices AS NUMERIC(20, 12)[]",
             f"CREATE DOMAIN {schema}.amounts AS {schema}.sized[]",
             f"CREATE DOMAIN {schema}.bits AS BIT(5)",
             f"CREATE TABLE {schema}.input (id INTEGER, sized {schema}.sized,"
-            f" nested {schema}.nested, unsized {schema}.unsized, seen {schema}.seen,"
+            f" nested {schema}.nested, unsized {schema}.unsized, exact {schema}.exact,"
+            f" seen {schema}.seen,"
             f" seen_tz {schema}.seen_tz, prices {schema}.prices,"
             f" amounts {schema}.amounts, bits {schema}.bits)",
             f"INSERT INTO {schema}.input VALUES (1, 1.123456789012, 2.123456789012,"
-            " 3.123456789, '2024-02-29 13:45:10.123', '2024-02-29 13:45:10.123+02',"
+            " 3.123456789, 6.123456789012, '2024-02-29 13:45:10.123', '2024-02-29 13:45:10.123+02',"
             " '{4.123456789012}', '{5.123456789012}', '10101')",
             # The types swapped, in a table of that name elsewhere and in one beside it:
             # whichever of two answers for a column came last, one would be wrong.
@@ -447,6 +449,7 @@ def test_postgresql_a_column_over_a_domain_has_the_type_under_it(postgresql):
         "sized",
         "nested",
         "unsized",
+        "exact",
         "seen",
         "seen_tz",
         "prices",
@@ -460,6 +463,8 @@ def test_postgresql_a_column_over_a_domain_has_the_type_under_it(postgresql):
             "DECIMAL(20,12)",
             "DECIMAL(20,12)",
             "DECIMAL(38,9)",
+            # The driver has it as wide as the values are.
+            "DECIMAL(28,12)",
             "TIMESTAMP WITH TIME ZONE",
             "TIMESTAMP WITH TIME ZONE",
             "VARCHAR",
@@ -469,13 +474,14 @@ def test_postgresql_a_column_over_a_domain_has_the_type_under_it(postgresql):
     ]
     assert _rows(
         dest_uri,
-        "SELECT sized, nested, unsized, epoch_ms(seen), epoch_ms(seen_tz),"
+        "SELECT sized, nested, unsized, exact, epoch_ms(seen), epoch_ms(seen_tz),"
         f" prices, amounts, bits FROM {dest_table}",
     ) == [
         (
             Decimal("1.123456789012"),
             Decimal("2.123456789012"),
             Decimal("3.123456789"),
+            Decimal("6.123456789012"),
             1709214310123,
             1709207110123,
             '["4.123456789012"]',
@@ -513,6 +519,12 @@ def test_postgresql_the_suggested_query_quotes_the_table(postgresql):
         ("NUMERIC", "NaN", "NaN"),
         ("NUMERIC", "1.1234567891", "1.1234567891"),
         ("NUMERIC", "123456789012345678901234567890", "123456789012345678901234567890"),
+        # 128 bits hold the lowest digits of this one as another number that fits.
+        (
+            "NUMERIC",
+            "12345678901234567890123456789012",
+            "12345678901234567890123456789012",
+        ),
         ("NUMERIC(10, 2)", "NaN", "NaN"),
         ("TIME", "24:00:00", "24:00:00"),
     ],

@@ -58,22 +58,30 @@ def declared_types(
     a domain over any other type stays one, as its reflected type has lost a length. An
     array that is reflected as one was not cut, and knows the type of its elements.
     """
-    cut = [
-        isinstance(column.type, postgresql.DOMAIN)
-        and not isinstance(declared_type(column.type), sa.ARRAY)
-        for column in columns
-    ]
     names: dict[str, str] = {}
-    if any(cut):
+    if any(isinstance(column.type, postgresql.DOMAIN) for column in columns):
         with engine.connect() as conn:
             found = conn.execute(
                 sa.text(DOMAIN_TYPES), {"schema": table.schema, "table": table.name}
             )
             names = {name: type_name for name, type_name in found}
     return [
-        (is_cut and _type_from_name(names.get(str(column.name), ""))) or column.type
-        for column, is_cut in zip(columns, cut)
+        _type_under(column.type, names.get(str(column.name), ""))
+        if isinstance(column.type, postgresql.DOMAIN)
+        else column.type
+        for column in columns
     ]
+
+
+def _type_under(domain: postgresql.DOMAIN, name: str) -> t.Any:
+    """The type under a domain, by the name PostgreSQL gives it."""
+    if isinstance(declared_type(domain), sa.ARRAY):
+        return domain
+    if name == "numeric" and isinstance(domain.data_type, postgresql.DOMAIN):
+        # psqlodbc cuts such a number behind one domain, and reads it with all its
+        # decimals behind two. No type of ours has room for as many.
+        return sa.types.NULLTYPE
+    return _type_from_name(name) or domain
 
 
 def _type_from_name(name: str) -> t.Any:
