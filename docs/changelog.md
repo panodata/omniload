@@ -6,9 +6,8 @@
 
 - **SQL:** Added `--sql-backend arrow_odbc`, reading SQL sources as Arrow record
   batches through [arrow-odbc](https://github.com/pacman82/arrow-odbc-py) over
-  ODBC. It supports CrateDB, Microsoft SQL Server and PostgreSQL and works with
-  incremental keys, `append` and `merge`. Install the `arrow-odbc` extra; use
-  `--sql-odbc-uri` for other databases.
+  ODBC. Install the `arrow-odbc` extra; see the SQL backends documentation for
+  supported databases, types and options.
 
 ### Changed
 
@@ -141,6 +140,8 @@
 
 ### Changed
 
+- **Documentation:** Reworked the connector index pages with icon grids, categorized
+  sections, and direct links to each integration.
 - **Elasticsearch:** Honour write dispositions. `replace` deletes the index once
   per load package; `append` no longer clears it. A file-family load without
   `--incremental-strategy` appends instead of replacing the index, so add
@@ -1062,6 +1063,7 @@
 
 - **Dependencies:** Permitted installation of SQLAlchemy 2.0.
 - **Dependencies:** Relaxed package requirements across the board.
+- **Documentation:** Migrated from VitePress to Sphinx.
 - **Runtime:** Used tqdm progress bar instead of spinner.
 
 ## 2026/05/17 v0.0.0
@@ -1074,6 +1076,7 @@
 
 - **CI:** Validated on Python 3.14.
 - **dlt:** Turned off telemetry due to excessive requests.
+- **Documentation:** Trimmed README, copy editing.
 - **OCI:** Modernized `Dockerfile`.
 - **OCI:** Updated to Python 3.14 and Debian 13 "trixie".
 - **Packaging:** Modernized PyPI and OCI publishing.
