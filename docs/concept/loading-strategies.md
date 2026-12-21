@@ -79,3 +79,6 @@ ClickHouse, CrateDB, Redshift, Synapse, Turso, MongoDB, the bucket destinations
 SQLAlchemy, such as MySQL and SQLite, support neither. omniload rejects either
 strategy before loading, `--dry-run` included, on a destination that has no
 such strategy for the table.
+
+On Delta Lake destinations, `merge` uses the `upsert` strategy; `delete+insert`
+and `scd2` are not supported and are rejected before loading.

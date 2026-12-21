@@ -686,3 +686,28 @@ def test_a_delta_table_runs_both_strategies(tmp_path, strategy):
         dry_run=True,
         progress="log",
     )
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_delta_destination_rejects_delete_insert(tmp_path, dry_run):
+    """dlt's Delta table format has no delete-insert strategy; accepting it would run
+    upsert and ignore the merge key, so refuse it before loading, dry run included."""
+    src = tmp_path / "src.db"
+    _make_sqlite(src, THREE)
+    with pytest.raises(ValidationError) as exc:
+        run_ingest(
+            source_uri=f"sqlite:///{src}",
+            dest_uri=f"file+delta://{tmp_path / 'lake'}",
+            source_table="main.people",
+            dest_table="out.people",
+            incremental_strategy="delete+insert",
+            incremental_key="seen",
+            primary_key=["id"],
+            dry_run=dry_run,
+            progress="log",
+        )
+    assert str(exc.value) == (
+        "The 'file+delta' destination does not support incremental strategy "
+        "'delete+insert' for this table. Supported incremental strategies for this "
+        "table: cdc, merge, upsert."
+    )

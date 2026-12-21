@@ -249,11 +249,14 @@ batch size.
   `layout` option is refused there, as on every Delta destination.
 - An S3 destination URI without keys is covered by unit tests only. No
   end-to-end test writes a Delta table with credentials from the environment.
-- The merge, delete-and-insert, and upsert strategies need an incremental or
-  merge key, which a whole-table read does not expose. As a source, Delta Lake also
-  rejects `scd2` and `cdc`, which are for SQL database sources only. As a
-  destination, Delta Lake takes `cdc` and `upsert` but not `scd2`, which is
-  rejected before loading.
+- As a source, the whole-table read exposes no incremental or merge key, so
+  `merge`, `delete+insert`, and `upsert` are rejected, as are `scd2` and `cdc`,
+  which are for SQL database sources only.
+- As a destination, Delta Lake supports `replace` from a staging table,
+  `append`, `merge`, `upsert`, and `cdc`. `merge` and `upsert` use dlt's `upsert`
+  strategy for Delta tables; `delete+insert` and `scd2` are rejected before
+  loading. omniload does not expose a `truncate+insert` strategy; dlt's
+  `replace` path for Delta uses staging.
 
 [Delta Lake]: https://delta.io/
 [`polars.scan_delta`]: https://docs.pola.rs/api/python/stable/reference/api/polars.scan_delta.html

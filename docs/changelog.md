@@ -2,6 +2,9 @@
 
 ## in progress
 
+- Core: Reject `delete+insert` for Delta Lake destinations instead of falling
+  back to `upsert` and ignoring the merge key, and document the supported Delta
+  Lake strategies.
 - Documentation: Defined the connector and ecosystem taxonomy and mapped its
   categories and related topics to the connector catalog.
 - Documentation: Added a credential-free tutorial that loads a SQLite table into
