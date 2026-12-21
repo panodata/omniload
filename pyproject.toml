@@ -89,7 +89,9 @@ dependencies = [
   "dlt-cratedb>=0.2,<0.3",
   "dlt-filesystem>=0.29.5",
   "duckdb<2.1",
-  "duckdb-engine<0.18",
+  # Probe: SQLAlchemy >=2.0.55 support from
+  # https://github.com/Mause/duckdb_engine/pull/1410.
+  "duckdb-engine @ git+https://github.com/Boulea7/duckdb_engine.git@ae0bae815fdc4baecb577d594b2dad751ef72e8e",
   "elasticsearch<10",
   "facebook-business<28",
   "flatten-json<0.2",
@@ -125,9 +127,8 @@ dependencies = [
   "smartsheet-python-sdk<6",
   "snowflake-connector-python>=4.7.1,<6",
   "snowflake-sqlalchemy<3",
-  # SQLAlchemy 2.0.55 reflects PostgreSQL primary keys with a `REGCLASS` cast, which
-  # duckdb-engine (PostgreSQL dialect on DuckDB) cannot execute, so reading a DuckDB table fails.
-  "sqlalchemy<2.0.55",
+  # Probe: SQLAlchemy 2.1 with the duckdb-engine fix from PR 1410.
+  "sqlalchemy<2.1.11",
   "sqlalchemy-bigquery<2",
   "sqlalchemy-cratedb<1",
   "sqlalchemy-hana<6",
