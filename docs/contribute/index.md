@@ -47,7 +47,7 @@ Docker must be running for `poe test`.
 
 The documentation uses MyST Markdown and Sphinx. Build it locally with
 `poe docs-html`, check prose with `poe docs-lint`, and check external links
-with `poe docs-linkcheck`. Add user-visible changes to the in-progress section
+with `poe docs-linkcheck`. Add user-visible changes to the Unreleased section
 of `docs/changelog.md`.
 
 ## Container image
