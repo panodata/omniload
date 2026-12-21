@@ -21,7 +21,7 @@ def couchbase_source(
     scope: Optional[str] = dlt.config.value,
     collection: Optional[str] = dlt.config.value,
     incremental: Optional[dlt.sources.incremental[Any]] = None,
-    write_disposition: Optional[str] = dlt.config.value,
+    write_disposition: Optional[str] = None,
     limit: Optional[int] = None,
 ) -> DltResource:
     """
@@ -77,7 +77,7 @@ def couchbase_collection(
     scope: Optional[str] = dlt.config.value,
     collection: Optional[str] = dlt.config.value,
     incremental: Optional[dlt.sources.incremental[Any]] = None,
-    write_disposition: Optional[str] = dlt.config.value,
+    write_disposition: Optional[str] = None,
     limit: Optional[int] = None,
     chunk_size: Optional[int] = 1000,
 ) -> DltResource:

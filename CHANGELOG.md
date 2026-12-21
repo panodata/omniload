@@ -74,6 +74,10 @@
   (`s3://`, `gs://`, `az://`, `abfss://`, `adls://`), and `file://` or `csv://`
   destinations, instead of silently falling back to another strategy or
   appending. Document the supported Delta Lake strategies.
+- **Core:** Reject source-declared merge keys when the destination's selected merge
+  strategy would ignore them, such as Delta Lake's `upsert` strategy, bucket
+  destinations, or MongoDB. `--full-refresh` drops and reloads the table and is
+  allowed where the destination supports dropping tables; MongoDB does not.
 - **Facebook Ads:** Honour `--interval-start` and `--interval-end` on `campaigns`
   and `leads` through their dlt incremental, including an end without a start,
   keeping older rows in newest-first responses and bounding the end date.
