@@ -141,8 +141,8 @@ def test_inclusion_projection_adds_a_deeply_nested_cursor(projection, expected):
         # Without an exclusion, `_id` makes it an inclusion projection.
         ({"_id": 1}, {"_id": 1, "nested.updated_at": 1}),
         (
-            {"_id": 1, "tags": {"$slice": 1}},
-            {"_id": 1, "tags": {"$slice": 1}, "nested.updated_at": 1},
+            {"_id": 1, "tags": {"$slice": 0}},
+            {"_id": 1, "tags": {"$slice": 0}, "nested.updated_at": 1},
         ),
     ],
 )
@@ -218,31 +218,30 @@ def test_exclusion_projection_removes_an_ancestor_of_the_cursor():
 
 
 @pytest.mark.parametrize(
-    "projection, expected, removed",
+    "projection, expected",
     [
-        ({"nested": {"updated_at": 0}}, {}, "nested.updated_at"),
-        ({"nested": {"updated_at": False}}, {}, "nested.updated_at"),
+        ({"nested": {"updated_at": 0}}, {}),
+        ({"nested": {"updated_at": False}}, {}),
         (
             {"nested": {"updated_at": 0, "secret": 0}, "password": 0},
             {"nested": {"secret": 0}, "password": 0},
-            "nested.updated_at",
         ),
         (
             {"nested": {"updated_at": 0, "items": {"$slice": 1}}},
             {"nested": {"items": {"$slice": 1}}},
-            "nested.updated_at",
         ),
     ],
 )
-def test_exclusion_projection_removes_a_nested_cursor(projection, expected, removed):
+def test_exclusion_projection_removes_a_nested_cursor(projection, expected):
     original = copy.deepcopy(projection)
     loader = make_loader("id", cursor_path="nested.updated_at")
 
     with mock.patch("dlt.common.logger.warn") as warn:
         assert loader._projection_op(projection) == expected
 
-    warn.assert_called_once()
-    assert f"`{removed}`" in warn.call_args.args[0]
+    warn.assert_called_once_with(
+        "Cursor `nested.updated_at` was removed from exclusion projection"
+    )
     # The caller's projection stays as it was.
     assert projection == original
 
@@ -269,7 +268,12 @@ def test_exclusion_projection_removes_a_deeply_nested_cursor(projection, expecte
 def test_exclusion_projection_keeps_a_document_primary_key_whole(projection):
     loader = make_loader("_id")
 
-    assert loader._projection_op({**projection, "password": 0}) == {"password": 0}
+    with mock.patch("dlt.common.logger.warn") as warn:
+        assert loader._projection_op({**projection, "password": 0}) == {"password": 0}
+
+    warn.assert_called_once_with(
+        "Primary key `_id` `_id.n` was removed from exclusion projection"
+    )
 
 
 def test_exclusion_projection_keeps_an_empty_slice_of_a_key():
