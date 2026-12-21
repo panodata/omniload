@@ -519,12 +519,13 @@ def test_postgresql_the_suggested_query_quotes_the_table(postgresql):
         ("NUMERIC", "NaN", "NaN"),
         ("NUMERIC", "1.1234567891", "1.1234567891"),
         ("NUMERIC", "123456789012345678901234567890", "123456789012345678901234567890"),
-        # 128 bits hold the lowest digits of this one as another number that fits.
+        # Arrow wraps these at 128 and at 256 bits, to another number that fits.
         (
             "NUMERIC",
             "12345678901234567890123456789012",
             "12345678901234567890123456789012",
         ),
+        ("NUMERIC", str(2**256 - 1), str(2**256 - 1)),
         ("NUMERIC(10, 2)", "NaN", "NaN"),
         ("TIME", "24:00:00", "24:00:00"),
     ],

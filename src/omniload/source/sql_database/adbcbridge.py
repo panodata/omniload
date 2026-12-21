@@ -23,6 +23,7 @@ import typing as t
 from collections.abc import Iterator
 
 import pyarrow as pa
+import pyarrow.compute as pc
 import sqlalchemy as sa
 from dlt.common.arithmetics import DEFAULT_NUMERIC_PRECISION, DEFAULT_NUMERIC_SCALE
 from dlt.sources.sql_database.helpers import (
@@ -46,9 +47,6 @@ from omniload.source.sql_database.psqlodbc import (
 )
 
 BACKEND_NAME = "adbcbridge"
-
-#: Digits an Arrow ``decimal256`` holds.
-MAX_DECIMAL256_PRECISION = 76
 
 _registered = False
 
@@ -198,15 +196,31 @@ def _parsed(array: pa.Array, sql_type: t.Any) -> pa.Array:
         # Only an infinite one has more digits than the column declares.
         return array.cast(pa.timestamp(unit, array.type.tz), safe=False)
     if _is_unsized_number(sql_type):
-        # Arrow's cast of text wraps a number that is too large, which may then fit the
-        # type. In 256 bits, a wrapped one is far too large for the 128 that follow.
-        wide = array.cast(
-            pa.decimal256(MAX_DECIMAL256_PRECISION, DEFAULT_NUMERIC_SCALE)
-        )
-        return wide.cast(
-            pa.decimal128(DEFAULT_NUMERIC_PRECISION, DEFAULT_NUMERIC_SCALE)
-        )
+        return _parse_unsized_number(array)
     if pa.types.is_uint32(array.type):
         # An OID or an `xid`, which a destination may take as signed.
         return array.cast(pa.int64())
     return array
+
+
+def _parse_unsized_number(array: pa.Array) -> pa.Array:
+    """Parse a numeric that declares no precision, with the one dlt gives it.
+
+    Arrow's cast of text wraps a number with too many digits, which can then fit the
+    type as another number. So the digits are counted before.
+    """
+    scale = DEFAULT_NUMERIC_SCALE
+    whole = DEFAULT_NUMERIC_PRECISION - scale
+    fits = pc.match_substring_regex(  # ty: ignore[missing-attribute]
+        array, rf"^-?\d{{1,{whole}}}(\.\d{{1,{scale}}}0*)?$"
+    )
+    if pc.all(fits).as_py() is False:  # ty: ignore[missing-attribute]
+        misfit = array.filter(pc.invert(fits))[0].as_py()  # ty: ignore[missing-attribute]
+        raise pa.ArrowInvalid(
+            f"'{misfit[:50]}' does not fit a decimal with {whole} digits before the "
+            f"point and {scale} after it"
+        )
+    array = pc.replace_substring_regex(  # ty: ignore[missing-attribute]
+        array, rf"(\.\d{{{scale}}})0+$", r"\1"
+    )
+    return array.cast(pa.decimal128(DEFAULT_NUMERIC_PRECISION, scale))

@@ -7,6 +7,7 @@ real databases in ``tests/warehouse/db/test_adbcbridge.py``.
 import datetime as dt
 import sys
 import types
+from decimal import Decimal
 
 import pyarrow as pa
 import pytest
@@ -965,6 +966,45 @@ def test_a_postgresql_column_keeps_what_the_driver_says_of_its_field(monkeypatch
     (loaded,) = AdbcBridgeTableLoader(engine, "sqlalchemy", table, {}).load_rows()
     expected = field.with_name("v").with_type(pa.date32())
     assert loaded.schema.field(0).equals(expected, check_metadata=True)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "0",
+        "-0.000000001",
+        "1.123456789",
+        "-" + "9" * 29 + "." + "9" * 9,
+        "12345678901.5" + "0" * 60,
+        "0.000000000000",
+    ],
+)
+def test_a_postgresql_numeric_without_a_precision_is_read_exactly(monkeypatch, text):
+    texts = pa.array([None, text])
+    _, array = _read_postgresql(monkeypatch, sqlalchemy.Numeric(), texts)
+    assert array.type == pa.decimal128(38, 9)
+    assert array.to_pylist() == [None, Decimal(text)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "NaN",
+        "Infinity",
+        "-Infinity",
+        "0.0000000001",
+        "1.1234567890001",
+        "1" + "0" * 29,
+        # Arrow wraps these to a number that fits.
+        "12345678901234567890123456789012",
+        str(2**256 - 1),
+        str(2**256),
+        "-" + "7" * 5000,
+    ],
+)
+def test_a_postgresql_numeric_with_too_many_digits_is_refused(monkeypatch, text):
+    with pytest.raises(ValidationError, match="column 'v': '.*' does not fit"):
+        _read_postgresql(monkeypatch, sqlalchemy.Numeric(), pa.array(["1", text]))
 
 
 def test_a_postgresql_oid_is_not_left_unsigned(monkeypatch):
