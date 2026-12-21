@@ -25,7 +25,8 @@ Two transports need more than the base install:
 > See {ref}`IBM MQ → Installation <ibm-mq-installation>`.
 
 > **Apache Pulsar** is not built into mq-bridge; it ships as a separate native plugin. Install
-> it with `pip install 'omniload[pulsar]'`. See {ref}`Apache Pulsar → Installation <pulsar-installation>`.
+> it with `pip install 'omniload[pulsar]'`, or combine it with the other extras as
+> `pip install 'omniload[full,pulsar]'`. See {ref}`Apache Pulsar → Installation <pulsar-installation>`.
 
 On **musl/Alpine and Windows arm64**, `mq-bridge-py` transparently installs a reduced wheel that
 omits Kafka and SQLx; `kafka+mqb://` fails there with a clear runtime error. (omniload does not
