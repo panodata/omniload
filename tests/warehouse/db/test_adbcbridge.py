@@ -7,10 +7,12 @@ found by its registered name ``PostgreSQL Unicode``, or by the path in
 """
 
 import contextlib
+import datetime as dt
 import socket
 import struct
 import threading
 import time
+from decimal import Decimal
 
 import pytest
 import sqlalchemy
@@ -283,6 +285,193 @@ def _differential(source_uri, dest_uri, schema, tmp_path):
     assert _rows(
         dest_uri, f"select epoch_ms(seen_tz) from {schema}.out_adbcbridge where id = 1"
     ) == [(1709214310123,)]
+
+
+def _load(source_uri, table, dest_uri, dest_table, backend="adbcbridge", **options):
+    return invoke_ingest_command(
+        source_uri, table, dest_uri, dest_table, sql_backend=backend, **options
+    )
+
+
+@needs_psqlodbc
+def test_postgresql_values_the_driver_changes_load_as_with_the_pyarrow_backend(
+    postgresql,
+):
+    """psqlodbc reads an infinite date as today's, for one, and says nothing."""
+    dest_uri = duckdb_uri()
+    schema = f"adbcbridge_values_{get_random_string(5)}"
+    engine = sqlalchemy.create_engine(postgresql)
+    with engine.begin() as conn:
+        conn.exec_driver_sql(f"CREATE SCHEMA {schema}")
+        conn.exec_driver_sql(f"CREATE DOMAIN {schema}.due AS DATE")
+        conn.exec_driver_sql(
+            f"""
+            CREATE TABLE {schema}.input (
+                id INTEGER PRIMARY KEY,
+                day DATE,
+                due {schema}.due,
+                seen TIMESTAMP,
+                seen_tz TIMESTAMP WITH TIME ZONE,
+                exact NUMERIC,
+                bits BIT(5),
+                counts INTEGER[],
+                prices NUMERIC[],
+                code OID
+            )"""
+        )
+        conn.exec_driver_sql(
+            f"""
+            INSERT INTO {schema}.input VALUES
+              (1, 'infinity', 'infinity', 'infinity', 'infinity', 1.123456789,
+               '10101', '{{1,NULL}}', '{{1.20,NaN}}', 4000000000),
+              (2, '-infinity', '-infinity', '-infinity', '-infinity',
+               -12345678901234567890123456789.123456789, '00000', '{{}}', '{{}}', 0),
+              (3, '0001-01-01', '9999-12-31', '9999-12-31 23:59:59.999999',
+               '1800-01-01 12:00:00.123456+05:30', 1.10000000000000, '00001',
+               '{{{{1,2}},{{3,4}}}}', NULL, 7),
+              (4, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)
+            """
+        )
+    engine.dispose()
+
+    select = (
+        "SELECT id, day, due, seen, epoch_us(seen_tz), exact, bits, counts::VARCHAR,"
+        " prices::VARCHAR, code, typeof(day), typeof(seen), typeof(seen_tz),"
+        " typeof(exact), typeof(bits), typeof(counts), typeof(code)"
+        " FROM {} ORDER BY id"
+    )
+    loaded = {}
+    for backend in ("pyarrow", "adbcbridge"):
+        dest_table = f"{schema}.out_{backend}"
+        result = _load(postgresql, f"{schema}.input", dest_uri, dest_table, backend)
+        assert result.exit_code == 0, result.output
+        loaded[backend] = _rows(dest_uri, select.format(dest_table))
+
+    assert len(loaded["adbcbridge"]) == 4
+    assert loaded["adbcbridge"] == loaded["pyarrow"]
+    assert loaded["adbcbridge"][0][:7] == (
+        1,
+        dt.date.max,
+        dt.date.max,
+        dt.datetime.max,
+        253402300799999999,
+        Decimal("1.123456789"),
+        "10101",
+    )
+
+
+@needs_psqlodbc
+def test_postgresql_timestamps_keep_the_precision_they_declare(postgresql):
+    dest_uri = duckdb_uri()
+    schema = f"adbcbridge_units_{get_random_string(5)}"
+    engine = sqlalchemy.create_engine(postgresql)
+    with engine.begin() as conn:
+        conn.exec_driver_sql(f"CREATE SCHEMA {schema}")
+        conn.exec_driver_sql(
+            f"CREATE TABLE {schema}.input"
+            " (id INTEGER PRIMARY KEY, s TIMESTAMP(0), ms TIMESTAMP(3), us TIMESTAMP(6))"
+        )
+        conn.exec_driver_sql(
+            f"INSERT INTO {schema}.input VALUES"
+            " (1, '2024-02-29 13:45:10', '2024-02-29 13:45:10.123',"
+            " '2024-02-29 13:45:10.123456'), (2, 'infinity', 'infinity', 'infinity')"
+        )
+    engine.dispose()
+    result = _load(postgresql, f"{schema}.input", dest_uri, f"{schema}.output")
+    assert result.exit_code == 0, result.output
+    assert _rows(
+        dest_uri,
+        "SELECT typeof(s), typeof(ms), typeof(us), s::VARCHAR, ms::VARCHAR, us::VARCHAR"
+        f" FROM {schema}.output ORDER BY id",
+    ) == [
+        (
+            "TIMESTAMP_S",
+            "TIMESTAMP_MS",
+            "TIMESTAMP",
+            "2024-02-29 13:45:10",
+            "2024-02-29 13:45:10.123",
+            "2024-02-29 13:45:10.123456",
+        ),
+        (
+            "TIMESTAMP_S",
+            "TIMESTAMP_MS",
+            "TIMESTAMP",
+            "9999-12-31 23:59:59",
+            "9999-12-31 23:59:59.999",
+            "9999-12-31 23:59:59.999999",
+        ),
+    ]
+
+
+@needs_psqlodbc
+@pytest.mark.parametrize(
+    ("kind", "value", "text"),
+    [
+        ("DATE", "0044-03-15 BC", "0044-03-15 BC"),
+        ("DATE", "10000-01-01", "10000-01-01"),
+        ("TIMESTAMP", "0044-03-15 BC", "0044-03-15 00:00:00 BC"),
+        ("TIMESTAMP", "10000-01-01", "10000-01-01 00:00:00"),
+        ("TIMESTAMP WITH TIME ZONE", "0044-03-15 12:00+00 BC", None),
+        ("NUMERIC", "NaN", "NaN"),
+        ("NUMERIC", "1.1234567891", "1.1234567891"),
+        ("NUMERIC", "123456789012345678901234567890", "123456789012345678901234567890"),
+        ("NUMERIC(10, 2)", "NaN", "NaN"),
+        ("TIME", "24:00:00", "24:00:00"),
+    ],
+)
+def test_postgresql_a_value_without_a_counterpart_fails_and_a_query_reads_it(
+    postgresql, kind, value, text
+):
+    """The error names the column and a query with a cast, which loads the value."""
+    dest_uri = duckdb_uri()
+    table = f"public.adbcbridge_misfit_{get_random_string(5)}"
+    dest_table = f"adbcbridge.{table.partition('.')[2]}"
+    engine = sqlalchemy.create_engine(postgresql)
+    with engine.begin() as conn:
+        conn.exec_driver_sql(f"CREATE TABLE {table} (id INTEGER, val {kind})")
+        conn.exec_driver_sql(f"INSERT INTO {table} VALUES (1, '{value}')")
+    engine.dispose()
+
+    result = _load(postgresql, table, dest_uri, dest_table, print_output=False)
+    assert result.exit_code != 0
+    message = str(result.exception)
+    assert "column 'val'" in message or "for column val" in message
+    assert f"query:SELECT ..., <column>::text AS <column> FROM {table}'" in message
+
+    query = f"query:SELECT id, val::text AS val FROM {table}"
+    result = _load(postgresql, query, dest_uri, dest_table)
+    assert result.exit_code == 0, result.output
+    ((loaded,),) = _rows(dest_uri, f"SELECT val FROM {dest_table}")
+    assert loaded == text if text else loaded.endswith(" BC")
+
+
+@needs_psqlodbc
+def test_postgresql_a_limit_follows_the_order_of_the_column_and_not_of_its_text(
+    postgresql,
+):
+    """The text of the cursor column has another name, or `ORDER BY` would sort it."""
+    dest_uri = duckdb_uri()
+    schema = f"adbcbridge_order_{get_random_string(5)}"
+    engine = sqlalchemy.create_engine(postgresql)
+    with engine.begin() as conn:
+        conn.exec_driver_sql(f"CREATE SCHEMA {schema}")
+        conn.exec_driver_sql(f"CREATE TABLE {schema}.input (amount NUMERIC)")
+        conn.exec_driver_sql(f"INSERT INTO {schema}.input VALUES (100), (9), (10)")
+    engine.dispose()
+    result = _load(
+        postgresql,
+        f"{schema}.input",
+        dest_uri,
+        f"{schema}.output",
+        inc_strategy="append",
+        inc_key="amount",
+        sql_limit=2,
+    )
+    assert result.exit_code == 0, result.output
+    assert _rows(dest_uri, f"SELECT amount FROM {schema}.output ORDER BY amount") == [
+        (9,),
+        (10,),
+    ]
 
 
 @needs_psqlodbc

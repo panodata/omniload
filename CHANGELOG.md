@@ -153,6 +153,13 @@
   elsewhere or request TLS or sign-in options the string cannot carry are refused.
   Invalid `cratedb://` `sslmode` values and multiple PostgreSQL hosts are refused
   before connecting, and `query:` sources no longer need the adbcBridge package.
+- **SQL:** Fixed values that `--sql-backend adbcbridge` loaded wrong from PostgreSQL
+  without an error. A date of `infinity` loaded as today's date, a date or timestamp
+  before Christ or after the year 9999 as another one, a `numeric` without a declared
+  precision with six decimals, and a `bit(5)` as a boolean. They now load as with
+  `pyarrow`, or fail the read with the name of the column. Arrays load as JSON. An
+  existing table keeps its column types, so run once with `--full-refresh` where it has
+  a `numeric` without a declared precision, a `bit(n)`, or an OID.
 
 ### Security
 

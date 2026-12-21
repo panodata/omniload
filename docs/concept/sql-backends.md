@@ -59,6 +59,20 @@ omniload ingest \
 - Column types come from the ODBC driver's description of the result, at the
   precision the column declares: a PostgreSQL `TIMESTAMP(0)` arrives as a
   second-precision timestamp, `TIMESTAMPTZ(3)` as milliseconds with a UTC zone.
+- PostgreSQL's ODBC driver changes some values, so the backend reads those columns as
+  text and parses them. An infinite date or timestamp loads as the first or last one
+  Python has, such as `9999-12-31`, as with `pyarrow`. A `bit(n)` is text, and an array
+  is JSON. A `numeric` without a declared precision has 38 digits, 9 of them decimals.
+  So has one over a domain, whose precision SQLAlchemy does not reflect.
+- A PostgreSQL value without a counterpart fails the read: a date or timestamp before
+  the year 1 or after 9999, a `numeric` that is `NaN`, infinite or has more digits than
+  its column, and a `time` of `24:00:00`. Select such a column as text in a query, which
+  is read with the `sqlalchemy` backend:
+  `--source-table 'query:SELECT id, day::text AS day FROM public.orders'`.
+- Some PostgreSQL types load in another form than with `pyarrow`: a `real` has the
+  digits of its 32-bit value (`0.10000000149011612` for `0.1`), `money` is a
+  floating-point number, a `uuid` is in upper case, and an `interval` keeps its calendar
+  units.
 - `--page-size` sets the Arrow batch size the driver hands back.
 - An ODBC driver the driver manager cannot find fails before the first row.
   Register it in `odbcinst.ini`, or point `OMNILOAD_ODBC_DRIVER_<FAMILY>` or the
