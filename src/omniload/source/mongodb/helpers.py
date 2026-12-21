@@ -955,14 +955,26 @@ def _include_projection_path(projection: Dict[str, Any], field: str) -> None:
 
     Adding `_id` when the projection contains `_id.n` makes MongoDB reject the
     query with a path collision. A parent path such as `nested` already includes
-    `nested.field`, so neither needs a second entry.
+    `nested.field`, so neither needs a second entry. A nested projection such as
+    `{"nested": {"other": 1}}` includes only what it names, so the field goes
+    into it.
     """
-    if any(
-        key == field or key.startswith(f"{field}.") or field.startswith(f"{key}.")
-        for key in projection
-    ):
-        return
+    for key, value in projection.items():
+        if key == field or key.startswith(f"{field}."):
+            return
+        if field.startswith(f"{key}."):
+            if isinstance(value, Mapping) and not _has_operator(value):
+                # Copy, because the nested level belongs to the caller's projection.
+                nested = dict(value)
+                _include_projection_path(nested, field[len(key) + 1 :])
+                projection[key] = nested
+            return
     projection[field] = 1
+
+
+def _has_operator(value: Mapping[str, Any]) -> bool:
+    """Whether a mapping is an operator expression, not a nested projection."""
+    return any(key.startswith("$") for key in value)
 
 
 def _is_exclusion_value(value: Any) -> bool:
@@ -983,7 +995,7 @@ def _includes_field(value: Any) -> bool:
     if isinstance(value, Mapping):
         if "$slice" in value or "$meta" in value:
             return False
-        if not any(key.startswith("$") for key in value):
+        if not _has_operator(value):
             return any(_includes_field(item) for item in value.values())
     return not _is_exclusion_value(value)
 

@@ -92,6 +92,36 @@ def test_inclusion_projection_skips_a_field_covered_by_a_parent_path():
     }
 
 
+@pytest.mark.parametrize(
+    "projection, expected",
+    [
+        ({"nested": {"keep": 1}}, {"nested": {"keep": 1, "updated_at": 1}}),
+        ({"nested": {"nm": "$name"}}, {"nested": {"nm": "$name", "updated_at": 1}}),
+        ({"nested": {"updated_at": 1}}, {"nested": {"updated_at": 1}}),
+        # An expression sets the whole field, so nothing can be added to it.
+        ({"nested": {"$first": "$list"}}, {"nested": {"$first": "$list"}}),
+    ],
+)
+def test_inclusion_projection_adds_the_cursor_to_a_nested_projection(
+    projection, expected
+):
+    original = copy.deepcopy(projection)
+    loader = make_loader("id", cursor_path="nested.updated_at")
+
+    assert loader._projection_op(projection) == {**expected, "id": 1}
+    # The caller's projection stays as it was.
+    assert projection == original
+
+
+def test_inclusion_projection_adds_the_cursor_to_a_deeply_nested_projection():
+    loader = make_loader("id", cursor_path="a.b.updated_at")
+
+    assert loader._projection_op({"a": {"b": {"keep": 1}}, "id": 1}) == {
+        "a": {"b": {"keep": 1, "updated_at": 1}},
+        "id": 1,
+    }
+
+
 def test_projection_expressions_are_not_treated_as_exclusions():
     loader = make_loader("_id")
 
