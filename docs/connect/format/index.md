@@ -88,6 +88,28 @@ Feather
 ::::
 
 ::::{grid-item-card}
+:link: json
+:link-type: ref
+:img-top: /_static/logo/json.svg
+:class-img-top: connector-logo
+:class-item: sd-fs-1 sd-text-center
+:class-footer: sd-fs-5 sd-font-weight-bold
++++
+JSON
+::::
+
+::::{grid-item-card}
+:link: jsonl
+:link-type: ref
+:img-top: /_static/logo/jsonl.svg
+:class-img-top: connector-logo
+:class-item: sd-fs-1 sd-text-center
+:class-footer: sd-fs-5 sd-font-weight-bold
++++
+JSONL
+::::
+
+::::{grid-item-card}
 :link: msgpack
 :link-type: ref
 :img-top: /_static/logo/msgpack.svg

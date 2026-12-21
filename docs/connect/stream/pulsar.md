@@ -18,12 +18,22 @@ loads on demand:
 pip install 'omniload[pulsar]'
 ```
 
+To include all optional dependencies on a supported platform, combine the extras:
+
+```sh
+pip install 'omniload[full,pulsar]'
+```
+
 The plugin publishes wheels for macOS (x86_64/arm64), Linux x86_64 (glibc ≥ 2.34), Linux
-aarch64 (glibc ≥ 2.38) and Windows x64. It is kept out of the base install — and out of
-`omniload[full]` — because that is narrower than omniload's own platform floor; note in
-particular that the aarch64 floor rules out Ubuntu 22.04 arm64 (glibc 2.35). There is no sdist,
-so an unsupported platform fails at install time with "no matching distribution", and a
-`pulsar+mqb://` ingest without the plugin fails fast, naming the extra.
+aarch64 (glibc ≥ 2.38) and Windows x64. It is kept out of the base install and out of
+`omniload[full]` because that is narrower than omniload's own platform floor; note in
+particular that the aarch64 floor rules out Ubuntu 22.04 arm64 (glibc 2.35). Standard
+environment markers cannot express the glibc floors, so `full` omits the plugin and the
+container image installs `omniload[full,pulsar]` directly. See the
+[optional dependency policy](../../decisions/ADR-003-native-optional-dependencies.md).
+There is no sdist, so an unsupported platform fails at install time with
+`no matching distribution`, and a `pulsar+mqb://` ingest without the plugin fails fast,
+naming the extra.
 
 ## URI format
 

@@ -15,6 +15,7 @@
 - Kakkireni Ravi Teja ([@trakmaker](https://github.com/trakmaker))
 - Marco Mengelkoch ([@marcomq](https://github.com/marcomq))
 - Mustafa Ersan ([@mustafa3rsan](https://github.com/mustafa3rsan))
+- Ofer Chen ([@oferchen](https://github.com/oferchen))
 - Prateek Singh ([@singhpratech](https://github.com/singhpratech))
 - Sabri Karagönen ([@sabrikaragonen](https://github.com/sabrikaragonen))
 - Sanju Shah Gupta ([@sanjushahgupta](https://github.com/sanjushahgupta))
