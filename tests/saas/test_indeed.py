@@ -226,6 +226,35 @@ def test_campaign_stats_refreshes_the_newest_day_in_a_custom_sink(
     assert loaded == [[("a", 1)], [("a", 9)]]
 
 
+@pytest.mark.parametrize("table", ["campaign_stats", "traffic_stats"])
+def test_second_load_does_not_repeat_the_newest_day_in_a_bucket(
+    monkeypatch, bucket, tmp_path, table
+):
+    """dlt appends to files in a bucket, so rows it has seen must not load again."""
+    monkeypatch.setattr(
+        "omniload.source.indeed.helpers.time", SimpleNamespace(sleep=lambda _: None)
+    )
+    indeed = FakeIndeed(
+        stats={"a": {NEWEST: 1}, "b": {NEWEST: 2}},
+        traffic={NEWEST: {"a": 1, "b": 2}},
+    )
+    monkeypatch.setattr(HTTPAdapter, "send", indeed.send)
+
+    for _ in range(2):
+        run_ingest(
+            source_uri=INDEED_URI,
+            source_table=table,
+            dest_uri="s3://?access_key_id=key&secret_access_key=secret",
+            dest_table="bucket/daily",
+            interval_start=pendulum.parse(NEWEST),
+            pipelines_dir=str(tmp_path / "pipelines"),
+        )
+        rows = duckdb.execute(
+            f"SELECT clicks::BIGINT FROM read_parquet('{bucket}/**/daily/*') ORDER BY ALL"  # noqa: S608
+        ).fetchall()
+        assert rows == [(1,), (2,)]
+
+
 @pytest.mark.parametrize("stored_merge_key", ["Date", None])
 def test_campaign_stats_keeps_the_last_day_of_a_paused_campaign(
     load, monkeypatch, stored_merge_key

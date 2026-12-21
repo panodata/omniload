@@ -7,12 +7,10 @@ incremental cursor, stays the same.
 import json
 from urllib.parse import parse_qs, urlparse
 
-import dlt
 import duckdb
 import pendulum
 import pytest
 import requests
-from dlt_filesystem.target.remote import S3Destination
 from facebook_business.adobjects.adsinsights import AdsInsights
 from requests.adapters import HTTPAdapter
 
@@ -136,18 +134,6 @@ def reports(monkeypatch, tmp_path) -> FakeReports:
     return fake
 
 
-@pytest.fixture
-def bucket(monkeypatch, tmp_path):
-    """Return the directory that stands in for the S3 bucket of a load."""
-    directory = tmp_path / "bucket"
-    monkeypatch.setattr(
-        S3Destination,
-        "dlt_dest",
-        lambda *_, **__: dlt.destinations.filesystem(str(directory)),
-    )
-    return directory
-
-
 @REPORTS
 def test_second_load_updates_the_newest_day(
     reports, tmp_path, uri, table, name, clicks
@@ -193,23 +179,44 @@ def test_second_load_does_not_repeat_the_newest_day_in_a_bucket(
         assert rows == list(reports.clicks.items())
 
 
-def test_primary_key_of_a_load_identifies_seen_rows_in_a_bucket(
-    reports, bucket, tmp_path
+@pytest.mark.parametrize(
+    "uri, table, name, clicks, primary_key",
+    [
+        # The key of the table.
+        (
+            "anthropic://?api_key=key",
+            "claude_code_usage",
+            "actor_id",
+            "num_sessions",
+            None,
+        ),
+        # The key of the load.
+        (
+            "appsflyer://?api_key=key",
+            "campaigns",
+            "campaign",
+            "clicks",
+            ["campaign", "install_time"],
+        ),
+    ],
+)
+def test_primary_key_identifies_seen_rows_in_a_bucket(
+    reports, bucket, tmp_path, uri, table, name, clicks, primary_key
 ):
     """A row with a known key is not added again, also when its numbers changed."""
     for reports.clicks in ({"one": 1}, {"one": 9, "two": 2}):
         run_ingest(
-            source_uri="appsflyer://?api_key=key",
-            source_table="campaigns",
+            source_uri=uri,
+            source_table=table,
             dest_uri="s3://?access_key_id=key&secret_access_key=secret",
             dest_table="bucket/daily",
             interval_start=pendulum.parse(NEWEST),
-            primary_key=["campaign", "install_time"],
+            primary_key=primary_key,
             pipelines_dir=str(tmp_path / "pipelines"),
         )
 
     rows = duckdb.execute(
-        f"SELECT campaign, clicks FROM read_parquet('{bucket}/**/daily/*') ORDER BY ALL"  # noqa: S608
+        f"SELECT {name}, {clicks} FROM read_parquet('{bucket}/**/daily/*') ORDER BY ALL"  # noqa: S608
     ).fetchall()
     assert rows == [("one", 1), ("two", 2)]
 
