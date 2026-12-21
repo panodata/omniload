@@ -2,10 +2,12 @@ import hashlib
 import math
 import random
 import sqlite3
+import sys
 import unittest
 from contextlib import closing
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
+from types import ModuleType
 
 import duckdb
 import pyarrow as pa
@@ -1964,14 +1966,30 @@ def test_athena_partitions_a_masked_sql_column_by_the_type_of_the_result(
 
 
 @pytest.mark.parametrize(
-    "backend", ["sqlalchemy", "pyarrow", "connectorx", "adbcbridge"]
+    "backend",
+    [
+        "sqlalchemy",
+        "pyarrow",
+        "connectorx",
+        "adbcbridge",
+        # Under an id the cross-OS jobs do not deselect.
+        pytest.param("arrow_odbc", id="arrow-reader"),
+    ],
 )
-def test_the_loader_of_every_backend_reads_masked_columns_as_reflected(backend):
+def test_the_loader_of_every_backend_reads_masked_columns_as_reflected(
+    monkeypatch, backend
+):
     import sqlalchemy as sa
 
     if backend == "adbcbridge":
         pytest.importorskip("adbcbridge")
         from omniload.source.sql_database.adbcbridge import register
+
+        register()
+    if backend == "arrow_odbc":
+        # Its import needs the driver manager's library, which building a loader does not.
+        monkeypatch.setitem(sys.modules, "arrow_odbc", ModuleType("arrow_odbc"))
+        from omniload.source.sql_database.arrow_odbc import register
 
         register()
     reflected: TTableSchemaColumns = {"day": {"name": "day", "data_type": "date"}}
