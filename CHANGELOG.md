@@ -141,8 +141,8 @@
   `nested.updated_at`, was removed as a whole, so the load included the fields it
   excluded. An exclusion of a part of a document key, such as `{"_id.n": 0}`,
   merged different rows into one. It is now removed with a warning, like an
-  exclusion of the whole key.
-  An exclusion projection may name `_id`, as in `{"_id": 1, "password": 0}`.
+  exclusion of the whole key. An exclusion projection that names `_id`, such as
+  `{"_id": 1, "password": 0}`, failed because the cursor was added to it.
 - **Snapchat Ads:** Honour `--interval-start` and `--interval-end` through the
   incremental cursor, including end-only and older intervals, and merge interval
   loads of `transactions` by `id` instead of replacing the table. Use
