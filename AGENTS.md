@@ -51,6 +51,9 @@ Guidelines for any project.
   touched area, such as `api`, `cli`, `docs`, or `core`. Example:
   `fix(api): report validation errors as ValidationError`. Keep each commit
   focused.
+- Commit message subject lines should be 50 characters or fewer (hard limit
+  around 72), with body lines wrapped at 72 characters. The total message
+  length has no strict limit, but keep it concise.
 - End public-facing communications (replies, reviews, and PR descriptions)
   with an italic disclaimer.
   For a review, include the reviewed commit, model, and review scope when known.
