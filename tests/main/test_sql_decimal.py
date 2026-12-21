@@ -6,8 +6,9 @@ from decimal import Decimal
 import duckdb
 import pyarrow as pa
 import pytest
+from dlt.sources.sql_database.helpers import get_table_loader_class
 
-from omniload.source.sql_database.loader import DecimalColumn
+from omniload.source.sql_database.loader import DecimalColumn, loader_class
 from tests.util import invoke_ingest_command
 
 
@@ -70,12 +71,31 @@ def test_texts_that_fit_a_decimal_load_exactly(load, tmp_path):
 
 @pytest.mark.parametrize(
     "value",
-    ["n/a", "NaN", "1_000", f"1_000.{'0' * 40}", f" 1.{'0' * 40}", "\u0661" * 40],
+    [
+        "n/a",
+        "NaN",
+        f"1e{'9' * 30}",
+        "1_000",
+        f"1_000.{'0' * 40}",
+        f" 1.{'0' * 40}",
+        "\u0661" * 40,
+    ],
 )
 def test_a_text_that_is_no_number_fails_the_conversion(load, value):
     result = load(["1.5", value])
     assert result.exit_code != 0
     assert "holds a number" not in str(result.exception)
+
+
+def test_a_text_with_a_decimal_too_many_fails_the_read(load):
+    """Arrow notices this one itself."""
+    result = load(["1.5", "1.1234567891"])
+    assert result.exit_code != 0
+    assert "would cause data loss" in str(result.exception)
+
+
+def test_the_loader_builds_on_the_one_dlt_has_for_the_backend():
+    assert issubclass(loader_class("pyarrow"), get_table_loader_class("pyarrow"))
 
 
 @pytest.mark.parametrize(

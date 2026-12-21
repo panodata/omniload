@@ -108,7 +108,11 @@ class DecimalColumn:
             is_number = isinstance(value, Decimal) and value.is_finite()
         if not is_number:
             return value
-        number = Decimal(value)
+        try:
+            number = Decimal(value)
+        except InvalidOperation:
+            # An exponent that neither Python nor Arrow reads, such as in `1e` and 30 nines.
+            return value
         context = Context(
             prec=self.arrow_type.precision, traps=[Inexact, InvalidOperation]
         )

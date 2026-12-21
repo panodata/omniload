@@ -28,10 +28,10 @@ DuckDB and PostgreSQL among them, that is `DECIMAL(38, 9)`: 29 digits before the
 point and 9 after it. The same goes for a text column loaded with
 `--columns "amount:decimal"`.
 
-With the `pyarrow` backend, a number that needs more digits on either side fails the read.
-Zeros at its end do not count. The `sqlalchemy` backend fails on more digits before the
-point as well, but one with more decimals can load as another number. Load such a column
-as text to keep every digit:
+With the `pyarrow` backend, a number that needs more digits on either side fails the
+read. Zeros at the end of its decimals do not count. The `sqlalchemy` backend fails on
+more digits before the point as well, but one with more decimals can load as another
+number. Load such a column as text to keep every digit:
 
 ```shell
 omniload ingest \
