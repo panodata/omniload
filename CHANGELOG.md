@@ -8,6 +8,8 @@
   batches through [arrow-odbc](https://github.com/pacman82/arrow-odbc-py) over
   ODBC. Install the `arrow-odbc` extra; see the SQL backends documentation for
   supported databases, types and options.
+- **Quality:** Added gitleaks to `poe lint` using the `nogoo9-gitleaks`
+  package.
 
 ### Changed
 
