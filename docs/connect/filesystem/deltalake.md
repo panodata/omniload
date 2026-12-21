@@ -254,6 +254,10 @@ batch size.
   rejects `scd2` and `cdc`, which are for SQL database sources only. As a
   destination, Delta Lake takes `cdc` and `upsert` but not `scd2`, which is
   rejected before loading.
+- A source that declares its own `merge_key` on a merge resource cannot load into
+  a Delta Lake destination, because dlt uses its `upsert` strategy for Delta and
+  ignores `merge_key`. Use a destination or table format that supports the
+  `delete-insert` merge strategy.
 
 [Delta Lake]: https://delta.io/
 [`polars.scan_delta`]: https://docs.pola.rs/api/python/stable/reference/api/polars.scan_delta.html

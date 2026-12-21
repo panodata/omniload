@@ -6,6 +6,7 @@ write loads live in ``tests/warehouse/lakehouse/test_delta.py``.
 """
 
 import contextlib
+from typing import Any
 from unittest import mock
 
 import pytest
@@ -386,3 +387,196 @@ def test_adapter_falls_back_when_no_batch_size_is_given(monkeypatch):
     list(resource)
 
     assert seen["chunk_size"] == DEFAULT_BATCH_SIZE
+
+
+class _SourceWithDeclaredMergeKey:
+    """A source-owned merge resource carrying a primary key and a merge key."""
+
+    def __init__(self, rows, merge_key="day", write_disposition: Any = "merge"):
+        self.rows = rows
+        self.merge_key = merge_key
+        self.write_disposition = write_disposition
+
+    def handles_incrementality(self) -> bool:
+        return True
+
+    def declared_merge_key_resource(self, uri, table):
+        return "events"
+
+    def dlt_source(self, uri, table, **kwargs):
+        import dlt
+
+        rows = list(self.rows)
+
+        @dlt.resource(
+            name="events",
+            write_disposition=self.write_disposition,
+            primary_key="id",
+            merge_key=self.merge_key,
+        )
+        def events():
+            yield from rows
+
+        return events()
+
+
+def _run_stub_source(tmp_path, monkeypatch, source, dest_uri, **kwargs):
+    from omniload import run_ingest
+    from omniload.core.factory import SourceDestinationFactory
+
+    monkeypatch.setattr(SourceDestinationFactory, "get_source", lambda self: source)
+    return run_ingest(
+        source_uri="file://placeholder.csv",
+        source_table="events",
+        dest_uri=dest_uri,
+        dest_table="out.events",
+        pipelines_dir=str(tmp_path / "pipelines"),
+        progress="log",
+        **kwargs,
+    )
+
+
+def test_source_declared_merge_key_replaces_the_day_in_duckdb(tmp_path, monkeypatch):
+    import duckdb
+
+    source = _SourceWithDeclaredMergeKey(
+        [{"id": 1, "day": "2024-01-01", "name": "old"}]
+    )
+    dest_uri = f"duckdb:///{tmp_path / 'warehouse.duckdb'}"
+    _run_stub_source(tmp_path, monkeypatch, source, dest_uri)
+    source.rows = [{"id": 2, "day": "2024-01-01", "name": "new"}]
+    _run_stub_source(tmp_path, monkeypatch, source, dest_uri)
+
+    with duckdb.connect(str(tmp_path / "warehouse.duckdb")) as conn:
+        rows = conn.sql("select id, name from out.events order by id").fetchall()
+    assert rows == [(2, "new")]
+
+
+def test_delta_rejects_a_source_declared_merge_key(tmp_path, monkeypatch):
+    source = _SourceWithDeclaredMergeKey(
+        [{"id": 1, "day": "2024-01-01", "name": "old"}]
+    )
+    with pytest.raises(ValidationError) as exc:
+        _run_stub_source(
+            tmp_path, monkeypatch, source, f"file+delta://{tmp_path / 'lake'}"
+        )
+    assert str(exc.value) == (
+        "The 'file+delta' destination uses the 'upsert' merge strategy for resource "
+        "'events', which ignores the merge key declared by the source. Use a "
+        "destination or table format that supports the 'delete-insert' merge "
+        "strategy."
+    )
+    assert not (tmp_path / "lake" / "out" / "events").exists()
+
+
+def test_delta_rejects_a_source_declared_merge_key_in_a_dry_run(tmp_path, monkeypatch):
+    source = _SourceWithDeclaredMergeKey(
+        [{"id": 1, "day": "2024-01-01", "name": "old"}]
+    )
+    monkeypatch.setattr(
+        source,
+        "dlt_source",
+        mock.MagicMock(side_effect=AssertionError("source must not be constructed")),
+    )
+    with pytest.raises(ValidationError) as exc:
+        _run_stub_source(
+            tmp_path,
+            monkeypatch,
+            source,
+            f"file+delta://{tmp_path / 'lake'}",
+            dry_run=True,
+        )
+    assert str(exc.value) == (
+        "The 'file+delta' destination uses the 'upsert' merge strategy for resource "
+        "'events', which ignores the merge key declared by the source. Use a "
+        "destination or table format that supports the 'delete-insert' merge "
+        "strategy."
+    )
+    assert not (tmp_path / "lake").exists()
+
+
+def test_delta_dry_run_refuses_adjust_merge_key_without_connecting(
+    tmp_path, monkeypatch
+):
+    from omniload import run_ingest
+    from omniload.source.adjust.api import AdjustSource
+
+    monkeypatch.setattr(
+        AdjustSource,
+        "dlt_source",
+        mock.MagicMock(side_effect=AssertionError("source must not be constructed")),
+    )
+    with pytest.raises(ValidationError, match="resource 'campaigns'"):
+        run_ingest(
+            source_uri="adjust://?api_key=testing",
+            source_table="campaigns",
+            dest_uri=f"file+delta://{tmp_path / 'lake'}",
+            dest_table="out.campaigns",
+            dry_run=True,
+            progress="log",
+        )
+
+
+def test_delta_dry_run_refuses_indeed_merge_key_without_connecting(
+    tmp_path, monkeypatch
+):
+    from omniload import run_ingest
+    from omniload.source.indeed.api import IndeedSource
+
+    monkeypatch.setattr(
+        IndeedSource,
+        "dlt_source",
+        mock.MagicMock(side_effect=AssertionError("source must not be constructed")),
+    )
+    with pytest.raises(ValidationError, match="resource 'campaign_stats'"):
+        run_ingest(
+            source_uri="indeed://?client_id=a&client_secret=b&employer_id=c",
+            source_table="campaign_stats",
+            dest_uri=f"file+delta://{tmp_path / 'lake'}",
+            dest_table="out.campaign_stats",
+            dry_run=True,
+            progress="log",
+        )
+
+
+def test_delta_dry_run_allows_an_adjust_resource_without_a_merge_key(
+    tmp_path, monkeypatch
+):
+    """Adjust's `events` resource replaces, so it is not refused for a merge key."""
+    from omniload import run_ingest
+    from omniload.source.adjust.api import AdjustSource
+
+    monkeypatch.setattr(
+        AdjustSource,
+        "dlt_source",
+        mock.MagicMock(side_effect=AssertionError("source must not be constructed")),
+    )
+    assert (
+        run_ingest(
+            source_uri="adjust://?api_key=testing",
+            source_table="events",
+            dest_uri=f"file+delta://{tmp_path / 'lake'}",
+            dest_table="out.events",
+            dry_run=True,
+            progress="log",
+        )
+        is None
+    )
+
+
+def test_delta_rejects_an_unsupported_source_declared_merge_strategy(
+    tmp_path, monkeypatch
+):
+    source = _SourceWithDeclaredMergeKey(
+        [{"id": 1, "day": "2024-01-01", "name": "old"}],
+        write_disposition={"disposition": "merge", "strategy": "delete-insert"},
+    )
+    with pytest.raises(ValidationError) as exc:
+        _run_stub_source(
+            tmp_path, monkeypatch, source, f"file+delta://{tmp_path / 'lake'}"
+        )
+    assert str(exc.value) == (
+        "The 'file+delta' destination does not support the 'delete-insert' merge "
+        "strategy declared by resource 'events'. Supported merge strategies for "
+        "this table: upsert, insert-only, cdc."
+    )

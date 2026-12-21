@@ -238,6 +238,17 @@ def _has_table_key(resource) -> bool:
     )
 
 
+def _has_merge_key(resource) -> bool:
+    """Return whether ``resource``'s table schema declares a merge key."""
+    from dlt.extract.exceptions import DataItemRequiredForDynamicTableHints
+
+    try:
+        columns = resource.compute_table_schema().get("columns", {})
+    except DataItemRequiredForDynamicTableHints:
+        return bool(resource._hints.get("merge_key"))
+    return any(column.get("merge_key") for column in columns.values())
+
+
 def run_ingest(**kwargs) -> LoadInfo | None:
     """Load data from ``source_uri`` into ``dest_uri`` and return the dlt ``LoadInfo``.
 
@@ -1100,7 +1111,58 @@ def _assemble_and_run(
                 )
             )
 
+    resolved_merge_strategies: list[str] | None = None
+
+    def table_merge_strategies() -> list[str]:
+        """Return the merge strategies the destination offers for this table."""
+        nonlocal resolved_merge_strategies
+        if resolved_merge_strategies is None:
+            capabilities = pipeline.destination.capabilities()
+            strategies = list(capabilities.supported_merge_strategies or [])
+            if strategies and capabilities.merge_strategies_selector:
+                table_format = destination.dlt_run_params(
+                    uri=jr.dest_uri, table=dest_table, staging_bucket=jr.staging_bucket
+                ).get("table_format")
+                strategies = list(
+                    capabilities.merge_strategies_selector(
+                        strategies, table_schema={"table_format": table_format}
+                    )
+                )
+            resolved_merge_strategies = strategies
+        return resolved_merge_strategies
+
+    def refuse_ignored_merge_key(resource_name, disposition) -> None:
+        """Refuse a merge resource whose source-declared merge key is ignored or unsupported."""
+        if not (callable(disposition) or _is_merge(disposition)):
+            return
+        strategies = table_merge_strategies()
+        strategy = (
+            disposition["strategy"]
+            if isinstance(disposition, dict) and disposition.get("strategy")
+            else (strategies[0] if strategies else None)
+        )
+        if strategy in ("upsert", "insert-only"):
+            raise ValidationError(
+                f"The '{factory.destination_scheme}' destination uses the '{strategy}' "
+                f"merge strategy for resource '{resource_name}', which ignores the merge "
+                "key declared by the source. Use a destination or table format that "
+                "supports the 'delete-insert' merge strategy."
+            )
+        if strategies and strategy is not None and strategy not in strategies:
+            raise ValidationError(
+                f"The '{factory.destination_scheme}' destination does not support the "
+                f"'{strategy}' merge strategy declared by resource '{resource_name}'. "
+                f"Supported merge strategies for this table: {', '.join(strategies)}."
+            )
+
     if jr.dry_run:
+        # Building `dlt_source` may connect or read credentials, so a source whose
+        # selected resource declares a merge key reports it without reading data.
+        declared = getattr(
+            source, "declared_merge_key_resource", lambda uri, table: None
+        )(jr.source_uri, source_table)
+        if declared is not None:
+            refuse_ignored_merge_key(declared, write_disposition or "merge")
         logger.info("Skipping data transfer, because `--dry-run` was selected.")
         return None
 
@@ -1174,6 +1236,16 @@ def _assemble_and_run(
         # for invalid parameters, and the CLI only turns that into a clean
         # "Validation failed: ..." instead of a traceback.
         raise ValidationError(str(exc)) from exc
+
+    def check_source_merge_key(x):
+        if not _has_merge_key(x):
+            return
+        refuse_ignored_merge_key(
+            getattr(x, "name", repr(x)),
+            write_disposition or getattr(x, "write_disposition", None),
+        )
+
+    resource.for_each(dlt_source, check_source_merge_key)
 
     resource.for_each(dlt_source, lambda x: x.add_map(cast_set_to_list))
     if factory.source_scheme.startswith("mysql"):

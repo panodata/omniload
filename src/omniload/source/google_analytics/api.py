@@ -5,6 +5,13 @@ class GoogleAnalyticsSource:
     def handles_incrementality(self) -> bool:
         return True
 
+    def declared_merge_key_resource(self, uri: str, table: str) -> str | None:
+        """Return the selected resource that merges on a source-declared merge key."""
+        fields = table.split(":")
+        if len(fields) in (3, 4) and fields[0] in ("custom", "realtime"):
+            return fields[0]
+        return None
+
     def dlt_source(self, uri: str, table: str, **kwargs):
         import omniload.source.google_analytics.helpers as helpers
 

@@ -2,6 +2,8 @@
 
 ## in progress
 
+- Core: Reject source-declared merge keys when the destination's selected merge
+  strategy would ignore them, such as Delta Lake's `upsert` strategy.
 - Security: Stopped BigQuery, Athena, and Spanner from writing credentials and
   destination settings into `os.environ`, so they no longer leak into later
   runs, other connectors, or child processes. Spanner supplies credentials on
