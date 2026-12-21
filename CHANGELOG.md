@@ -24,10 +24,11 @@
   backlog page with issues.
 - **Documentation:** Defined the connector and ecosystem taxonomy, separated
   change data capture from incremental loading with a loading strategies
-  overview, and documented IPv6 literal hosts in URIs, the optional dependency
-  policy for platform-limited extras such as `pulsar` and how to combine them
-  with `full` (including the Linux `ibm-db` requirements), and PyPI and container
-  installation with Docker and Podman.
+  overview, documented IPv6 literal hosts in source and destination URIs,
+  including brokers and listen addresses, the optional dependency policy for
+  platform-limited extras such as `pulsar` and how to combine them with `full`
+  (on Linux x86_64, `omniload[full]` needs glibc 2.34, or a compiler and libxml2,
+  for `ibm-db`), and PyPI and container installation with Docker and Podman.
 - **Jira:** Updated the connector to the rewritten dlt 1.32 verified source.
   `issues` now loads incrementally by `updated` and merges on `id`, Jira fields
   become top-level columns, and new `issue_comments`, `worklogs`, `issue_fields`,
@@ -46,7 +47,7 @@
   on both image architectures.
 - **Salesforce:** Updated the connector to the rewritten dlt verified source
   using Bulk API 2.0. Tables keep their names, merge on `id` with typed columns,
-  and remove records deleted while they remain in Salesforce's recycle bin;
+  and remove records deleted in Salesforce while they remain in its recycle bin;
   `user_role` replaces its table because it has no `IsDeleted` field. `account`
   tracks `SystemModstamp`, custom objects use the new table loader, and
   `--interval-start` and `--interval-end` bound incremental reads. Existing
@@ -72,8 +73,8 @@
   and `leads` through their dlt incremental, including end-only intervals,
   keeping older rows in newest-first responses and bounding the end date.
   `campaigns` no longer relies on the undocumented `updated_since` parameter, and
-  `leads` reads its ads without date bounds so changes outside the interval are
-  not missed.
+  `leads` reads its ads without date bounds so leads of ads changed outside the
+  interval are not missed.
 - **Fluxx:** Honour `--interval-start`/`--interval-end` by filtering items on
   `updated_at` (falling back to `created_at`) and merging the interval by `id`,
   so a windowed load keeps rows outside the interval instead of replacing the
