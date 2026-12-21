@@ -110,7 +110,7 @@ dependencies = [
   "psycopg2-binary<3",
   "py-machineid<2",
   "pyairtable<4",
-  "pyarrow>=18,<27",
+  "pyarrow>=18,<28",
   "pyasn1>=0.6.4",
   "pyathena<6",
   "pymongo<5",
