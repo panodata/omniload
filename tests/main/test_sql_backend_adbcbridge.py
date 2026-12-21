@@ -439,6 +439,8 @@ def test_a_cratedb_uri_that_asks_for_tls_checks_with_its_ca_cert():
         "crate://u@[2001:db8::1]:4200/?servers=%5B2001%3Adb8%3A%3A1%5D%3A4200",
         "crate://u@[2001:db8::1]/?servers=%5B2001%3Adb8%3A%3A1%5D%3A4200",
         "crate://u@db.example.org:4200/?servers=db.example.org%3A4200",
+        # The router writes the address in lower case.
+        "crate://u@[2001:DB8::A]:4200/?servers=%5B2001%3Adb8%3A%3Aa%5D%3A4200",
     ],
 )
 def test_a_cratedb_servers_that_names_the_uri_s_own_address_is_not_refused(uri):
@@ -507,6 +509,8 @@ def test_several_hosts_are_refused(uri):
         ("crate://u:p@h/?jwt_token=t", "'jwt_token'"),
         ("crate://u:p@h/?servers=other:4200", "'servers'"),
         ("crate://u:p@h:4200/?servers=h:4201", "'servers'"),
+        # A URI without a host names no server of its own.
+        ("crate://u@/?servers=None:4200", "'servers'"),
         (
             "crate://u@[2001:db8::1]:4200/?servers=%5B2001%3Adb8%3A%3A2%5D%3A4200",
             "'servers'",

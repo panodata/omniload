@@ -372,11 +372,15 @@ def _refuse_overriding_keywords(url: URL, family: str, backend_name: str) -> Non
 def _names_own_server(url: URL) -> bool:
     """Whether a CrateDB ``servers`` names the URI's own host and port.
 
-    The router adds one for an IPv6 host, in brackets, which the dialect does not add
-    itself. It connects where the derived string does.
+    The router adds one for an IPv6 host, in brackets and in lower case, which the
+    dialect does not add itself. It connects where the derived string does. A URI
+    without a host names no server of its own.
     """
-    host = f"[{url.host}]" if ":" in (url.host or "") else url.host
-    return _query_value(url, "servers") == f"{host}:{url.port or CRATEDB_HTTP_PORT}"
+    if not url.host:
+        return False
+    host = f"[{url.host}]" if ":" in url.host else url.host
+    own = f"{host}:{url.port or CRATEDB_HTTP_PORT}"
+    return (_query_value(url, "servers") or "").lower() == own.lower()
 
 
 def _refuse_unprotected_keywords(url: URL, family: str, backend_name: str) -> None:
