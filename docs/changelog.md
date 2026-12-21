@@ -4,6 +4,12 @@
 
 - Documentation: Added JSON and JSONL format pages and linked them from the
   format catalog and the filesystem format table.
+- Documentation: Documented the optional dependency policy for
+  platform-limited extras such as `pulsar` and how to combine them with `full`.
+  On Linux x86_64, `omniload[full]` needs glibc 2.34, or a compiler and libxml2,
+  for `ibm-db`.
+- OCI: Included the Apache Pulsar mq-bridge plugin through `omniload[full,pulsar]`
+  on both image architectures.
 - Core: Reject `delete+insert` for destinations without dlt's `delete-insert`
   strategy, including Delta Lake, MongoDB, plain object-storage destinations
   (`s3://`, `gs://`, `az://`, `abfss://`, `adls://`), and `file://` or `csv://`
