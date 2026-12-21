@@ -30,8 +30,8 @@ point and 9 after it. The same goes for a text column loaded with
 
 With the `pyarrow` backend, a number that needs more digits on either side fails the read.
 Zeros at its end do not count. The `sqlalchemy` backend fails on more digits before the
-point as well, but one with more decimals and more than 38 digits in all can load as
-another number. Load such a column as text to keep every digit:
+point as well, but one with more decimals can load as another number. Load such a column
+as text to keep every digit:
 
 ```shell
 omniload ingest \

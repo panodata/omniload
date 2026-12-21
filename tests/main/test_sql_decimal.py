@@ -43,6 +43,7 @@ def load(tmp_path):
         ("805976875277782991122449724805941876202603674", "45 digits"),
         ("55309848196823748152541994920.7209673502", "29 digits"),
         ("9.825905988946105594442533227903845117104764108718", "1 digits"),
+        (f"0.{'0' * 47}5", "0 digits"),
     ],
 )
 def test_a_text_that_does_not_fit_a_decimal_fails_the_read(load, value, digits):
@@ -84,7 +85,9 @@ def test_a_type_without_whole_digits_takes_a_fraction(value):
     """dlt gives a `NUMERIC(77, 77)` this type."""
     column = DecimalColumn(0, "ratio", pa.decimal256(76, 76))
     assert not column.fits([(value,)])
-    assert column.fit(value) == value
+    fitted = column.fit(value)
+    assert type(fitted) is type(value)
+    assert fitted == value or Decimal(fitted) == Decimal(value)
 
 
 def test_only_a_number_that_does_not_fit_is_looked_at_again():
@@ -94,3 +97,12 @@ def test_only_a_number_that_does_not_fit_is_looked_at_again():
     )
     assert not column.fits([(Decimal("1E+29"),)])
     assert not column.fits([(Decimal(f"1.{'0' * 38}"),)])
+    assert not column.fits([(Decimal("5E-48"),)])
+    assert column.fit(Decimal("Infinity")).is_infinite()
+
+
+def test_a_long_text_that_is_no_number_is_told_apart_at_once():
+    """A pattern that tries each way to split the digits takes minutes here."""
+    column = DecimalColumn(0, "amount", pa.decimal128(38, 9))
+    text = f"{'1' * 200_000}x"
+    assert column.fit(text) == text

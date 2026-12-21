@@ -53,7 +53,7 @@ def reflected_columns_loader(
 
 
 #: A number in a text, as Arrow reads it. Python's `Decimal` reads more, such as `1_000`.
-NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?", re.ASCII)
+NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?", re.ASCII)
 
 
 @dataclass
@@ -72,17 +72,21 @@ class DecimalColumn:
     def fits(self, rows: Sequence[Any]) -> bool:
         """Whether Arrow converts the numbers of the column, or notices that it cannot.
 
-        That goes for numbers with no more digits than the type has, in total and before
-        the decimal point. Every row passes here, so the loop runs without a Python call
-        per value: a context signals a number with more digits than it has.
+        That goes for numbers with no more digits than the type has, no more of them
+        before the decimal point, and fewer decimals than the type has digits. Every row
+        passes here, so the loop runs without a Python call per value: a context signals
+        a number that needs more than it has.
         """
         if self.whole_digits < 1:
             return False
         context = Context(
             prec=self.arrow_type.precision,
             Emax=self.whole_digits - 1,
+            # The last decimal a context has is the one at `Emin - prec + 1`.
+            Emin=0,
             traps=[InvalidOperation, Overflow, Rounded],
         )
+        # Drops nulls, and zeros, which are the same number at any scale.
         values = filter(None, map(itemgetter(self.index), rows))
         try:
             deque(map(context.create_decimal, values), maxlen=0)
@@ -92,10 +96,10 @@ class DecimalColumn:
         return True
 
     def fit(self, value: Any) -> Any:
-        """The same number with no more decimals than the type has.
+        """The same number with as many decimals as the type has.
 
-        Fails on one that cannot be written so. Only a decimal or a text can have too many
-        digits for Arrow to notice. Any other value is returned as it is, as is one that
+        Fails on one that cannot be written so. Only a decimal or a text can have digits
+        that Arrow loses without noticing. Any other value is returned as it is, as is one that
         Arrow refuses for being no number.
         """
         if isinstance(value, str):
@@ -114,8 +118,6 @@ class DecimalColumn:
             )
         except DecimalException:
             raise ValidationError(self._refusal(number)) from None
-        if len(number.as_tuple().digits) <= self.arrow_type.precision:
-            return value
         return fitted if isinstance(value, Decimal) else f"{fitted:f}"
 
     def _refusal(self, number: Decimal) -> str:
@@ -168,11 +170,13 @@ class FittedResult:
 class ExactDecimalLoader(TableLoader):
     """dlt's loader of the `pyarrow` backend, for numbers that Arrow would change.
 
-    Arrow does not notice every overflow when it parses a number of more digits than its
-    decimal type stores, or multiplies one to the scale of the type. Such a number could
-    load as another one. Here it is shortened before the conversion where that drops only
-    zeros, and refused otherwise.
+    Arrow does not notice every number that its decimal type cannot hold, and loads such a
+    one as another number. It overflows when it parses more digits than the type stores,
+    or multiplies a number to the scale of the type, and it drops more decimals than it has
+    powers of ten for. Here, a number is written with the decimals of its type before the
+    conversion if that drops only zeros, and refused otherwise.
 
+    - https://github.com/apache/arrow/issues/50964
     - https://github.com/apache/arrow/issues/55606
     - https://github.com/apache/arrow/issues/56211
     """

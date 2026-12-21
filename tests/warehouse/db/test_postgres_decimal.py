@@ -13,6 +13,7 @@ from tests.warehouse.manager import registry
 # As `decimal(38, 9)`, Arrow turns each of these into another number.
 LARGE = "6722340452780759740568693517716367"
 LONG = "55309848196823748152541994920.7209673502"
+SMALL = f"0.{'0' * 47}5"
 LONG_FRACTION = "9.825905988946105594442533227903845117104764108718"
 
 
@@ -59,7 +60,8 @@ def load(tmp_path):
 @pytest.mark.parametrize("sign", ["", "-"])
 @pytest.mark.parametrize("columns", [None, "Total:decimal"])
 @pytest.mark.parametrize(
-    "number, whole, decimals", [(LARGE, 34, 0), (LONG, 29, 10), (LONG_FRACTION, 1, 48)]
+    "number, whole, decimals",
+    [(LARGE, 34, 0), (LONG, 29, 10), (LONG_FRACTION, 1, 48), (SMALL, 0, 48)],
 )
 def test_a_number_that_does_not_fit_fails_the_read(
     load, sign, columns, number, whole, decimals
