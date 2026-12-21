@@ -254,8 +254,8 @@ optional-dependencies.vortex = [
 ]
 urls.Changelog = "https://omniload.readthedocs.io/changelog.html"
 urls.Documentation = "https://omniload.readthedocs.io/"
-urls.Issues = "https://github.com/panodata/omniload/issues"
-urls.Repository = "https://github.com/panodata/omniload"
+urls.Source = "https://github.com/panodata/omniload"
+urls.Tracker = "https://github.com/panodata/omniload/issues"
 scripts.omniload = "omniload.main:main"
 
 [tool.setuptools]
