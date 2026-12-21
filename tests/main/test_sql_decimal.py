@@ -119,6 +119,8 @@ def test_only_a_number_that_does_not_fit_is_looked_at_again():
     assert not column.fits([(Decimal(f"1.{'0' * 38}"),)])
     assert not column.fits([(Decimal("5E-48"),)])
     assert column.fit(Decimal("Infinity")).is_infinite()
+    out_of_range = f"1e{'9' * 30}"
+    assert column.fit(out_of_range) == out_of_range
 
 
 def test_a_long_text_that_is_no_number_is_told_apart_at_once():
