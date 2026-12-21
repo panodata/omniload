@@ -2,6 +2,8 @@
 
 ## in progress
 
+- Documentation: Defined the connector and ecosystem taxonomy and mapped its
+  categories and related topics to the connector catalog.
 - Documentation: Added a credential-free tutorial that loads a SQLite table into
   DuckDB, changes a row, and runs the same `merge` ingestion again. Removed the
   duplicate feature list from the landing page and replaced the public backlog
