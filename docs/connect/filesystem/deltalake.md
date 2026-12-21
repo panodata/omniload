@@ -256,6 +256,15 @@ batch size.
   in one commit, `append`, `merge`, `upsert`, and `cdc`. `merge` and `upsert`
   use dlt's `upsert` strategy for Delta tables; `delete+insert` and `scd2` are
   rejected before loading.
+- A source that declares its own `merge_key` on a merge resource cannot load into
+  a Delta Lake destination, because dlt uses its `upsert` strategy for Delta and
+  ignores `merge_key`. This includes Adjust, AppsFlyer, AppLovin, AppLovin Max,
+  Facebook Ads, Google Analytics, Indeed, and Jira `issue_comments`. Bucket
+  destinations and MongoDB likewise refuse these resources because they have no
+  merge strategy for the table. Use a destination or table format that supports
+  the `delete-insert` merge strategy, or `--full-refresh` to drop and reload the
+  table where the destination supports dropping tables. MongoDB does not, so
+  `--full-refresh` does not lift the refusal there.
 
 [Delta Lake]: https://delta.io/
 [`polars.scan_delta`]: https://docs.pola.rs/api/python/stable/reference/api/polars.scan_delta.html

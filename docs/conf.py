@@ -59,11 +59,16 @@ html_title = "omniload"
 
 html_theme_options = {
     "sidebar_hide_name": False,
+    "light_logo": "brand/omniload-mark.svg",
+    "dark_logo": "brand/omniload-mark-dark.svg",
     "source_repository": "https://github.com/panodata/omniload/",
     "source_branch": "main",
     "source_directory": "docs/",
     # https://github.com/pradyunsg/furo/blob/main/src/furo/assets/styles/variables/_colors.scss
 }
+
+# Browser tab icon, rendered from docs/_static/brand/omniload-favicon.svg.
+html_favicon = "_static/brand/omniload-favicon.ico"
 
 # Add any paths that contain custom static files (such as style sheets) here,
 # relative to this directory. They are copied after the builtin static files,

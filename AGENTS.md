@@ -92,6 +92,8 @@ Guidelines for any project.
   changes or refactorings, but _do_ add entries for bugfixes.
   Keep changelog items lexically sorted per subgroup.
   Example format: `**Area:** Past-tense summary`.
+- Don't put any references to GitHub issues or pull requests into commit
+  messages. They create noise on relevant conversations.
 
 ### Programming Anything
 
@@ -110,6 +112,10 @@ Guidelines for any project.
 - Add sensible and concise docstrings on classes, methods, and functions.
   In situations that satisfy it, be more verbose but easy to understand.
 - Files end with exactly one trailing newline.
+- Follow [DWIM] principles when possible.
+  > DWIM (do what I mean) computer systems attempt to anticipate what users intend
+  > to do, correcting trivial errors automatically rather than blindly executing
+  > users' explicit but potentially incorrect input.
 
 ### Programming Python
 
@@ -180,7 +186,7 @@ Use the `poe` tasks instead of ad-hoc invocations:
 
 ```sh
 poe check           # run lint and tests
-poe lint            # validate pyproject.toml, run ruff, and run ty
+poe lint            # validate pyproject.toml, run ruff, ty, and gitleaks
 poe test            # run the full pytest suite, with coverage and xdist
 poe test-fast       # run the Docker-free lane, excluding `integration` tests
 poe format          # format pyproject.toml and Python code
@@ -324,7 +330,7 @@ tests/rsync/               Rsync connector tests
   `test.env.template` and skip when the variable is unset unless they explicitly
   require the service.
 - Check whether `.gitleaksignore` needs an update when adding fixtures or
-  examples. The check is not included in `poe lint` yet.
+  examples. `poe lint` runs gitleaks to catch findings locally.
 
 ### Before Finishing
 
@@ -342,6 +348,7 @@ tests/rsync/               Rsync connector tests
 [Conventional Commits]: https://www.conventionalcommits.org/en/v1.0.0/
 [dlt]: https://github.com/dlt-hub/dlt
 [dlt-filesystem]: https://github.com/dlt-contrib/dlt-filesystem
+[DWIM]: https://en.wikipedia.org/wiki/DWIM
 [Keep a Changelog]: https://keepachangelog.com/en/1.1.0/
 [PyPI]: https://pypi.org/
 [uv]: https://docs.astral.sh/uv/

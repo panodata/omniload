@@ -8,6 +8,19 @@ class AppLovinSource:
     def handles_incrementality(self) -> bool:
         return True
 
+    def declared_merge_key_resource(self, uri: str, table: str) -> str | None:
+        """Return the selected resource that merges on a source-declared merge key."""
+        if table.startswith("custom:"):
+            return "custom_report"
+        if table in (
+            "publisher-report",
+            "advertiser-report",
+            "advertiser-probabilistic-report",
+            "advertiser-ska-report",
+        ):
+            return table
+        return None
+
     def dlt_source(self, uri: str, table: str, **kwargs):
         if kwargs.get("incremental_key") is not None:
             raise ValueError(
