@@ -19,7 +19,8 @@
 - **Documentation:** Restructured the handbook with section landing pages, a
   "How omniload works" overview, separate installation and deployment sections,
   and refreshed tutorials, including a credential-free SQLite-to-DuckDB merge
-  tutorial. Added JSON and JSONL format pages and OpenGraph preview cards,
+  tutorial. Added JSON and JSONL format pages, OpenGraph preview cards, and
+  square Omni Hub logo mark variants as the Sphinx sidebar icon and site favicon,
   removed the duplicate feature list from the landing page, and replaced the
   backlog page with issues.
 - **Documentation:** Defined the connector and ecosystem taxonomy, separated
@@ -69,6 +70,10 @@
   `az://`, `abfss://`, `adls://`), and `file://` or `csv://`, instead of
   silently falling back or appending. Document the supported Delta Lake
   strategies.
+- **Core:** Reject source-declared merge keys when the destination's selected merge
+  strategy would ignore them, such as Delta Lake's `upsert` strategy, bucket
+  destinations, or MongoDB. `--full-refresh` drops and reloads the table and is
+  allowed where the destination supports dropping tables; MongoDB does not.
 - **Facebook Ads:** Honour `--interval-start` and `--interval-end` on `campaigns`
   and `leads` through their dlt incremental, including end-only intervals,
   keeping older rows in newest-first responses and bounding the end date.

@@ -5,6 +5,14 @@ class FacebookAdsSource:
     def handles_incrementality(self) -> bool:
         return True
 
+    def declared_merge_key_resource(self, uri: str, table: str) -> str | None:
+        """Return the selected resource that merges on a source-declared merge key."""
+        if table == "facebook_insights" or table.startswith(
+            ("facebook_insights:", "facebook_insights_with_account_ids:")
+        ):
+            return "facebook_insights"
+        return None
+
     def dlt_source(self, uri: str, table: str, **kwargs):
         # facebook_ads://?access_token=abcd&account_id=1234
         if kwargs.get("incremental_key"):

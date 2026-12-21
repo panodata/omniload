@@ -112,6 +112,10 @@ Guidelines for any project.
 - Add sensible and concise docstrings on classes, methods, and functions.
   In situations that satisfy it, be more verbose but easy to understand.
 - Files end with exactly one trailing newline.
+- Follow [DWIM] principles when possible.
+  > DWIM (do what I mean) computer systems attempt to anticipate what users intend
+  > to do, correcting trivial errors automatically rather than blindly executing
+  > users' explicit but potentially incorrect input.
 
 ### Programming Python
 
@@ -344,6 +348,7 @@ tests/rsync/               Rsync connector tests
 [Conventional Commits]: https://www.conventionalcommits.org/en/v1.0.0/
 [dlt]: https://github.com/dlt-hub/dlt
 [dlt-filesystem]: https://github.com/dlt-contrib/dlt-filesystem
+[DWIM]: https://en.wikipedia.org/wiki/DWIM
 [Keep a Changelog]: https://keepachangelog.com/en/1.1.0/
 [PyPI]: https://pypi.org/
 [uv]: https://docs.astral.sh/uv/

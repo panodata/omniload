@@ -9,6 +9,14 @@ class AdjustSource:
     def handles_incrementality(self) -> bool:
         return True
 
+    def declared_merge_key_resource(self, uri: str, table: str) -> str | None:
+        """Return the selected resource that merges on a source-declared merge key."""
+        if table.startswith("custom:"):
+            return "custom"
+        if table in ("campaigns", "creatives"):
+            return table
+        return None
+
     def dlt_source(self, uri: str, table: str, **kwargs):
         if kwargs.get("incremental_key") and not table.startswith("custom:"):
             raise ValueError(
