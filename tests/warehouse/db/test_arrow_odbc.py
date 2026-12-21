@@ -7,6 +7,7 @@ changed it. Everything but the loader's own batches goes through the command lin
 
 import datetime as dt
 from decimal import Decimal
+from urllib.parse import quote
 
 import dlt
 import pytest
@@ -40,6 +41,9 @@ pytestmark = pytest.mark.odbc
 def _no_pgsslmode(monkeypatch):
     """The derived string reads libpq's environment, which the host may set."""
     monkeypatch.delenv("PGSSLMODE", raising=False)
+    # The CrateDB client's CAs, and libpq's, which the derivation reads.
+    monkeypatch.delenv("REQUESTS_CA_BUNDLE", raising=False)
+    monkeypatch.delenv("PGSSLROOTCERT", raising=False)
 
 
 # Past the size psqlodbc gives text unless told otherwise, for `TEXT` too.
@@ -359,6 +363,22 @@ def test_postgresql_a_sign_in_requirement_reaches_libpq(postgresql, method, conn
             through_odbc()
 
 
+@needs_psqlodbc
+@pytest.mark.parametrize("value", ["a}b", "a'b", "a\\b", "a b;c", "a%41+b", "a}}b{"])
+def test_a_libpq_value_reaches_libpq_as_the_uri_gives_it(value):
+    """psqlodbc unbraces `pqopt` and libpq unquotes it, to the URI's own value.
+
+    libpq refuses a `channel_binding` it does not know, naming the value it read,
+    before it connects, so no server is needed.
+    """
+    import arrow_odbc
+
+    uri = f"postgresql://u@127.0.0.1:1/d?channel_binding={quote(value)}"
+    with pytest.raises(arrow_odbc.Error) as caught:
+        arrow_odbc.connect(odbc_uri_from_url(uri))
+    assert f'channel_binding value: "{value}"' in str(caught.value)
+
+
 @needs_mssql
 @pytest.mark.parametrize("level", ["minimal", "full"])
 def test_mssql_a_uuid_is_no_incremental_key(mssql, level):
@@ -551,11 +571,11 @@ MSSQL_CURSORS = {
 def append_twice(uri, table, dest_table, kind, values, literal, pages):
     """Load two rows, then a row past the cursor beside one before it."""
     first, stored, later, earlier = (literal.format(value) for value in values)
-    execute(
-        uri,
-        f"CREATE TABLE {table} (id INT PRIMARY KEY, val {kind})",
-        f"INSERT INTO {table} VALUES (1, {first}), (2, {stored})",
-    )
+    execute(uri, f"CREATE TABLE {table} (id INT PRIMARY KEY, val {kind})")
+    # An empty table takes the key's checks too, and loads nothing.
+    empty = batches(uri, *table.split("."), incremental=dlt.sources.incremental("val"))
+    assert sum(batch.num_rows for batch in empty) == 0
+    execute(uri, f"INSERT INTO {table} VALUES (1, {first}), (2, {stored})")
 
     def run():
         load(uri, table, dest_table, inc_strategy="append", inc_key="val")

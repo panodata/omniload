@@ -87,6 +87,9 @@ class FakeConnection:
 def _no_pgsslmode(monkeypatch):
     """The derived string reads libpq's environment, which the host may set."""
     monkeypatch.delenv("PGSSLMODE", raising=False)
+    # The CrateDB client's CAs, and libpq's, which the derivation reads.
+    monkeypatch.delenv("REQUESTS_CA_BUNDLE", raising=False)
+    monkeypatch.delenv("PGSSLROOTCERT", raising=False)
 
 
 @pytest.fixture
