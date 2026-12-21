@@ -2,6 +2,8 @@
 
 ## in progress
 
+- Documentation: Added JSON and JSONL format pages and linked them from the
+  format catalog and the filesystem format table.
 - Documentation: Documented the optional dependency policy for
   platform-limited extras such as `pulsar` and how to combine them with `full`.
   On Linux x86_64, `omniload[full]` needs glibc 2.34, or a compiler and libxml2,
