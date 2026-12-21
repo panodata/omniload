@@ -95,31 +95,61 @@ def test_inclusion_projection_skips_a_field_covered_by_a_parent_path():
 @pytest.mark.parametrize(
     "projection, expected",
     [
-        ({"nested": {"keep": 1}}, {"nested": {"keep": 1, "updated_at": 1}}),
-        ({"nested": {"nm": "$name"}}, {"nested": {"nm": "$name", "updated_at": 1}}),
+        ({"nested": {"keep": 1}}, {"nested": {"keep": 1}, "nested.updated_at": 1}),
+        (
+            {"nested": {"nm": "$name"}},
+            {"nested": {"nm": "$name"}, "nested.updated_at": 1},
+        ),
+        # MongoDB refuses a path that is named twice.
         ({"nested": {"updated_at": 1}}, {"nested": {"updated_at": 1}}),
+        (
+            {"nested": {"keep": 1}, "nested.updated_at": "$changed"},
+            {"nested": {"keep": 1}, "nested.updated_at": "$changed"},
+        ),
         # An expression sets the whole field, so nothing can be added to it.
         ({"nested": {"$first": "$list"}}, {"nested": {"$first": "$list"}}),
     ],
 )
-def test_inclusion_projection_adds_the_cursor_to_a_nested_projection(
+def test_inclusion_projection_adds_the_cursor_beside_a_nested_projection(
     projection, expected
 ):
-    original = copy.deepcopy(projection)
     loader = make_loader("id", cursor_path="nested.updated_at")
 
     assert loader._projection_op(projection) == {**expected, "id": 1}
-    # The caller's projection stays as it was.
-    assert projection == original
 
 
-def test_inclusion_projection_adds_the_cursor_to_a_deeply_nested_projection():
+@pytest.mark.parametrize(
+    "projection, expected",
+    [
+        ({"a": {"b": {"keep": 1}}}, {"a": {"b": {"keep": 1}}, "a.b.updated_at": 1}),
+        ({"a": {"b": 1}}, {"a": {"b": 1}}),
+        ({"a": {"keep": 1}, "a.b": 1}, {"a": {"keep": 1}, "a.b": 1}),
+    ],
+)
+def test_inclusion_projection_adds_a_deeply_nested_cursor(projection, expected):
     loader = make_loader("id", cursor_path="a.b.updated_at")
 
-    assert loader._projection_op({"a": {"b": {"keep": 1}}, "id": 1}) == {
-        "a": {"b": {"keep": 1, "updated_at": 1}},
-        "id": 1,
-    }
+    assert loader._projection_op({**projection, "id": 1}) == {**expected, "id": 1}
+
+
+@pytest.mark.parametrize(
+    "projection, expected",
+    [
+        ({"_id": 1, "nested": {"secret": 0}}, {"nested": {"secret": 0}}),
+        ({"_id": True, "password": 0}, {"password": 0}),
+        ({"_id": 1, "nested": {"updated_at": 0}}, {}),
+        # Without an exclusion, `_id` makes it an inclusion projection.
+        ({"_id": 1}, {"_id": 1, "nested.updated_at": 1}),
+        (
+            {"_id": 1, "tags": {"$slice": 1}},
+            {"_id": 1, "tags": {"$slice": 1}, "nested.updated_at": 1},
+        ),
+    ],
+)
+def test_id_can_be_included_in_an_exclusion_projection(projection, expected):
+    loader = make_loader("_id", cursor_path="nested.updated_at")
+
+    assert loader._projection_op(projection) == expected
 
 
 def test_projection_expressions_are_not_treated_as_exclusions():

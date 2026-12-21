@@ -228,6 +228,7 @@ class CollectionLoader:
 
         if self.incremental:
             fields = self._incremental_projection_fields()
+            _drop_redundant_id(projection_dict)
 
             # this is an inclusion projection; expressions and `1` include,
             # while `0`/`False`, `$slice`, and `$meta` exclude.
@@ -950,26 +951,50 @@ def client_from_credentials(connection_url: str) -> TMongoClient:
     return client
 
 
+def _drop_redundant_id(projection: Dict[str, Any]) -> None:
+    """Remove `_id: 1` from an exclusion projection.
+
+    MongoDB allows it there, and returns `_id` anyway. Kept, it would look like
+    an inclusion projection, and be one once no exclusion is left.
+    """
+    value = projection.get("_id")
+    if (
+        isinstance(value, (int, float))
+        and value
+        and any(_excludes_field(item) for item in projection.values())
+    ):
+        del projection["_id"]
+
+
 def _include_projection_path(projection: Dict[str, Any], field: str) -> None:
     """Include `field` unless a projection path already covers or refines it.
 
     Adding `_id` when the projection contains `_id.n` makes MongoDB reject the
     query with a path collision. A parent path such as `nested` already includes
     `nested.field`, so neither needs a second entry. A nested projection such as
-    `{"nested": {"other": 1}}` includes only what it names, so the field goes
-    into it.
+    `{"nested": {"other": 1}}` includes only what it names, so it does.
+    """
+    if not _has_projection_path(projection, field):
+        projection[field] = 1
+
+
+def _has_projection_path(
+    projection: Mapping[str, Any], field: str, parent: str = ""
+) -> bool:
+    """Whether a projection names `field`, a part of it, or a parent as a whole.
+
+    `parent` is the path of a nested level, ending with a dot.
     """
     for key, value in projection.items():
-        if key == field or key.startswith(f"{field}."):
-            return
-        if field.startswith(f"{key}."):
-            if isinstance(value, Mapping) and not _has_operator(value):
-                # Copy, because the nested level belongs to the caller's projection.
-                nested = dict(value)
-                _include_projection_path(nested, field[len(key) + 1 :])
-                projection[key] = nested
-            return
-    projection[field] = 1
+        path = f"{parent}{key}"
+        if path == field or path.startswith(f"{field}."):
+            return True
+        if field.startswith(f"{path}."):
+            if not isinstance(value, Mapping) or _has_operator(value):
+                return True
+            if _has_projection_path(value, field, f"{path}."):
+                return True
+    return False
 
 
 def _has_operator(value: Mapping[str, Any]) -> bool:
@@ -998,6 +1023,15 @@ def _includes_field(value: Any) -> bool:
         if not _has_operator(value):
             return any(_includes_field(item) for item in value.values())
     return not _is_exclusion_value(value)
+
+
+def _excludes_field(value: Any) -> bool:
+    """Whether a projection value excludes its field or a nested one."""
+    if isinstance(value, Mapping):
+        return not _has_operator(value) and any(
+            _excludes_field(item) for item in value.values()
+        )
+    return _is_exclusion_value(value)
 
 
 def _exclude_projection_path(
