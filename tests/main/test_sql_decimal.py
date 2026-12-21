@@ -67,7 +67,10 @@ def test_texts_that_fit_a_decimal_load_exactly(load, tmp_path):
     ]
 
 
-@pytest.mark.parametrize("value", ["n/a", "NaN", "1_000"])
+@pytest.mark.parametrize(
+    "value",
+    ["n/a", "NaN", "1_000", f"1_000.{'0' * 40}", f" 1.{'0' * 40}", "\u0661" * 40],
+)
 def test_a_text_that_is_no_number_fails_the_conversion(load, value):
     result = load(["1.5", value])
     assert result.exit_code != 0

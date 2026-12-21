@@ -1,5 +1,6 @@
 """Table loading for the SQL source, on top of dlt's table loaders."""
 
+import re
 from collections import deque
 from dataclasses import dataclass
 from decimal import (
@@ -51,6 +52,10 @@ def reflected_columns_loader(
     return ReflectedColumnsLoader
 
 
+#: A number in a text, as Arrow reads it. Python's `Decimal` reads more, such as `1_000`.
+NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?", re.ASCII)
+
+
 @dataclass
 class DecimalColumn:
     """A column of a query result that loads as an Arrow decimal."""
@@ -90,17 +95,16 @@ class DecimalColumn:
         """The same number with no more decimals than the type has.
 
         Fails on one that cannot be written so. Only a decimal or a text can have too many
-        digits for Arrow to notice, so any other value is returned as it is.
+        digits for Arrow to notice. Any other value is returned as it is, as is one that
+        Arrow refuses for being no number.
         """
-        if not isinstance(value, (Decimal, str)):
+        if isinstance(value, str):
+            is_number = NUMBER.fullmatch(value) is not None
+        else:
+            is_number = isinstance(value, Decimal) and value.is_finite()
+        if not is_number:
             return value
-        try:
-            number = Decimal(value)
-        except InvalidOperation:
-            number = Decimal("NaN")
-        if not number.is_finite():
-            # The conversion to Arrow refuses it.
-            return value
+        number = Decimal(value)
         context = Context(
             prec=self.arrow_type.precision, traps=[Inexact, InvalidOperation]
         )
@@ -108,8 +112,8 @@ class DecimalColumn:
             fitted = number.quantize(
                 Decimal(1).scaleb(-self.arrow_type.scale), context=context
             )
-        except DecimalException as exc:
-            raise ValidationError(self._refusal(number)) from exc
+        except DecimalException:
+            raise ValidationError(self._refusal(number)) from None
         if len(number.as_tuple().digits) <= self.arrow_type.precision:
             return value
         return fitted if isinstance(value, Decimal) else f"{fitted:f}"
