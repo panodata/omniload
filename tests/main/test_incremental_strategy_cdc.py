@@ -552,6 +552,98 @@ def test_a_plain_merge_into_a_factory_destination_still_runs(tmp_path):
     )
 
 
+BUCKET_URIS = {
+    "s3": "s3://bucket/prefix?access_key_id=x&secret_access_key=y",
+    "gs": "gs://bucket/prefix?credentials_base64=e30=",
+    "az": "az://bucket/prefix?account_name=a&account_key=eA==",
+    "abfss": "abfss://bucket/prefix?account_name=a&account_key=eA==",
+    "adls": "adls://bucket/prefix?account_name=a&account_key=eA==",
+}
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+@pytest.mark.parametrize("scheme", BUCKET_URIS)
+def test_a_bucket_rejects_a_plain_merge(tmp_path, scheme, dry_run):
+    """dlt has no merge strategy for plain files and appends them, so every run would
+    add the rows again. Refused before loading, on a dry run too."""
+    src = tmp_path / "src.db"
+    _make_sqlite(src, THREE)
+    with pytest.raises(ValidationError) as exc:
+        run_ingest(
+            source_uri=f"sqlite:///{src}",
+            dest_uri=BUCKET_URIS[scheme],
+            source_table="main.people",
+            dest_table="people",
+            incremental_strategy="merge",
+            primary_key=["id"],
+            dry_run=dry_run,
+            progress="log",
+        )
+    assert str(exc.value) == (
+        f"The '{scheme}' destination does not support incremental strategy 'merge' "
+        "for this table. It has no merge strategy for it. Use "
+        "'--incremental-strategy append' or 'replace', or '--full-refresh' to drop "
+        "and reload the table."
+    )
+
+
+@pytest.mark.parametrize(
+    ("dest_uri", "options"),
+    [
+        (BUCKET_URIS["s3"], {"full_refresh": True}),
+        (BUCKET_URIS["s3"], {"incremental_strategy": "append"}),
+        ("s3+delta://bucket/prefix?access_key_id=x&secret_access_key=y", {}),
+        ("file+delta://{tmp}/lake", {}),
+        (
+            "athena://?bucket=s3://b&access_key_id=a&secret_access_key=s"
+            "&region_name=us-east-1",
+            {},
+        ),
+    ],
+    ids=["bucket-full-refresh", "bucket-append", "s3-delta", "file-delta", "athena"],
+)
+def test_a_merge_passes_where_no_row_is_loaded_twice(tmp_path, dest_uri, options):
+    """A full refresh drops the table first, `append` asks for what a bucket does, and
+    Delta Lake and Iceberg tables merge. A dry run stops before any connection."""
+    src = tmp_path / "src.db"
+    _make_sqlite(src, THREE)
+    run_ingest(
+        **{
+            "source_uri": f"sqlite:///{src}",
+            "dest_uri": dest_uri.format(tmp=tmp_path),
+            "source_table": "main.people",
+            "dest_table": "out.people",
+            "incremental_strategy": "merge",
+            "primary_key": ["id"],
+            "dry_run": True,
+            "progress": "log",
+            **options,
+        }
+    )
+
+
+@pytest.mark.parametrize("scheme", ["csv", "file"])
+def test_a_single_file_destination_still_takes_a_merge(tmp_path, scheme):
+    """The file is rewritten on each run, so a second run does not add rows again."""
+    src = tmp_path / "src.db"
+    out = tmp_path / "out.csv"
+    _make_sqlite(src, THREE)
+    contents = []
+    for _ in range(2):
+        run_ingest(
+            source_uri=f"sqlite:///{src}",
+            dest_uri=f"{scheme}://{out}",
+            source_table="main.people",
+            dest_table="out.people",
+            incremental_strategy="merge",
+            primary_key=["id"],
+            progress="log",
+        )
+        contents.append(out.read_text())
+    assert len(contents[0].splitlines()) == 1 + len(THREE)
+    assert contents[1] == contents[0]
+
+
 @pytest.mark.parametrize("strategy", ["cdc", "upsert"])
 @pytest.mark.parametrize(
     ("dest_uri", "message"),
