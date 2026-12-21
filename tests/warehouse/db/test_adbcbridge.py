@@ -404,6 +404,48 @@ def test_postgresql_timestamps_keep_the_precision_they_declare(postgresql):
 
 
 @needs_psqlodbc
+def test_postgresql_a_numeric_over_a_domain_keeps_the_precision_it_declares(
+    postgresql,
+):
+    """SQLAlchemy reflects a domain without it, and the driver knows it."""
+    dest_uri = duckdb_uri()
+    schema = f"adbcbridge domains {get_random_string(5)}"
+    engine = sqlalchemy.create_engine(postgresql)
+    quoted = f'"{schema}"'
+    with engine.begin() as conn:
+        for statement in (
+            f"CREATE SCHEMA {quoted}",
+            f"CREATE DOMAIN {quoted}.sized AS NUMERIC(20, 12)",
+            f"CREATE DOMAIN {quoted}.nested AS {quoted}.sized",
+            f"CREATE DOMAIN {quoted}.unsized AS NUMERIC",
+            f"CREATE TABLE {quoted}.input (id INTEGER, sized {quoted}.sized,"
+            f" nested {quoted}.nested, unsized {quoted}.unsized)",
+            f"INSERT INTO {quoted}.input"
+            " VALUES (1, 1.123456789012, 2.123456789012, 3.123456789)",
+        ):
+            conn.exec_driver_sql(statement)
+    engine.dispose()
+
+    dest_table = f"adbcbridge.domains_{get_random_string(5)}"
+    result = _load(postgresql, f"{schema}.input", dest_uri, dest_table)
+    assert result.exit_code == 0, result.output
+    assert _rows(
+        dest_uri,
+        "SELECT sized, nested, unsized, typeof(sized), typeof(nested), typeof(unsized)"
+        f" FROM {dest_table}",
+    ) == [
+        (
+            Decimal("1.123456789012"),
+            Decimal("2.123456789012"),
+            Decimal("3.123456789"),
+            "DECIMAL(20,12)",
+            "DECIMAL(20,12)",
+            "DECIMAL(38,9)",
+        )
+    ]
+
+
+@needs_psqlodbc
 @pytest.mark.parametrize(
     ("kind", "value", "text"),
     [

@@ -920,10 +920,6 @@ def _read_postgresql(monkeypatch, sql_type, array):
             "CAST(t.v AS VARCHAR(64)) AS anon_1",
         ),
         (sqlalchemy.Numeric(), "CAST(t.v AS VARCHAR) AS anon_1"),
-        (
-            postgresql.DOMAIN("d", sqlalchemy.Numeric()),
-            "CAST(t.v AS VARCHAR) AS anon_1",
-        ),
         (postgresql.BIT(5), "CAST(t.v AS VARCHAR(5)) AS anon_1"),
         (
             postgresql.ARRAY(sqlalchemy.Integer()),
@@ -960,6 +956,18 @@ def test_a_postgresql_timestamp_keeps_the_unit_of_its_precision(
     assert values[:2] == [dt.datetime(2024, 2, 29, 13, 45, 10), dt.datetime.min]
     assert values[2].replace(microsecond=0) == dt.datetime(9999, 12, 31, 23, 59, 59)
     assert values[3] is None
+
+
+def test_a_postgresql_column_keeps_what_the_driver_says_of_its_field(monkeypatch):
+    field = pa.field("anon_1", pa.string(), nullable=False, metadata={"key": "value"})
+    batch = pa.record_batch([pa.array(["2024-02-29"])], schema=pa.schema([field]))
+    _stub_adbcbridge(monkeypatch, lambda **_: _FakeConnection([batch]))
+    engine = sqlalchemy.create_engine("postgresql://u:p@localhost/db")
+    column = sqlalchemy.Column("v", sqlalchemy.Date())
+    table = sqlalchemy.Table("t", sqlalchemy.MetaData(), column)
+    (loaded,) = AdbcBridgeTableLoader(engine, "sqlalchemy", table, {}).load_rows()
+    expected = field.with_name("v").with_type(pa.date32())
+    assert loaded.schema.field(0).equals(expected, check_metadata=True)
 
 
 def test_a_postgresql_oid_is_not_left_unsigned(monkeypatch):

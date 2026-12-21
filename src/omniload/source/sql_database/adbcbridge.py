@@ -29,6 +29,7 @@ from dlt.sources.sql_database.helpers import (
     BaseTableLoader,
     register_table_loader_backend,
 )
+from sqlalchemy.dialects import postgresql
 
 from omniload.error import ValidationError
 from omniload.source.sql_database.odbc import (
@@ -45,6 +46,24 @@ from omniload.source.sql_database.psqlodbc import (
 )
 
 BACKEND_NAME = "adbcbridge"
+
+#: Names the columns of a table that are a ``numeric`` with a declared precision,
+#: looking through domains.
+SIZED_NUMBERS = """
+WITH RECURSIVE declared (name, type, modifier) AS (
+    SELECT a.attname, a.atttypid, a.atttypmod
+    FROM pg_catalog.pg_attribute a
+    JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = :schema AND c.relname = :table AND a.attnum > 0
+    UNION ALL
+    SELECT d.name, t.typbasetype, t.typtypmod
+    FROM declared d
+    JOIN pg_catalog.pg_type t ON t.oid = d.type AND t.typtype = 'd'
+)
+SELECT name FROM declared
+WHERE type = 'pg_catalog.numeric'::regtype AND modifier <> -1
+"""
 
 _registered = False
 
@@ -83,11 +102,14 @@ class AdbcBridgeTableLoader(BaseTableLoader):
         family = family_of_dialect(self.engine.dialect.name)
         query = self.make_query()
         columns: list[sa.ColumnElement[t.Any]] = []
+        unsized: set[str] = set()
         if family == "postgresql":
             select = t.cast("sa.Select[t.Any]", query)
             columns = list(select.selected_columns)
+            unsized = self._unsized_numbers(columns)
             query = select.with_only_columns(
-                *map(_selected, columns), maintain_column_froms=True
+                *(_selected(column, unsized) for column in columns),
+                maintain_column_froms=True,
             )
         sql = self.compile_query(query)
         options: dict[str, t.Any] = {}
@@ -103,12 +125,37 @@ class AdbcBridgeTableLoader(BaseTableLoader):
         with conn, conn.cursor() as cur:
             cur.execute(sql)
             if columns:
-                yield from self._postgresql_batches(cur.fetch_record_batch(), columns)
+                yield from self._postgresql_batches(
+                    cur.fetch_record_batch(), columns, unsized
+                )
             else:
                 yield from cur.fetch_record_batch()
 
+    def _unsized_numbers(self, columns: list[sa.ColumnElement[t.Any]]) -> set[str]:
+        """Name the columns that are a ``numeric`` without a declared precision.
+
+        SQLAlchemy reflects a domain without the precision of its type, so PostgreSQL
+        is asked where one is involved.
+        """
+        numbers = {
+            str(column.name): column.type
+            for column in columns
+            if is_exact_number(declared := declared_type(column.type))
+            and declared.precision is None
+        }
+        if any(isinstance(kind, postgresql.DOMAIN) for kind in numbers.values()):
+            names = {"schema": self.table.schema, "table": self.table.name}
+            with self.engine.connect() as conn:
+                return set(numbers).difference(
+                    conn.scalars(sa.text(SIZED_NUMBERS), names)
+                )
+        return set(numbers)
+
     def _postgresql_batches(
-        self, reader: pa.RecordBatchReader, columns: list[sa.ColumnElement[t.Any]]
+        self,
+        reader: pa.RecordBatchReader,
+        columns: list[sa.ColumnElement[t.Any]],
+        unsized: set[str],
     ) -> Iterator[pa.RecordBatch]:
         """Yield batches under the reflected column names, with their texts parsed.
 
@@ -120,7 +167,7 @@ class AdbcBridgeTableLoader(BaseTableLoader):
                 arrays, fields = [], []
                 for column, array, field in zip(columns, batch.columns, batch.schema):
                     try:
-                        array = _parsed(array, column)
+                        array = _parsed(array, column, unsized)
                     except pa.ArrowInvalid as exc:
                         raise ValidationError(
                             self._unreadable(f"column '{column.name}': {exc}")
@@ -145,28 +192,23 @@ class AdbcBridgeTableLoader(BaseTableLoader):
         )
 
 
-def _is_unsized_number(sql_type: t.Any) -> bool:
-    """Whether a type is a ``numeric`` that declares no precision, as far as is known.
-
-    SQLAlchemy reflects a domain without the precision of its type.
-    """
-    declared = declared_type(sql_type)
-    return is_exact_number(declared) and declared.precision is None
-
-
-def _selected(column: sa.ColumnElement[t.Any]) -> sa.ColumnElement[t.Any]:
+def _selected(
+    column: sa.ColumnElement[t.Any], unsized: set[str]
+) -> sa.ColumnElement[t.Any]:
     """Select a column in a form that reaches Arrow with its value intact.
 
     The alias is an anonymous one. Under the name of the column, an `ORDER BY` on that
     name would sort the text, and a limited read would return the wrong rows.
     """
     text = as_text(column)
-    if text is None and _is_unsized_number(column.type):
+    if text is None and column.name in unsized:
         text = sa.cast(column, sa.String())
     return column if text is None else text.label(None)
 
 
-def _parsed(array: pa.Array, column: sa.ColumnElement[t.Any]) -> pa.Array:
+def _parsed(
+    array: pa.Array, column: sa.ColumnElement[t.Any], unsized: set[str]
+) -> pa.Array:
     """Give a PostgreSQL column that was selected as text its own type.
 
     A timestamp has the unit adbcBridge gives its declared precision. A numeric without
@@ -183,7 +225,7 @@ def _parsed(array: pa.Array, column: sa.ColumnElement[t.Any]) -> pa.Array:
         array = parse_date(array, sql_type)
         # Only an infinite one has more digits than the column declares.
         return array.cast(pa.timestamp(unit, array.type.tz), safe=False)
-    if _is_unsized_number(column.type):
+    if column.name in unsized:
         return array.cast(
             pa.decimal128(DEFAULT_NUMERIC_PRECISION, DEFAULT_NUMERIC_SCALE)
         )
