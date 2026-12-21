@@ -47,6 +47,12 @@ class JiraSource:
     def handles_incrementality(self) -> bool:
         return True
 
+    def declared_merge_key_resource(self, uri: str, table: str) -> str | None:
+        """Return ``issue_comments``, the resource merged on its issue key."""
+        if table.split(":", 1)[0] == "issue_comments":
+            return "issue_comments"
+        return None
+
     def dlt_source(self, uri: str, table: str, **kwargs):
         if kwargs.get("incremental_key") or kwargs.get("requested_incremental_key"):
             raise ValueError(

@@ -179,6 +179,11 @@ def test_jira_resources_and_old_tables():
         assert table in source.selected_resources
 
     assert JiraSource().dlt_source(URI, "issues").name == "jira_source"
+    assert (
+        JiraSource().declared_merge_key_resource(URI, "issue_comments")
+        == "issue_comments"
+    )
+    assert JiraSource().declared_merge_key_resource(URI, "issues") is None
 
     removed = {
         "issue_types": "projects__issue_types",
