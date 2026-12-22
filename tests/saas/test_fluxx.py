@@ -347,7 +347,7 @@ def test_interval_load_merges_instead_of_replacing(tmp_path, monkeypatch):
     )
     info = pipeline.run(full)
     assert not info.has_failed_jobs
-    with pipeline.sql_client() as client:  # ty: ignore[invalid-context-manager]
+    with pipeline.sql_client() as client:
         loaded = client.execute_sql("select id, name from claim order by id")
     assert loaded is not None
     assert [(row[0], row[1]) for row in loaded] == [
@@ -371,7 +371,7 @@ def test_interval_load_merges_instead_of_replacing(tmp_path, monkeypatch):
     )
     info = pipeline.run(windowed)
     assert not info.has_failed_jobs
-    with pipeline.sql_client() as client:  # ty: ignore[invalid-context-manager]
+    with pipeline.sql_client() as client:
         loaded = client.execute_sql("select id, name from claim order by id")
     assert loaded is not None
     assert [(row[0], row[1]) for row in loaded] == [
@@ -390,7 +390,7 @@ def test_interval_load_merges_instead_of_replacing(tmp_path, monkeypatch):
     )
     info = pipeline.run(empty)
     assert not info.has_failed_jobs
-    with pipeline.sql_client() as client:  # ty: ignore[invalid-context-manager]
+    with pipeline.sql_client() as client:
         loaded = client.execute_sql("select id, name from claim order by id")
     assert loaded is not None
     assert [(row[0], row[1]) for row in loaded] == [
@@ -450,7 +450,7 @@ def test_interval_load_with_field_selection_requests_timestamps(tmp_path, monkey
         "updated_at",
         "created_at",
     }
-    with pipeline.sql_client() as client:  # ty: ignore[invalid-context-manager]
+    with pipeline.sql_client() as client:
         loaded = client.execute_sql("select id, name from claim order by id")
     assert loaded is not None
     assert [(row[0], row[1]) for row in loaded] == [(2, "february")]
