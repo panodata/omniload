@@ -27,6 +27,8 @@ def influxdb_source(
     def fetch_table(
         timestamp=dlt.sources.incremental(
             "time",
+            # Load the newest points again, they can be written again with new values.
+            primary_key=(),
             initial_value=start_date,
             end_value=end_date,
             range_start="closed",

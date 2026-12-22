@@ -1506,12 +1506,15 @@ def _assemble_and_run(
         incremental = resource.loads_newest_rows_again(x)
         if incremental is None:
             return
-        # dlt appends to a table it has no merge strategy for, such as plain files in
-        # a bucket. A custom sink declares none and merges on its own.
+        # Only a merge replaces the rows loaded before. dlt appends instead to a table it
+        # has no merge strategy for, such as plain files in a bucket. A custom sink
+        # declares none and merges on its own.
         declared = pipeline.destination.capabilities().supported_merge_strategies
-        appends = bool(declared) and not table_merge_strategies()
+        merges = _is_merge(write_disposition or x.write_disposition) and (
+            not declared or bool(table_merge_strategies())
+        )
         # The rows loaded again would use up a limit, and no load would get past them.
-        if appends or jr.yield_limit:
+        if not merges or jr.yield_limit:
             resource.drop_seen_rows(x, incremental, jr.primary_key)
 
     resource.for_each(dlt_source, keep_deduplication)
