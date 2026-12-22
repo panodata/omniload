@@ -209,9 +209,7 @@ class MaskingEngine:
             return "*" * len(phone_str)
 
         # Keep country code and area code, mask the rest
-        if len(phone_str) >= 10:
-            return phone_str[:3] + "-***-****"
-        return phone_str
+        return phone_str[:3] + "-***-****"
 
     def _mask_credit_card(self, value: Any) -> Any:
         if value is None or not value:

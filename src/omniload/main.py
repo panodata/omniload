@@ -29,7 +29,7 @@ try:
     from duckdb_engine import DuckDBEngineWarning
 
     warnings.filterwarnings("ignore", category=DuckDBEngineWarning)
-except ImportError:
+except ImportError:  # pragma: no cover - duckdb-engine is in the SQL extras
     # duckdb-engine not installed
     pass
 
