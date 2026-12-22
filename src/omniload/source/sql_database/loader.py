@@ -14,13 +14,14 @@ from decimal import (
 )
 from functools import cached_property
 from operator import itemgetter
-from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple, Type, Union
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple, Type
 
 import dlt
 from dlt.common.configuration.container import Container
 from dlt.common.destination import DestinationCapabilitiesContext
 from dlt.common.normalizers.json.helpers import normalize_identifier
 from dlt.common.schema import Schema, TTableSchemaColumns
+from dlt.extract.items_transform import BaseItemTransform, ItemTransform
 from dlt.sources.sql_database.helpers import (
     BaseTableLoader,
     TableLoader,
@@ -98,6 +99,15 @@ class DecimalColumn:
             # The last two are for a value that is no number.
             return False
         return True
+
+    def loads_exactly(self, values: List[Any]) -> bool:
+        """Whether Arrow converts the values to the same numbers, tried on Arrow itself."""
+        import pyarrow as pa
+
+        try:
+            return pa.array(values, type=self.arrow_type).to_pylist() == values
+        except (pa.ArrowException, OverflowError):
+            return False
 
     def fit(self, value: Any) -> Any:
         """The same number with as many decimals as the type has.
@@ -223,24 +233,30 @@ class ExactDecimalLoader(TableLoader):
         return columns
 
 
-class ExactDecimalRows:
+class ExactDecimalRows(ItemTransform[Any, Dict[str, Any]]):
     """A step for the rows of a resource, for numbers that Arrow would change.
 
     dlt writes rows to a Parquet file through Arrow, which changes the same numbers as in
-    :class:`ExactDecimalLoader`. The step comes after the masks, so it sees the values that
-    are loaded, and does nothing for another file format, or for Arrow tables.
+    :class:`ExactDecimalLoader`. The step does nothing for another file format, or for Arrow
+    tables. It sees the values that are loaded: it comes after the masks, and after the
+    step of dlt that drops the rows outside an interval.
     """
 
+    #: Between the incremental step of dlt, at 1, and its limit, at 1.1.
+    placement_affinity = 1.05
+
     def __init__(self) -> None:
+        # Not that of `ItemTransform`, which takes a function to call.
+        BaseItemTransform.__init__(self)
         self._types: Dict[str, Optional[Any]] = {}
 
-    def __call__(self, page: Any, meta: Any = None) -> Any:
+    def __call__(self, item: Any, meta: Any = None) -> Any:
         """Return the page with its numbers written as their types need it, or fail."""
-        rows = page if isinstance(page, list) else [page]
+        rows = item if isinstance(item, list) else [item]
         if rows and isinstance(rows[0], dict) and self._loads_as_parquet:
             for name in rows[0]:
                 self._fit(name, rows)
-        return page
+        return item
 
     def _fit(self, name: str, rows: List[Dict[str, Any]]) -> None:
         if name not in self._types:
@@ -256,17 +272,19 @@ class ExactDecimalRows:
         column = DecimalColumn(name, name, arrow_type)
         if column.fits(rows):
             return
-        for row in rows:
-            value = row[name]
-            # A number that fits stays as it is written, which `scd2` compares.
-            if isinstance(value, (Decimal, str)) and not column.fits([row]):
-                row[name] = column.fit(self._as_read_by_dlt(value))
+        numbers = [self._as_read_by_dlt(row[name]) for row in rows]
+        if column.loads_exactly(numbers):
+            return
+        for row, number in zip(rows, numbers):
+            # A number that loads exactly stays as it is written, which `scd2` compares.
+            if isinstance(number, Decimal) and not column.loads_exactly([number]):
+                row[name] = column.fit(number)
 
     @staticmethod
-    def _as_read_by_dlt(value: Union[Decimal, str]) -> Union[Decimal, str]:
+    def _as_read_by_dlt(value: Any) -> Any:
         """The number in a text. dlt reads more than Arrow does, such as `1_000`."""
         try:
-            return Decimal(value.strip()) if isinstance(value, str) else value
+            return Decimal(value) if isinstance(value, str) else value
         except InvalidOperation:
             return value
 
@@ -303,9 +321,7 @@ class ExactDecimalRows:
         """Whether dlt picks Parquet for the table, by the rules of its normalizer."""
         caps = self._capabilities
         _, table = self._target
-        preferred = (
-            caps.preferred_loader_file_format or caps.preferred_staging_file_format
-        )
+        preferred = caps.preferred_loader_file_format
         supported = caps.supported_loader_file_formats or []
         if caps.loader_file_format_selector is not None:
             preferred, supported = caps.loader_file_format_selector(

@@ -1,5 +1,6 @@
 """Numbers loaded as decimals are exact, or fail the read."""
 
+import re
 import sqlite3
 import time
 from decimal import Decimal
@@ -231,6 +232,42 @@ def test_a_number_that_fits_is_no_change_to_scd2(load, loaded):
     assert loaded() == ["2.500000000", "1.500000000"]
 
 
+@pytest.mark.parametrize(
+    "sql_type, value", [("NUMERIC(5, 5)", "0.5"), ("NUMERIC(10, 2)", f"0.5{'0' * 19}")]
+)
+def test_a_number_that_arrow_loads_is_no_change_to_scd2(
+    load_rows, loaded, sql_type, value
+):
+    """Neither fits by its digits, and Arrow loads both exactly."""
+    precision, scale = map(int, re.findall(r"\d+", sql_type))
+    hint = {"data_type": "decimal", "precision": precision, "scale": scale}
+    seen = []
+    load_rows([[{"id": 1, "amount": Decimal(value)}]], seen, columns={"amount": hint})
+    assert str(seen[0]["amount"]) == value
+    assert Decimal(loaded()[0]) == Decimal(value)
+
+
+@pytest.mark.parametrize("table", ["main.input", QUERY])
+def test_the_step_sees_the_masked_number(load, loaded, table):
+    result = load([LONG], table=table, sql_backend="sqlalchemy", mask="amount:fixed:12")
+    assert result.exit_code == 0, result.exception
+    assert loaded() == ["12.000000000"]
+
+
+def test_digits_in_a_text_without_a_type_are_no_number(load, loaded):
+    digits = "9" * 40
+    result = load([digits], table=QUERY, columns=None)
+    assert result.exit_code == 0, result.exception
+    assert loaded() == [digits]
+
+
+def test_a_text_that_is_no_number_goes_to_dlt(load, loaded):
+    """dlt puts it into a column of its own."""
+    result = load(["1.5", "n/a", f"2.5{'0' * 60}"], sql_backend="sqlalchemy")
+    assert result.exit_code == 0, result.exception
+    assert loaded() == ["1.500000000", None, "2.500000000"]
+
+
 def test_another_file_format_loads_as_before(load, loaded):
     """DuckDB rounds the number itself, from a file that has all its digits."""
     result = load([LONG], sql_backend="sqlalchemy", loader_file_format="jsonl")
@@ -248,9 +285,11 @@ def load_rows(tmp_path):
         pipelines_dir=str(tmp_path / "pipelines"),
     )
 
-    def run(pages, schema: Any = None, **hints):
+    def run(pages, seen=None, schema: Any = None, **hints):
         resource = dlt.resource(iter(pages), name="output", **hints)
         resource.add_step(ExactDecimalRows())
+        if seen is not None:
+            resource.add_metrics(lambda rows, meta, metrics: seen.extend(rows))
         pipeline.run(resource, schema=schema, loader_file_format="parquet")
 
     return run
@@ -302,6 +341,15 @@ def test_the_type_of_a_column_is_found_in_an_old_schema(load_rows, tmp_path):
     load_rows([[{"a__b": number}]], schema=schema, columns=columns)
     with duckdb.connect(f"{tmp_path}/dest.db") as conn:
         assert conn.execute("SELECT a_b FROM output").fetchall() == [(number,)]
+
+
+def test_a_row_outside_the_interval_is_not_checked(load_rows, loaded):
+    """dlt drops the rows of a query that the incremental key leaves out."""
+    values = [Decimal(LONG), Decimal("2.5"), Decimal(LONG)]
+    interval = dlt.sources.incremental("id", initial_value=1, end_value=2)
+    rows = [{"id": id, "amount": value} for id, value in enumerate(values)]
+    load_rows([rows], incremental=interval)
+    assert loaded() == ["2.500000000"]
 
 
 @pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity"])

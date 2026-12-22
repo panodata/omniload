@@ -26,7 +26,14 @@ def load(tmp_path):
     engine = sqlalchemy.create_engine(source_uri)
     dest = tmp_path / "warehouse.duckdb"
 
-    def run(sql_type, numbers, dest_uri=f"duckdb:///{dest}", query=None, **options):
+    def run(
+        sql_type,
+        numbers,
+        dest_uri=f"duckdb:///{dest}",
+        dest_table=f"{schema}.output",
+        query=None,
+        **options,
+    ):
         with engine.begin() as conn:
             conn.exec_driver_sql(f"DROP TABLE IF EXISTS {schema}.input")
             conn.exec_driver_sql(
@@ -40,12 +47,14 @@ def load(tmp_path):
             if query
             else f"{schema}.input",
             dest_uri,
-            f"{schema}.output",
+            dest_table,
             print_output=False,
             **{"sql_backend": "pyarrow", **options},
         )
         if result.exit_code != 0:
             return result
+        if not dest_uri.startswith("duckdb:"):
+            return None
         with duckdb.connect(str(dest)) as conn:
             return conn.execute(
                 f"SELECT total::VARCHAR FROM {schema}.output ORDER BY id"
@@ -156,3 +165,23 @@ def test_a_masked_number_is_not_checked(load):
     """The hash loads as text, whatever number it hides."""
     rows = load("NUMERIC", [LONG], mask="Total:hash", sql_backend="sqlalchemy")
     assert re.fullmatch("[0-9a-f]{64}", rows[0][0])
+
+
+def test_another_destination_rounds_the_number_itself(load):
+    """PostgreSQL loads from SQL statements, which have all digits."""
+    assert registry.postgresql is not None
+    dest_uri = registry.postgresql.start()
+    dest_table = f"testschema_decimal_{get_random_string(5)}.output"
+    result = load(
+        "NUMERIC",
+        [LONG],
+        dest_uri=dest_uri,
+        dest_table=dest_table,
+        sql_backend="sqlalchemy",
+    )
+    assert result is None
+    engine = sqlalchemy.create_engine(dest_uri)
+    with engine.connect() as conn:
+        rows = conn.exec_driver_sql(f"SELECT total::text FROM {dest_table}").fetchall()
+    engine.dispose()
+    assert rows == [("55309848196823748152541994920.720967350",)]
