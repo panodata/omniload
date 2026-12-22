@@ -1478,13 +1478,19 @@ def test_a_declared_decimal_loaded_as_another_is_checked(driver):
 def test_a_numeric_of_more_than_38_decimals_loads_as_another_type(driver, level):
     """Arrow has no text for a `decimal128` with such a scale."""
     column, texts = sa.Numeric(38, 40), ["0.001", None, "0"]
-    array = read_as("decimal", column, pa.array(texts), driver, level=level)
-    assert array.to_pylist() == [Decimal("0.001"), None, 0]
     array = read_as("text", column, pa.array(texts), driver, level=level)
     assert array.to_pylist() == texts
-    long = pa.array([f"0.00{'1' * 38}"])
-    with pytest.raises(ValidationError, match="holds a number with 0 digits"):
-        read_as("decimal", column, long, driver, level=level)
+    array = read_as("double", column, pa.array(texts), driver, level=level)
+    assert array.to_pylist() == [0.001, None, 0]
+    # With `full`, dlt keeps the declared scale, which Parquet cannot hold.
+    if level == "minimal":
+        batch = read({"n": column}, [pa.array(texts)], driver, level=level)
+        assert batch.column(0).to_pylist() == texts
+        array = read_as("decimal", column, pa.array(texts), driver, level=level)
+        assert array.to_pylist() == [Decimal("0.001"), None, 0]
+        long = pa.array([f"0.00{'1' * 38}"])
+        with pytest.raises(ValidationError, match="holds a number with 0 digits"):
+            read_as("decimal", column, long, driver, level=level)
 
 
 @pytest.mark.parametrize(
