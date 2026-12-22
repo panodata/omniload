@@ -159,8 +159,12 @@ copybutton_prompt_is_regexp = True
 llms_txt_full_build = True
 llms_txt_build_parallel = True
 
-# The Markdown builder preserves these node types as source text. Suppress its
-# warnings because documentation builds treat warnings as errors.
+# Emit only translated nodes. Preserving unknown nodes as source text leaks
+# document metadata and captions into the Markdown output.
+llms_txt_preserve_unknown_nodes = False
+
+# Suppress warnings for node types that have no Markdown translation. The
+# documentation build treats warnings as errors.
 llms_txt_suppress_unknown_node_warnings = [
     "caption",
     "meta",
