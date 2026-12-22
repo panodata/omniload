@@ -19,7 +19,21 @@ def test_retry_predicate_matches_only_the_configured_statuses():
     assert retry(SimpleNamespace(status_code=500), None) is False
 
 
-def test_create_client_uses_default_retry_status():
+def test_create_client_uses_default_retry_status(monkeypatch):
+    import dlt.sources.helpers.requests as dlt_requests
+
+    seen = {}
+
+    class Client:
+        def __init__(self, **kwargs):
+            seen.update(kwargs)
+            self.session = SimpleNamespace()
+
+    monkeypatch.setattr(dlt_requests, "Client", Client)
+
     session = create_client()
 
     assert session is not None
+    retry = seen["retry_condition"]
+    assert retry(SimpleNamespace(status_code=502), None) is True
+    assert retry(SimpleNamespace(status_code=500), None) is False

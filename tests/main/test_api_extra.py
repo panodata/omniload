@@ -1,6 +1,6 @@
 """Additional validation and transform branches in the ingest API."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 import dlt
 import duckdb
@@ -180,18 +180,20 @@ def test_parse_columns_rejects_an_unknown_type(tmp_path):
         )
 
 
-def test_sql_exclude_columns_are_split_and_stripped(tmp_path):
-    assert (
-        run_ingest(
-            source_uri="sqlite:///placeholder.db",
-            dest_uri=_duckdb_uri(tmp_path),
-            source_table="main.people",
-            dest_table="out.people",
-            sql_exclude_columns=[" a, b "],
-            dry_run=True,
-        )
-        is None
+def test_sql_exclude_columns_are_split_and_stripped(tmp_path, monkeypatch):
+    source = _RowsSource([{"id": 1}])
+    monkeypatch.setattr(SourceDestinationFactory, "get_source", lambda self: source)
+
+    run_ingest(
+        source_uri="file://placeholder.csv",
+        dest_uri=_duckdb_uri(tmp_path),
+        source_table="events",
+        dest_table="out.events",
+        sql_exclude_columns=[" a, b "],
+        progress="log",
     )
+
+    assert source.captured["sql_exclude_columns"] == ["a", "b"]
 
 
 def test_bigdecimal_column_type_is_accepted(tmp_path):
@@ -257,19 +259,38 @@ def test_destination_validation_error_is_reraised(tmp_path, monkeypatch):
         )
 
 
-def test_partition_and_cluster_columns_become_hints(tmp_path):
-    assert (
-        run_ingest(
-            source_uri="sqlite:///placeholder.db",
-            dest_uri=_duckdb_uri(tmp_path),
-            source_table="main.people",
-            dest_table="out.people",
-            partition_by="day",
-            cluster_by="region",
-            dry_run=True,
-        )
-        is None
+def test_partition_and_cluster_columns_become_hints(tmp_path, monkeypatch):
+    class HintSource:
+        def handles_incrementality(self):
+            return False
+
+        def dlt_source(self, uri, table, **kwargs):
+            source = self
+
+            @dlt.resource(name="events")
+            def events():
+                source.columns = dlt.current.resource().compute_table_schema()[
+                    "columns"
+                ]
+                yield {"id": 1, "day": "2026-01-01", "region": "eu"}
+
+            return events()
+
+    source = HintSource()
+    monkeypatch.setattr(SourceDestinationFactory, "get_source", lambda self: source)
+
+    run_ingest(
+        source_uri="file://placeholder.csv",
+        dest_uri=_duckdb_uri(tmp_path),
+        source_table="events",
+        dest_table="out.events",
+        partition_by="day",
+        cluster_by="region",
+        progress="log",
     )
+
+    assert source.columns["day"]["partition"] is True
+    assert source.columns["region"]["cluster"] is True
 
 
 def test_batch_reshape_accepts_a_mongodb_source(tmp_path):
@@ -388,7 +409,15 @@ def test_spanner_defaults_to_sqlalchemy_and_maps_rows(tmp_path, monkeypatch):
 
 
 def test_mysql_source_maps_empty_dates(tmp_path, monkeypatch):
-    source = _RowsSource([{"id": 1}])
+    source = _RowsSource(
+        [
+            {
+                "id": 1,
+                "empty_date": "0000-00-00",
+                "empty_datetime": "0000-00-00 00:00:00",
+            }
+        ]
+    )
     monkeypatch.setattr(SourceDestinationFactory, "get_source", lambda self: source)
 
     run_ingest(
@@ -400,7 +429,10 @@ def test_mysql_source_maps_empty_dates(tmp_path, monkeypatch):
     )
 
     with duckdb.connect(str(tmp_path / "warehouse.duckdb")) as connection:
-        assert connection.sql("SELECT id FROM out.events").fetchall() == [(1,)]
+        rows = connection.sql(
+            "SELECT empty_date, empty_datetime FROM out.events"
+        ).fetchall()
+    assert rows == [(date(1970, 1, 1), datetime(1970, 1, 1, tzinfo=timezone.utc))]
 
 
 def test_source_validation_error_is_reraised(tmp_path, monkeypatch):
@@ -459,7 +491,13 @@ def test_mongodb_source_gets_type_hint_map(tmp_path, monkeypatch):
     )
     from omniload.core.resource import TypeHintMap
 
-    monkeypatch.setattr(TypeHintMap, "type_hint_map", lambda self, item: item)
+    seen = []
+
+    def type_hint_map(self, item):
+        seen.append(item)
+        return item
+
+    monkeypatch.setattr(TypeHintMap, "type_hint_map", type_hint_map)
 
     run_ingest(
         source_uri="mongodb://localhost:27017",
@@ -469,6 +507,7 @@ def test_mongodb_source_gets_type_hint_map(tmp_path, monkeypatch):
         progress="log",
     )
 
+    assert seen == [{"id": 1}]
     with duckdb.connect(str(tmp_path / "warehouse.duckdb")) as connection:
         assert connection.sql("SELECT id FROM out.events").fetchall() == [(1,)]
 
@@ -594,7 +633,17 @@ def test_yield_limit_keeps_a_deduplicated_incremental(tmp_path, monkeypatch):
 def test_bigquery_json_returning_source_keeps_default_loader_format(
     tmp_path, monkeypatch
 ):
+    from dlt.pipeline import Pipeline
+
     destination = _DuckDbDestination(tmp_path / "warehouse.duckdb")
+    calls = []
+    original_run = Pipeline.run
+
+    def run(pipeline, *args, **kwargs):
+        calls.append(kwargs)
+        return original_run(pipeline, *args, **kwargs)
+
+    monkeypatch.setattr(Pipeline, "run", run)
     monkeypatch.setattr(
         SourceDestinationFactory, "get_source", lambda self: _RowsSource([{"id": 1}])
     )
@@ -610,5 +659,6 @@ def test_bigquery_json_returning_source_keeps_default_loader_format(
         progress="log",
     )
 
+    assert calls[0]["loader_file_format"] is None
     with duckdb.connect(str(tmp_path / "warehouse.duckdb")) as connection:
         assert connection.sql("SELECT id FROM out.events").fetchall() == [(1,)]

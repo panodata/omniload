@@ -19,6 +19,7 @@ def test_cast_set_to_list_converts_sets_in_a_row():
     result = cast_set_to_list(row)
 
     assert result is row
+    assert isinstance(result["tags"], list)
     assert sorted(result["tags"]) == ["a", "b"]
     assert result["name"] == "Alice"
 
@@ -36,6 +37,7 @@ def test_cast_spanner_types_serializes_json_objects():
     result = cast_spanner_types(row)
 
     assert result is row
+    assert type(result["payload"]) is dict
     assert result["payload"] == {"a": 1}
     assert result["name"] == "Alice"
 

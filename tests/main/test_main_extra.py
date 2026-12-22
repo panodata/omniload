@@ -31,6 +31,7 @@ def test_ingest_job_error_exits_with_status_one(monkeypatch):
     result = CliRunner().invoke(
         app,
         ["ingest", "--source-uri", "csv://in.csv", "--dest-uri", "duckdb:///out.db"],
+        catch_exceptions=False,
     )
 
     assert result.exit_code == 1
