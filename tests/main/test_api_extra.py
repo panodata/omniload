@@ -555,12 +555,24 @@ def test_clickhouse_destination_applies_adapter(tmp_path, monkeypatch):
 
 
 def test_yield_limit_keeps_a_deduplicated_incremental(tmp_path, monkeypatch):
+    import omniload.core.resource as resource_module
+
     source = _RowsSource([{"id": 1, "cursor": 1}, {"id": 2, "cursor": 2}])
+    incremental = Incremental("cursor", primary_key=())
+    calls = []
+    original_drop_seen_rows = resource_module.drop_seen_rows
+
+    def drop_seen_rows_spy(resource, incremental_arg, primary_key):
+        calls.append((resource, incremental_arg, primary_key))
+        return original_drop_seen_rows(resource, incremental_arg, primary_key)
+
     monkeypatch.setattr(SourceDestinationFactory, "get_source", lambda self: source)
     monkeypatch.setattr(
-        "omniload.core.resource.loads_newest_rows_again",
-        lambda resource: Incremental("cursor", primary_key=()),
+        resource_module,
+        "loads_newest_rows_again",
+        lambda resource: incremental,
     )
+    monkeypatch.setattr(resource_module, "drop_seen_rows", drop_seen_rows_spy)
 
     run_ingest(
         source_uri="file://placeholder.csv",
@@ -571,9 +583,12 @@ def test_yield_limit_keeps_a_deduplicated_incremental(tmp_path, monkeypatch):
         progress="log",
     )
 
+    assert len(calls) == 1
+    assert calls[0][1] is incremental
+    assert calls[0][2] is None
     with duckdb.connect(str(tmp_path / "warehouse.duckdb")) as connection:
         count = connection.sql("SELECT count(*) FROM out.events").fetchall()[0][0]
-    assert count <= 2
+    assert count == 1
 
 
 def test_bigquery_json_returning_source_keeps_default_loader_format(
