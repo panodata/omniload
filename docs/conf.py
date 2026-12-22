@@ -125,7 +125,9 @@ html_theme_options = {
         "color-card-border": "#E2E8F0",
         "color-card-marginals-background": "#F8FAFC",
         "font-stack--headings": '"Avenir Next", "Segoe UI", system-ui, sans-serif',
-        "font-stack--monospace": '"SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace',
+        "font-stack--monospace": (
+            '"SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace'
+        ),
     },
     "dark_css_variables": {
         "color-brand-primary": "#A78BFA",
