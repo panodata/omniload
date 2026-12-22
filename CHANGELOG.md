@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2026/12/22 v0.28.0
+
 ### Added
 
 - **SQL:** Added `--sql-backend arrow_odbc`, reading SQL sources as Arrow record
