@@ -1419,6 +1419,22 @@ def test_a_text_loaded_as_decimal_is_checked(driver, name, text):
         read_as("decimal", sa.Text(), pa.array(["1.5", text]), driver, name)
 
 
+def test_a_text_loaded_as_wei_is_checked(driver):
+    widest, wraps = "9" * 76, str(2**256 + 7)
+    array = read_as("wei", sa.Text(), pa.array([widest]), driver)
+    assert array.to_pylist() == [Decimal(widest)]
+    with pytest.raises(ValidationError, match="Column 'n' holds a number with 78"):
+        read_as("wei", sa.Text(), pa.array([wraps]), driver)
+
+
+def test_a_large_string_is_checked_as_well(driver):
+    texts = pa.array(["1.5", *WRAPPED], pa.large_string())
+    array = read_as("decimal", sa.Text(), texts[:1], driver)
+    assert array.to_pylist() == [Decimal("1.5")]
+    with pytest.raises(ValidationError, match="Column 'n' holds a number"):
+        read_as("decimal", sa.Text(), texts, driver)
+
+
 def test_a_text_loaded_as_decimal_may_be_written_in_any_form(driver):
     texts = [None, "+5", "1e5", "1.5E-3", ".5", "5.", "007", f"{'0' * 40}8"]
     texts += [f".{'0' * 60}", f"1{'0' * 40}e-40"]
