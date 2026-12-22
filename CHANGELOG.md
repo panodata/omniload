@@ -135,7 +135,8 @@
 - **Masking:** Refused `random` on values without a random replacement, such as a
   time, binary data, or a JSON object. It loaded a time as it was, and binary
   data or a JSON object as the value's own text. The run now fails, as it does
-  for an interval.
+  for an interval. Decimals also loaded unmasked, as text from files, and now
+  load as random decimals; Arrow columns of them keep their precision and scale.
 - **Monday.com:** Honour `--interval-start` and `--interval-end` on `boards` and
   `updates` through their `updated_at` incremental cursor, including the end
   bound. `updates` reads every page without Monday's creation-date filter, so
