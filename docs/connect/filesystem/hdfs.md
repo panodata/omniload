@@ -79,7 +79,7 @@ separate `--source-table` option. Both addressing variants are supported equally
 
 ## Backlog
 
-:::{todo}
+:::{note}
 PyArrow comes with bindings to the Hadoop File System, however you must
 still [configure it properly]. In this spirit, because no packaging
 efforts were poured into this, the HDFS connector can not be expected

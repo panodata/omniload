@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- **Documentation:** Added LLM-friendly documentation output with
+  [sphinx-llm](https://github.com/NVIDIA/sphinx-llm), including Markdown versions
+  of pages and `llms.txt` and `llms-full.txt` indexes.
+
 ### Fixed
 
 - **Core:** Fixed a second load keeping old values at the newest date or time already
