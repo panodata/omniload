@@ -31,9 +31,9 @@ point and 9 after it. The same goes for a text column loaded with
 With the `pyarrow` backend, a number that needs more digits on either side fails the
 read. Zeros at the end of its decimals do not count. The `sqlalchemy` backend and
 `query:` sources do the same if the destination loads from Parquet files, which is the
-default for Athena, BigQuery, Databricks, DuckDB and Snowflake. Another destination, such
-as ClickHouse or PostgreSQL, gets all digits from them, and cuts or rounds the decimals
-itself. Load such a column as text to keep every digit:
+default for Athena, BigQuery, Databricks, DuckDB, S3, Snowflake and Synapse, among
+others. A destination that loads from another format, such as ClickHouse or PostgreSQL,
+gets all digits from them, and cuts or rounds the decimals itself. Load such a column as text to keep every digit:
 
 ```shell
 omniload ingest \
