@@ -91,7 +91,7 @@ html_theme_options = {
         "color-api-paren": "#64748B",
         "color-api-keyword": "#0B1220",
         "color-highlight-on-target": "#FEF3C7",
-        "color-inline-code-background": "#F1F5F9",
+        "color-inline-code-background": "#F0F0F0",
         "color-highlighted-background": "#DDD6FE",
         "color-highlighted-text": "#2E1065",
         "color-guilabel-background": "#EDE9FE80",
@@ -124,6 +124,8 @@ html_theme_options = {
         "color-table-border": "#E2E8F0",
         "color-card-border": "#E2E8F0",
         "color-card-marginals-background": "#F8FAFC",
+        # Font stacks apply to light and dark mode; the dark palette only
+        # overrides colors.
         "font-stack--headings": '"Avenir Next", "Segoe UI", system-ui, sans-serif',
         "font-stack--monospace": (
             '"SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace'
@@ -161,7 +163,7 @@ html_theme_options = {
         "color-api-removed": "#FB7185",
         "color-api-removed-border": "#E11D48",
         "color-highlight-on-target": "#422006",
-        "color-inline-code-background": "#172033",
+        "color-inline-code-background": "#0D1117",
         "color-highlighted-background": "#4C1D95",
         "color-highlighted-text": "#EDE9FE",
         "color-guilabel-background": "#4C1D9580",
