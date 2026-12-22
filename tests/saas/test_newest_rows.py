@@ -243,6 +243,15 @@ def test_newest_rows_are_not_repeated_where_rows_are_appended(load, table, to_bu
         assert load(table, numbers, to_bucket) == table.rows(numbers)
 
 
+def test_google_ads_replaces_the_table_by_default(api, load):
+    """Each load requests all days again, and no row it has seen is left out."""
+    table = google_ads(None)
+
+    for numbers in (FIRST, FIRST, SECOND):
+        assert load(table, numbers) == table.rows(numbers)
+        assert api.requested == OLDER
+
+
 def test_google_ads_appends_to_a_replaced_table(load):
     """The first load of a table can use the default strategy, which replaces it."""
     load(google_ads(None), FIRST)
