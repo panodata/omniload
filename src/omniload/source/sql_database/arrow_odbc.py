@@ -305,9 +305,12 @@ def _fit_decimals(array: pa.Array, name: str, arrow_type: t.Any) -> pa.Array:
     Arrow does not notice each of them, and loads some as another number: see
     :class:`~omniload.source.sql_database.loader.ExactDecimalLoader`. A decimal of
     another type goes through its text, as the cast between the two has that flaw too.
-    What is no number is left for the cast to refuse.
+    What is no number is left for the cast to refuse. A type with a negative scale,
+    which only a column that declares one has, is not checked.
     """
-    if pa.types.is_decimal(array.type) and array.type != arrow_type:
+    if array.type == arrow_type or arrow_type.scale < 0:
+        return array
+    if pa.types.is_decimal(array.type):
         array = array.cast(pa.string())
     if not (pa.types.is_string(array.type) or pa.types.is_large_string(array.type)):
         return array

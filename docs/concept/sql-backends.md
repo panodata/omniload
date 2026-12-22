@@ -180,7 +180,7 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
   `BYTE` is text, and a `BIT` lacks its `B'...'` wrapper. A `NUMERIC` with more
   digits than a float holds is exact, where `pyarrow` loads it rounded. CrateDB
   reflects a `NUMERIC(p, s)` without its scale, so dlt gives it 9 decimals, and a
-  value with more fails the read. Arrays, of objects too, and `FLOAT_VECTOR` columns
+  value with more, or with more than 29 digits before the point, fails the read. Arrays, of objects too, and `FLOAT_VECTOR` columns
   are refused.
 - Dates before the year 1 or after 9999 fail the read. So does a `NaN` in a `numeric`
   column, except under `--sql-reflection-level minimal` in one without a declared

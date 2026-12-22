@@ -34,6 +34,7 @@ from omniload.source.sql_database import arrow_odbc as backend
 from omniload.source.sql_database.arrow_odbc import (
     BACKEND_NAME,
     ArrowOdbcTableLoader,
+    _fit_decimals,
     compile_with_parameters,
     register,
 )
@@ -1453,6 +1454,29 @@ def test_a_declared_decimal_loaded_as_another_is_checked(driver):
     assert read_as("decimal", column, fits, driver, **options).to_pylist() == [5]
     with pytest.raises(ValidationError, match="Column 'n' holds a number with 34"):
         read_as("decimal", column, wraps, driver, **options)
+
+
+@pytest.mark.parametrize(
+    ("number", "arrow_type"),
+    [
+        # The digits of the type start after two zeros.
+        ("0.0340282366920938463463374607431768211457", pa.decimal128(38, 40)),
+        ("0.1", pa.decimal256(40, 50)),
+        ("1", pa.decimal256(50, 50)),
+    ],
+)
+def test_a_scale_above_the_precision_leaves_less_room(number, arrow_type):
+    array = pa.array([Decimal(number)], pa.decimal256(76, 40))
+    for numbers in (array, array.cast(pa.string())):
+        with pytest.raises(ValidationError, match="Column 'n' holds a number"):
+            _fit_decimals(numbers, "n", arrow_type)
+
+
+def test_a_type_with_a_negative_scale_is_left_alone():
+    """Written in full, such a number may have more digits than Arrow reads."""
+    array = pa.array(["5.31691198313966349161522824112137930E+42"])
+    array = array.cast(pa.decimal128(38, -5))
+    assert _fit_decimals(array, "n", pa.decimal128(38, -6)) is array
 
 
 @pytest.mark.parametrize(

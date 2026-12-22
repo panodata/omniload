@@ -111,18 +111,20 @@ def fits_decimal(texts: pa.Array, precision: int, scale: int) -> pa.Array:
 
     Arrow's cast of text does not notice every number with too many digits, and can
     turn it into another one that fits the type. Zeros at the end of the decimals do not
-    count: see :func:`without_extra_zeros`.
+    count: see :func:`without_extra_zeros`. The scale is not negative. One larger than
+    the precision asks for zeros after the point.
     """
     whole = rf"\d{{1,{precision - scale}}}" if precision > scale else "0"
+    decimals = rf"{'0' * (scale - precision)}\d{{0,{min(precision, scale)}}}0*"
     return pc.match_substring_regex(  # ty: ignore[missing-attribute]
-        texts, rf"^-?{whole}(\.\d{{0,{max(scale, 0)}}}0*)?$"
+        texts, rf"^-?{whole}(\.{decimals})?$"
     )
 
 
 def without_extra_zeros(texts: pa.Array, scale: int) -> pa.Array:
     """Cut the zeros past the decimals of a type, which Arrow counts as digits."""
     return pc.replace_substring_regex(  # ty: ignore[missing-attribute]
-        texts, rf"(\.\d{{{max(scale, 0)}}})0+$", r"\1"
+        texts, rf"(\.\d{{{scale}}})0+$", r"\1"
     )
 
 
