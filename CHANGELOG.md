@@ -6,7 +6,7 @@
 
 - **Documentation:** Added LLM-friendly documentation output with
   [sphinx-llm](https://github.com/NVIDIA/sphinx-llm), including Markdown versions
-  of pages and `llms.txt` indexes.
+  of pages and `llms.txt` and `llms-full.txt` indexes.
 
 ## 2026/12/22 v0.28.0
 
