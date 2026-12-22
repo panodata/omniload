@@ -3,6 +3,7 @@
 import sqlite3
 import time
 from decimal import Decimal
+from typing import Any
 
 import dlt
 import duckdb
@@ -247,10 +248,10 @@ def load_rows(tmp_path):
         pipelines_dir=str(tmp_path / "pipelines"),
     )
 
-    def run(pages, **hints):
+    def run(pages, schema: Any = None, **hints):
         resource = dlt.resource(iter(pages), name="output", **hints)
         resource.add_step(ExactDecimalRows())
-        pipeline.run(resource, loader_file_format="parquet")
+        pipeline.run(resource, schema=schema, loader_file_format="parquet")
 
     return run
 
@@ -290,6 +291,17 @@ def test_the_type_of_a_column_is_found_by_any_name(load_rows, tmp_path, name):
     load_rows([[{name: number}]], columns=columns)
     with duckdb.connect(f"{tmp_path}/dest.db") as conn:
         assert conn.execute("SELECT * FROM output").fetchall()[0][0] == number
+
+
+def test_the_type_of_a_column_is_found_in_an_old_schema(load_rows, tmp_path):
+    """One that dlt stored before it kept the two underscores."""
+    number = Decimal("6722340452780759740568693517716367")
+    schema = dlt.Schema("decimals")
+    schema._normalizers_config["use_break_path_on_normalize"] = False
+    columns = {"a_b": {"data_type": "decimal", "precision": 38, "scale": 0}}
+    load_rows([[{"a__b": number}]], schema=schema, columns=columns)
+    with duckdb.connect(f"{tmp_path}/dest.db") as conn:
+        assert conn.execute("SELECT a_b FROM output").fetchall() == [(number,)]
 
 
 @pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity"])

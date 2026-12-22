@@ -19,6 +19,7 @@ from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple, Type, U
 import dlt
 from dlt.common.configuration.container import Container
 from dlt.common.destination import DestinationCapabilitiesContext
+from dlt.common.normalizers.json.helpers import normalize_identifier
 from dlt.common.schema import Schema, TTableSchemaColumns
 from dlt.sources.sql_database.helpers import (
     BaseTableLoader,
@@ -271,8 +272,9 @@ class ExactDecimalRows:
 
     def _hint(self, name: str) -> Any:
         schema, table = self._target
-        # As dlt names a column, which keeps the two underscores in `a__b`.
-        return table["columns"].get(schema.naming.normalize_path(name), {})
+        # As dlt names the columns of rows, which depends on the age of the schema.
+        column = normalize_identifier(schema, schema.naming, name)
+        return table["columns"].get(column, {})
 
     def _arrow_type(self, name: str) -> Optional[Any]:
         """The type of a column in the Parquet file, or None if it is no decimal."""
