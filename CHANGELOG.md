@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- **Documentation:** Added LLM-friendly documentation output with
+  [sphinx-llm](https://github.com/NVIDIA/sphinx-llm), including Markdown versions
+  of pages and `llms.txt` and `llms-full.txt` indexes.
+
 ### Fixed
 
 - **SQL:** Fixed large and long numbers loading as other numbers with
