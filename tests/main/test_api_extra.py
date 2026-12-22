@@ -261,6 +261,8 @@ def test_destination_validation_error_is_reraised(tmp_path, monkeypatch):
 
 def test_partition_and_cluster_columns_become_hints(tmp_path, monkeypatch):
     class HintSource:
+        columns: dict = {}
+
         def handles_incrementality(self):
             return False
 
