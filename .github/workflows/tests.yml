@@ -63,8 +63,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/tursodb" && cd "$RUNNER_TEMP/tursodb"
           base="https://github.com/tursodatabase/turso/releases/download/${TURSODB_VERSION}"
-          curl -fsSLO "${base}/${TURSODB_ASSET}"
-          curl -fsSLO "${base}/${TURSODB_ASSET}.sha256"
+          curl -fsSLO --retry 5 --retry-delay 5 "${base}/${TURSODB_ASSET}"
+          curl -fsSLO --retry 5 --retry-delay 5 "${base}/${TURSODB_ASSET}.sha256"
           sha256sum --check "${TURSODB_ASSET}.sha256"
           tar -xJf "${TURSODB_ASSET}"
           echo "OMNILOAD_TEST_TURSODB=$PWD/turso_cli-x86_64-unknown-linux-gnu/tursodb" >> "$GITHUB_ENV"
