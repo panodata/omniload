@@ -106,6 +106,26 @@ def is_exact_number(sql_type: t.Any) -> bool:
     return isinstance(sql_type, sa.Numeric) and not isinstance(sql_type, sa.Float)
 
 
+def fits_decimal(texts: pa.Array, precision: int, scale: int) -> pa.Array:
+    """Whether each text is a number that a decimal type holds, written in digits.
+
+    Arrow's cast of text does not notice every number with too many digits, and can
+    turn it into another one that fits the type. Zeros at the end of the decimals do not
+    count: see :func:`without_extra_zeros`.
+    """
+    whole = rf"\d{{1,{precision - scale}}}" if precision > scale else "0"
+    return pc.match_substring_regex(  # ty: ignore[missing-attribute]
+        texts, rf"^-?{whole}(\.\d{{0,{max(scale, 0)}}}0*)?$"
+    )
+
+
+def without_extra_zeros(texts: pa.Array, scale: int) -> pa.Array:
+    """Cut the zeros past the decimals of a type, which Arrow counts as digits."""
+    return pc.replace_substring_regex(  # ty: ignore[missing-attribute]
+        texts, rf"(\.\d{{{max(scale, 0)}}})0+$", r"\1"
+    )
+
+
 def as_text(column: sa.ColumnElement[t.Any]) -> sa.ColumnElement[t.Any] | None:
     """Select a date, timestamp, bit string or array as text, and nothing else.
 

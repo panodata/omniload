@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed
+
+- **SQL:** Fixed large and long numbers loading as other numbers with
+  `--sql-backend arrow_odbc`, from columns without a declared precision, such as a
+  PostgreSQL `NUMERIC`, and from text loaded as `decimal`. A number that needs more
+  digits than its type has now fails the read, naming the column and how to load it
+  as text, as with `pyarrow`.
+
 ## 2026/12/22 v0.28.0
 
 ### Added
