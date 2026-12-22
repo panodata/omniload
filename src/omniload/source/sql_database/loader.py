@@ -271,7 +271,8 @@ class ExactDecimalRows:
 
     def _hint(self, name: str) -> Any:
         schema, table = self._target
-        return table["columns"].get(schema.naming.normalize_identifier(name), {})
+        # As dlt names a column, which keeps the two underscores in `a__b`.
+        return table["columns"].get(schema.naming.normalize_path(name), {})
 
     def _arrow_type(self, name: str) -> Optional[Any]:
         """The type of a column in the Parquet file, or None if it is no decimal."""

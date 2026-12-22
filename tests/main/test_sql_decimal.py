@@ -282,6 +282,16 @@ def test_decimals_that_fit_load_exactly(load_rows, loaded):
     assert loaded() == ["-0.500000000", None, "0.000000000", "1.500000000"]
 
 
+@pytest.mark.parametrize("name", ["amount", "Total Amount", "a__b", "a___B c", "x_"])
+def test_the_type_of_a_column_is_found_by_any_name(load_rows, tmp_path, name):
+    """The number fits the type, and not the `DECIMAL(38, 9)` of a column without one."""
+    number = Decimal("6722340452780759740568693517716367")
+    columns = {name: {"data_type": "decimal", "precision": 38, "scale": 0}}
+    load_rows([[{name: number}]], columns=columns)
+    with duckdb.connect(f"{tmp_path}/dest.db") as conn:
+        assert conn.execute("SELECT * FROM output").fetchall()[0][0] == number
+
+
 @pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity"])
 def test_a_decimal_that_is_no_number_fails_in_arrow(load_rows, value):
     with pytest.raises(PipelineStepFailed, match=f"'{value}' is not a valid decimal"):
