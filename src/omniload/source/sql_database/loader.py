@@ -12,12 +12,14 @@ from decimal import (
     Overflow,
     Rounded,
 )
+from functools import cached_property
 from operator import itemgetter
-from typing import Any, Dict, Iterator, List, Sequence, Tuple, Type
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple, Type, Union
 
+import dlt
 from dlt.common.configuration.container import Container
 from dlt.common.destination import DestinationCapabilitiesContext
-from dlt.common.schema import TTableSchemaColumns
+from dlt.common.schema import Schema, TTableSchemaColumns
 from dlt.sources.sql_database.helpers import (
     BaseTableLoader,
     TableLoader,
@@ -60,7 +62,8 @@ NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?", re.ASCII)
 class DecimalColumn:
     """A column of a query result that loads as an Arrow decimal."""
 
-    index: int
+    #: Where a row holds the value: a position, or the key of a dictionary.
+    index: Any
     name: str
     arrow_type: Any
 
@@ -217,3 +220,93 @@ class ExactDecimalLoader(TableLoader):
             ):
                 columns.append(DecimalColumn(index, name, arrow_type))
         return columns
+
+
+class ExactDecimalRows:
+    """A step for the rows of a resource, for numbers that Arrow would change.
+
+    dlt writes rows to a Parquet file through Arrow, which changes the same numbers as in
+    :class:`ExactDecimalLoader`. The step comes after the masks, so it sees the values that
+    are loaded, and does nothing for another file format, or for Arrow tables.
+    """
+
+    def __init__(self) -> None:
+        self._types: Dict[str, Optional[Any]] = {}
+
+    def __call__(self, page: Any, meta: Any = None) -> Any:
+        """Return the page with its numbers written as their types need it, or fail."""
+        rows = page if isinstance(page, list) else [page]
+        if rows and isinstance(rows[0], dict) and self._loads_as_parquet:
+            for name in rows[0]:
+                self._fit(name, rows)
+        return page
+
+    def _fit(self, name: str, rows: List[Dict[str, Any]]) -> None:
+        if name not in self._types:
+            self._types[name] = self._arrow_type(name)
+        arrow_type = self._types[name]
+        if arrow_type is None:
+            return
+        # dlt makes a column without a type a decimal if it finds one there.
+        if "data_type" not in self._hint(name) and Decimal not in set(
+            map(type, map(itemgetter(name), rows))
+        ):
+            return
+        column = DecimalColumn(name, name, arrow_type)
+        if column.fits(rows):
+            return
+        for row in rows:
+            value = row[name]
+            # A number that fits stays as it is written, which `scd2` compares.
+            if isinstance(value, (Decimal, str)) and not column.fits([row]):
+                row[name] = column.fit(self._as_read_by_dlt(value))
+
+    @staticmethod
+    def _as_read_by_dlt(value: Union[Decimal, str]) -> Union[Decimal, str]:
+        """The number in a text. dlt reads more than Arrow does, such as `1_000`."""
+        try:
+            return Decimal(value.strip()) if isinstance(value, str) else value
+        except InvalidOperation:
+            return value
+
+    def _hint(self, name: str) -> Any:
+        schema, table = self._target
+        return table["columns"].get(schema.naming.normalize_identifier(name), {})
+
+    def _arrow_type(self, name: str) -> Optional[Any]:
+        """The type of a column in the Parquet file, or None if it is no decimal."""
+        from dlt.common.libs.pyarrow import get_py_arrow_datatype
+
+        hint: Any = {"data_type": "decimal", **self._hint(name)}
+        if hint["data_type"] not in ("decimal", "wei"):
+            return None
+        return get_py_arrow_datatype(hint, self._capabilities, "UTC")
+
+    @cached_property
+    def _capabilities(self) -> DestinationCapabilitiesContext:
+        return Container()[DestinationCapabilitiesContext]
+
+    @cached_property
+    def _target(self) -> Tuple[Schema, Any]:
+        """The table as dlt is about to load it: as it is stored, with the hints of this run."""
+        schema = dlt.current.source_schema().clone()
+        # The resource that dlt extracts is a copy, with the hints given to the run.
+        hints = dlt.current.resource().compute_table_schema()
+        applied: Any = schema.update_table(hints)
+        return schema, schema.tables[applied["name"]]
+
+    @cached_property
+    def _loads_as_parquet(self) -> bool:
+        """Whether dlt picks Parquet for the table, by the rules of its normalizer."""
+        caps = self._capabilities
+        _, table = self._target
+        preferred = (
+            caps.preferred_loader_file_format or caps.preferred_staging_file_format
+        )
+        supported = caps.supported_loader_file_formats or []
+        if caps.loader_file_format_selector is not None:
+            preferred, supported = caps.loader_file_format_selector(
+                preferred, list(supported), table_schema=table
+            )
+        requested = table.get("file_format")
+        return (requested if requested in supported else preferred) == "parquet"

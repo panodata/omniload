@@ -1,38 +1,75 @@
-"""Text loaded as a decimal with the `pyarrow` backend is exact, or fails the read."""
+"""Numbers loaded as decimals are exact, or fail the read."""
 
 import sqlite3
 import time
 from decimal import Decimal
 
+import dlt
 import duckdb
 import pyarrow as pa
 import pytest
+from dlt.common.configuration.container import Container
+from dlt.common.destination import DestinationCapabilitiesContext
+from dlt.pipeline.exceptions import PipelineStepFailed
 from dlt.sources.sql_database.helpers import get_table_loader_class
 
-from omniload.source.sql_database.loader import DecimalColumn, loader_class
+from omniload.source.sql_database.loader import (
+    DecimalColumn,
+    ExactDecimalRows,
+    loader_class,
+)
 from tests.util import invoke_ingest_command
+
+QUERY = "query:SELECT id, amount FROM input"
 
 
 @pytest.fixture
 def load(tmp_path):
     """Load texts from a SQLite column into a decimal column in DuckDB."""
 
-    def run(values):
+    def run(values, table="main.input", sql_type="TEXT", **options):
         with sqlite3.connect(tmp_path / "source.db") as conn:
-            conn.execute("CREATE TABLE input (id INTEGER, amount TEXT)")
+            conn.execute("DROP TABLE IF EXISTS input")
+            conn.execute(f"CREATE TABLE input (id INTEGER, amount {sql_type})")
             conn.executemany("INSERT INTO input VALUES (?, ?)", enumerate(values))
         conn.close()
+        options = {"sql_backend": "pyarrow", "columns": "amount:decimal", **options}
         return invoke_ingest_command(
             f"sqlite:///{tmp_path}/source.db",
-            "main.input",
+            table,
             f"duckdb:///{tmp_path}/dest.db",
             "main.output",
-            sql_backend="pyarrow",
-            columns="amount:decimal",
             print_output=False,
+            **options,
         )
 
     return run
+
+
+@pytest.fixture
+def loaded(tmp_path):
+    """Read the numbers back from DuckDB."""
+
+    def run(order="id"):
+        with duckdb.connect(f"{tmp_path}/dest.db") as conn:
+            rows = conn.execute(
+                f"SELECT amount::VARCHAR FROM output ORDER BY {order}"
+            ).fetchall()
+        return [value for (value,) in rows]
+
+    return run
+
+
+# How the rows are read: as Arrow tables, or as rows that dlt hands to Arrow later.
+each_way = pytest.mark.parametrize(
+    "options",
+    [
+        {"sql_backend": "pyarrow"},
+        {"sql_backend": "sqlalchemy"},
+        {"table": QUERY},
+    ],
+    ids=["pyarrow", "sqlalchemy", "query"],
+)
 
 
 # Arrow turns each of these into another number, if it is not kept from it.
@@ -48,25 +85,28 @@ def load(tmp_path):
         (f"0.{'0' * 47}5", "0 digits"),
     ],
 )
-def test_a_text_that_does_not_fit_a_decimal_fails_the_read(load, value, digits):
-    result = load(["1.5", None, value])
+@each_way
+def test_a_text_that_does_not_fit_a_decimal_fails_the_read(
+    load, value, digits, options
+):
+    result = load(["1.5", None, value], **options)
     assert result.exit_code != 0
     assert f"Column 'amount' holds a number with {digits}" in str(result.exception)
 
 
-def test_texts_that_fit_a_decimal_load_exactly(load, tmp_path):
+@each_way
+def test_texts_that_fit_a_decimal_load_exactly(load, loaded, options):
     largest = "99999999999999999999999999999.999999999"
-    result = load([largest, f"-{largest}", "0.5", f"1.5{'0' * 60}", "0.0", None])
+    values = [largest, f"-{largest}", "0.5", f"1.5{'0' * 60}", "0.0", None]
+    result = load(values, **options)
     assert result.exit_code == 0, result.exception
-    with duckdb.connect(f"{tmp_path}/dest.db") as conn:
-        rows = conn.execute("SELECT amount::VARCHAR FROM output ORDER BY id").fetchall()
-    assert rows == [
-        (largest,),
-        (f"-{largest}",),
-        ("0.500000000",),
-        ("1.500000000",),
-        ("0.000000000",),
-        (None,),
+    assert loaded() == [
+        largest,
+        f"-{largest}",
+        "0.500000000",
+        "1.500000000",
+        "0.000000000",
+        None,
     ]
 
 
@@ -139,3 +179,149 @@ def test_a_number_with_few_digits_loses_its_extra_zeros_as_well():
     fitted = column.fit(Decimal(f"0.{'0' * 17}1{'0' * 30}"))
     assert fitted == Decimal("1E-18")
     assert fitted.as_tuple().exponent == -18
+
+
+LONG = "55309848196823748152541994920.7209673502"
+
+
+@pytest.mark.parametrize("value", [f"1_000.{'0' * 40}", f" 1000.{'0' * 40}\n"])
+def test_a_text_that_only_python_reads_as_a_number_is_checked_as_well(
+    load, loaded, value
+):
+    """dlt makes a decimal of it with Python, before Arrow gets it."""
+    result = load([value], sql_backend="sqlalchemy")
+    assert result.exit_code == 0, result.exception
+    assert loaded() == ["1000.000000000"]
+    result = load([f"5_{LONG[1:]}"], sql_backend="sqlalchemy")
+    assert "holds a number with 29 digits" in str(result.exception)
+
+
+@pytest.mark.parametrize("table", ["main.input", QUERY])
+def test_the_message_names_a_way_to_load_the_rows(load, loaded, table):
+    result = load([LONG], table=table, sql_backend="sqlalchemy")
+    assert "--sql-backend sqlalchemy --columns amount:text" in str(result.exception)
+    result = load([LONG], table=table, sql_backend="sqlalchemy", columns="amount:text")
+    assert result.exit_code == 0, result.exception
+    assert loaded() == [LONG]
+
+
+def test_the_type_in_the_destination_decides_for_a_query(load, loaded):
+    """A query declares no types, so dlt loads its numbers as the table has them."""
+    rows = {"sql_backend": "sqlalchemy", "columns": None}
+    result = load(["1.5"], sql_type="NUMERIC(38, 2)", **rows)
+    assert result.exit_code == 0, result.exception
+    append = {"table": QUERY, "inc_strategy": "append", **rows}
+    # Too large for a `DECIMAL(38, 9)`, which the column would have without the table.
+    large = f"{'9' * 36}.25"
+    result = load([large, f"{'9' * 36}.5{'0' * 40}"], **append)
+    assert result.exit_code == 0, result.exception
+    assert loaded("amount") == ["1.50", large, f"{'9' * 36}.50"]
+    result = load([f"{'9' * 37}.25"], **append)
+    assert "holds a number with 37 digits" in str(result.exception)
+
+
+def test_a_number_that_fits_is_no_change_to_scd2(load, loaded):
+    """It compares the rows as written, so `2.5` must not become `2.500000000`."""
+    scd2 = {"sql_backend": "sqlalchemy", "inc_strategy": "scd2"}
+    assert load(["2.5"], **scd2).exit_code == 0
+    # Here, the second number has its zeros cut.
+    result = load(["2.5", f"1.5{'0' * 60}"], **scd2)
+    assert result.exit_code == 0, result.exception
+    assert loaded() == ["2.500000000", "1.500000000"]
+
+
+def test_another_file_format_loads_as_before(load, loaded):
+    """DuckDB rounds the number itself, from a file that has all its digits."""
+    result = load([LONG], sql_backend="sqlalchemy", loader_file_format="jsonl")
+    assert result.exit_code == 0, result.exception
+    assert loaded() == ["55309848196823748152541994920.720967350"]
+
+
+@pytest.fixture
+def load_rows(tmp_path):
+    """Load rows through the step into DuckDB, as Parquet."""
+    pipeline = dlt.pipeline(
+        "decimals",
+        destination=dlt.destinations.duckdb(f"{tmp_path}/dest.db"),
+        dataset_name="main",
+        pipelines_dir=str(tmp_path / "pipelines"),
+    )
+
+    def run(pages, **hints):
+        resource = dlt.resource(iter(pages), name="output", **hints)
+        resource.add_step(ExactDecimalRows())
+        pipeline.run(resource, loader_file_format="parquet")
+
+    return run
+
+
+@pytest.mark.parametrize(
+    "value", [Decimal(LONG), Decimal(f"-{LONG}"), Decimal("5E-48")]
+)
+def test_a_decimal_without_a_type_is_checked(load_rows, value):
+    """Its column has a type once dlt has seen the number."""
+    pages = [
+        [],
+        [{"id": 1, "Total Amount": None}],
+        [{"id": 2, "Total Amount": Decimal("1.5")}, {"id": 3, "Total Amount": value}],
+    ]
+    with pytest.raises(
+        PipelineStepFailed, match="Column 'Total Amount' holds a number"
+    ):
+        load_rows(pages)
+
+
+def test_a_single_row_is_checked(load_rows):
+    with pytest.raises(PipelineStepFailed, match="Column 'amount' holds a number"):
+        load_rows([{"id": 1, "amount": Decimal(LONG)}])
+
+
+def test_decimals_that_fit_load_exactly(load_rows, loaded):
+    values = [Decimal("-0.5"), None, Decimal(0), Decimal(f"1.5{'0' * 60}")]
+    load_rows([[{"id": id, "amount": value} for id, value in enumerate(values)], []])
+    assert loaded() == ["-0.500000000", None, "0.000000000", "1.500000000"]
+
+
+@pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity"])
+def test_a_decimal_that_is_no_number_fails_in_arrow(load_rows, value):
+    with pytest.raises(PipelineStepFailed, match=f"'{value}' is not a valid decimal"):
+        load_rows([[{"id": 1, "amount": Decimal(value)}]])
+
+
+@pytest.mark.parametrize(
+    "data_type, loaded_value", [("text", LONG), ("double", str(float(LONG)))]
+)
+def test_a_decimal_that_loads_as_another_type_is_not_checked(
+    load_rows, loaded, data_type, loaded_value
+):
+    columns = {"amount": {"data_type": data_type}}
+    load_rows([[{"id": 1, "amount": Decimal(LONG)}]], columns=columns)
+    assert loaded() == [loaded_value]
+    # The type stays when a later run does not name it.
+    load_rows([[{"id": 2, "amount": Decimal(LONG)}]])
+    assert loaded() == [loaded_value] * 2
+
+
+@pytest.mark.parametrize(
+    "requested, preferred, supported, expected",
+    [
+        ("parquet", "jsonl", ["jsonl", "parquet"], True),
+        (None, "parquet", ["jsonl", "parquet"], True),
+        ("preferred", "parquet", ["jsonl", "parquet"], True),
+        ("jsonl", "parquet", ["jsonl", "parquet"], False),
+        (None, "jsonl", ["jsonl", "parquet"], False),
+        # dlt falls back where a driver for Parquet is missing.
+        ("parquet", "jsonl", ["jsonl"], False),
+    ],
+)
+def test_the_step_knows_the_file_format(requested, preferred, supported, expected):
+    """The selector stands for the one of a destination, such as PostgreSQL's."""
+    caps = DestinationCapabilitiesContext.generic_capabilities("insert_values")
+    caps.loader_file_format_selector = lambda *_, **__: (  # ty: ignore[invalid-assignment]
+        preferred,
+        supported,
+    )
+    step = ExactDecimalRows()
+    vars(step)["_target"] = (None, {"file_format": requested} if requested else {})
+    with Container().injectable_context(caps):
+        assert step._loads_as_parquet is expected
