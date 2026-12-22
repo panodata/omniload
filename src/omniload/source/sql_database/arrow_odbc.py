@@ -722,8 +722,10 @@ def _normalize(
         # Drivers spell UUIDs in upper case, the other backends in lower case.
         return pc.utf8_lower(array)  # ty: ignore[missing-attribute]
     if is_text and is_exact_number(sql_type) and sql_type.precision is not None:
-        if sql_type.precision <= MAX_DECIMAL128_PRECISION:
-            return array.cast(pa.decimal128(sql_type.precision, sql_type.scale or 0))
+        # Arrow cannot write a decimal with more decimals than this as text again.
+        scale = sql_type.scale or 0
+        if max(sql_type.precision, scale) <= MAX_DECIMAL128_PRECISION:
+            return array.cast(pa.decimal128(sql_type.precision, scale))
     return array
 
 

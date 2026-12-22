@@ -184,11 +184,11 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
   are refused.
 - Dates before the year 1 or after 9999 fail the read. So does a `NaN` in a `numeric`
   column, except under `--sql-reflection-level minimal` in one without a declared
-  precision or with more than 38 digits, where it loads as the text `NaN`.
+  precision or with more than 38 digits or decimals, where it loads as the text `NaN`.
 - With `--sql-reflection-level minimal`, most columns keep the type the ODBC driver
   gives them: an integer may have 32 bits, a PostgreSQL `boolean` is the text `1` or
   `0`, and JSON, an array, a `numeric` without a declared precision or with more than
-  38 digits, and a time with an offset are text. An unsigned integer of up to 32 bits,
+  38 digits or decimals, and a time with an offset are text. An unsigned integer of up to 32 bits,
   such as SQL Server's `tinyint`, takes the next wider signed type; a 64-bit one keeps
   its type.
 - A column that loads as text but sorts another way is refused as the
