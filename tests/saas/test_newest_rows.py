@@ -92,7 +92,10 @@ class FakeAPI:
         return self
 
     def query_stream(self, query: str) -> list[SimpleNamespace]:
-        days = self.between(*re.findall(r"(?:start|stop): ([^,)]+)", query))
+        bounds = re.findall(r"(?:start|stop): ([^,)]+)", query)
+        days = self.between(
+            *(pendulum.parse(bound).in_tz("UTC").isoformat() for bound in bounds)
+        )
         return [
             SimpleNamespace(
                 values={"_time": pendulum.parse(day), "host": name, "_value": number}
@@ -146,6 +149,8 @@ INFLUXDB_APPEND = Table(INFLUXDB.uri, INFLUXDB.name, INFLUXDB.columns)
 MERGED = [
     pytest.param(google_ads("merge"), id="google_ads-merge"),
     pytest.param(google_ads("delete+insert"), id="google_ads-delete+insert"),
+    pytest.param(google_ads("upsert"), id="google_ads-upsert"),
+    pytest.param(google_ads("none"), id="google_ads-none"),
     pytest.param(ISOC_PULSE, id="isoc_pulse"),
     pytest.param(FRANKFURTER, id="frankfurter"),
     pytest.param(INFLUXDB, id="influxdb-primary_key"),
