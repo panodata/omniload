@@ -18,6 +18,7 @@ from requests.adapters import HTTPAdapter
 
 from omniload import run_ingest
 from omniload.source.google_ads.api import GoogleAdsSource
+from omniload.util.time import ensure_datetime_utc
 
 TODAY, NEWEST, OLDER = (
     pendulum.now("UTC").subtract(days=days).to_date_string() for days in (0, 1, 3)
@@ -94,7 +95,7 @@ class FakeAPI:
     def query_stream(self, query: str) -> list[SimpleNamespace]:
         bounds = re.findall(r"(?:start|stop): ([^,)]+)", query)
         days = self.between(
-            *(pendulum.parse(bound).in_tz("UTC").isoformat() for bound in bounds)
+            *(ensure_datetime_utc(bound).isoformat() for bound in bounds)
         )
         return [
             SimpleNamespace(
