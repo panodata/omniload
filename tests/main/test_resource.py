@@ -76,9 +76,7 @@ def test_loads_newest_rows_again_finds_an_empty_primary_key_default():
     ):
         yield {}
 
-    resource = cast(Any, SimpleNamespace(_pipe=SimpleNamespace(gen=rows)))
-
-    incremental = loads_newest_rows_again(resource)
+    incremental = loads_newest_rows_again(dlt.resource(rows))
 
     assert incremental is not None
     assert incremental.primary_key == ()
@@ -93,24 +91,9 @@ def test_loads_newest_rows_again_ignores_other_resources():
     def plain():
         yield {}
 
-    assert (
-        loads_newest_rows_again(
-            cast(Any, SimpleNamespace(_pipe=SimpleNamespace(gen=keyed)))
-        )
-        is None
-    )
-    assert (
-        loads_newest_rows_again(
-            cast(Any, SimpleNamespace(_pipe=SimpleNamespace(gen=plain)))
-        )
-        is None
-    )
-    assert (
-        loads_newest_rows_again(
-            cast(Any, SimpleNamespace(_pipe=SimpleNamespace(gen=None)))
-        )
-        is None
-    )
+    assert loads_newest_rows_again(dlt.resource(keyed)) is None
+    assert loads_newest_rows_again(dlt.resource(plain)) is None
+    assert loads_newest_rows_again(dlt.resource([{}], name="data")) is None
 
 
 def test_drop_seen_rows_copies_the_incremental_and_sets_its_key():
