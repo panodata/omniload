@@ -228,6 +228,7 @@ class CollectionLoader:
 
         if self.incremental:
             fields = self._incremental_projection_fields()
+            _drop_redundant_id(projection_dict)
 
             # this is an inclusion projection; expressions and `1` include,
             # while `0`/`False`, `$slice`, and `$meta` exclude.
@@ -950,19 +951,55 @@ def client_from_credentials(connection_url: str) -> TMongoClient:
     return client
 
 
+def _drop_redundant_id(projection: Dict[str, Any]) -> None:
+    """Remove `_id: 1` from an exclusion projection.
+
+    MongoDB allows it there, and returns `_id` anyway. Kept, it would look like
+    an inclusion projection, and be one once no exclusion is left.
+    """
+    value = projection.get("_id")
+    if (
+        isinstance(value, (int, float))
+        and value
+        and any(_excludes_field(item) for item in projection.values())
+    ):
+        del projection["_id"]
+
+
 def _include_projection_path(projection: Dict[str, Any], field: str) -> None:
     """Include `field` unless a projection path already covers or refines it.
 
     Adding `_id` when the projection contains `_id.n` makes MongoDB reject the
     query with a path collision. A parent path such as `nested` already includes
-    `nested.field`, so neither needs a second entry.
+    `nested.field`, so neither needs a second entry. A nested projection such as
+    `{"nested": {"other": 1}}` includes only what it names, so it does.
     """
-    if any(
-        key == field or key.startswith(f"{field}.") or field.startswith(f"{key}.")
-        for key in projection
-    ):
-        return
-    projection[field] = 1
+    if not _has_projection_path(projection, field):
+        projection[field] = 1
+
+
+def _has_projection_path(
+    projection: Mapping[str, Any], field: str, parent: str = ""
+) -> bool:
+    """Whether a projection names `field`, a part of it, or a parent as a whole.
+
+    `parent` is the path of a nested level, ending with a dot.
+    """
+    for key, value in projection.items():
+        path = f"{parent}{key}"
+        if path == field or path.startswith(f"{field}."):
+            return True
+        if field.startswith(f"{path}."):
+            if not isinstance(value, Mapping) or _has_operator(value):
+                return True
+            if _has_projection_path(value, field, f"{path}."):
+                return True
+    return False
+
+
+def _has_operator(value: Mapping[str, Any]) -> bool:
+    """Whether a mapping is an operator expression, not a nested projection."""
+    return any(key.startswith("$") for key in value)
 
 
 def _is_exclusion_value(value: Any) -> bool:
@@ -983,25 +1020,62 @@ def _includes_field(value: Any) -> bool:
     if isinstance(value, Mapping):
         if "$slice" in value or "$meta" in value:
             return False
-        if not any(key.startswith("$") for key in value):
+        if not _has_operator(value):
             return any(_includes_field(item) for item in value.values())
     return not _is_exclusion_value(value)
 
 
-def _exclude_projection_path(projection: Dict[str, Any], field: str) -> List[str]:
-    """Remove exclusions that would hide `field`; return the removed paths.
+def _excludes_field(value: Any) -> bool:
+    """Whether a projection value excludes its field or a nested one."""
+    if isinstance(value, Mapping):
+        return not _has_operator(value) and any(
+            _excludes_field(item) for item in value.values()
+        )
+    return _is_exclusion_value(value)
+
+
+def _exclude_projection_path(
+    projection: Dict[str, Any], field: str, parent: str = ""
+) -> List[str]:
+    """Remove exclusions that would hide `field` or a part of it.
+
+    Exclusions are found in dotted and in nested form, `{"nested.field": 0}` and
+    `{"nested": {"field": 0}}`. Other exclusions beside them stay. A document key
+    such as `_id` needs all its parts: without one, different rows share a key.
 
     Projection expressions, such as ``{"updated_at": "$updated_at"}``, are not
     exclusions and must be left alone.
+
+    Args:
+        projection: The projection to change, or a nested level of it.
+        field: The full path of the field to keep.
+        parent: The path of the nested level, ending with a dot.
+
+    Returns:
+        The full paths of the removed exclusions.
     """
-    removed = [
-        key
-        for key in projection
-        if (key == field or field.startswith(f"{key}."))
-        and _is_exclusion_value(projection[key])
-    ]
-    for key in removed:
-        del projection[key]
+    removed: List[str] = []
+    for key, value in list(projection.items()):
+        path = f"{parent}{key}"
+        related = f"{path}.".startswith(f"{field}.") or field.startswith(f"{path}.")
+        # `{"$slice": 0}` is an operator, not a nested exclusion.
+        if key.startswith("$") or not related:
+            continue
+        if _is_exclusion_value(value):
+            del projection[key]
+            removed.append(path)
+        elif isinstance(value, Mapping):
+            # Copy, because the nested level belongs to the caller's projection.
+            nested = dict(value)
+            removed_below = _exclude_projection_path(nested, field, f"{path}.")
+            if not removed_below:
+                continue
+            removed.extend(removed_below)
+            if nested:
+                projection[key] = nested
+            else:
+                # MongoDB refuses an empty nested projection.
+                del projection[key]
     return removed
 
 

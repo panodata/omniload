@@ -143,13 +143,13 @@
   instead of replacing, so `--incremental-strategy replace` is ignored and
   deleted boards remain in the destination until `--full-refresh`; replace tables
   refuse an interval instead of ignoring it.
-- **MongoDB:** An incremental load with a projection expression, a `$slice`
-  projection, or a nested exclusion no longer changes the requested fields. Only
-  `0` and `false` count as exclusions; cursor and primary key paths are added
-  only to inclusion projections, a projection expression such as `{"nm": "$name"}`
-  is no longer treated as an exclusion, and `$slice` keeps all other fields
-  instead of becoming an inclusion projection. A nested exclusion such as
-  `{"nested": {"secret": 0}}` no longer drops every field it does not name.
+- **MongoDB:** An incremental load with a projection expression or a nested
+  projection no longer changes the requested fields, except to keep the cursor
+  and the primary key. `{"nm": "$name"}` was treated as an exclusion, and
+  `{"nested": {"secret": 0}}` was dropped for the cursor `nested.updated_at`.
+  Excluding a part of a document key, such as `{"_id.n": 0}`, merged different
+  rows into one; the exclusion is now removed with a warning. `_id: 1` beside
+  exclusions no longer fails.
 - **Snapchat Ads:** Honour `--interval-start` and `--interval-end` through the
   incremental cursor, including end-only and older intervals, and merge interval
   loads of `transactions` by `id` instead of replacing the table. Use

@@ -795,3 +795,95 @@ def test_mongodb_custom_query(testcase, mongodb_function, dest):
     dest_uri = dest.start()
     testcase(mongodb_function, dest_uri)
     dest.stop()
+
+
+@pytest.mark.parametrize(
+    "cursor, projection, reshape, columns",
+    [
+        pytest.param(
+            "nested.updated_at",
+            {"nested": {"updated_at": 0, "secret": 0}, "password": 0},
+            None,
+            {"_id", "name", "updated_at", "nested__updated_at", "nested__keep"},
+            id="excluded-cursor",
+        ),
+        pytest.param(
+            "nested.updated_at",
+            {"nested": {"updated_at": 0, "secret": 0}},
+            # The batch reshape reads through the Arrow loader.
+            "polars:select:_id,name,nested",
+            {"_id", "name", "nested__updated_at", "nested__keep"},
+            id="excluded-cursor-arrow",
+        ),
+        pytest.param(
+            "nested.updated_at",
+            {"nested": {"keep": 1}, "name": 1},
+            None,
+            {"_id", "name", "nested__updated_at", "nested__keep"},
+            id="cursor-not-included",
+        ),
+        pytest.param(
+            "updated_at",
+            {"_id": {"tenant": 0}, "nested": 0},
+            None,
+            {"_id", "name", "password", "updated_at"},
+            id="excluded-key-part",
+        ),
+        pytest.param(
+            "updated_at",
+            {"_id.tenant": 0, "nested": 0},
+            None,
+            {"_id", "name", "password", "updated_at"},
+            id="excluded-key-part-dotted",
+        ),
+    ],
+)
+def test_mongodb_incremental_projection(
+    mongodb_session, tmp_path, monkeypatch, cursor, projection, reshape, columns
+):
+    """Two merge runs load every document, and only the fields asked for."""
+    collection = mongodb_session.get_connection_client().test_db[
+        f"projection_{get_random_string(5)}"
+    ]
+
+    def document(number: int) -> dict:
+        updated_at = datetime(2026, 1, number, tzinfo=timezone.utc)
+        return {
+            # Without the tenant, all documents have the same key. The Arrow
+            # loader does not support document keys.
+            "_id": number if reshape else {"tenant": number, "id": 1},
+            "name": f"name-{number}",
+            "password": "hidden",
+            "updated_at": updated_at,
+            "nested": {"updated_at": updated_at, "secret": "hidden", "keep": number},
+        }
+
+    monkeypatch.setenv("PROJECTION", json.dumps(projection))
+    dest_uri = f"duckdb:///{tmp_path / 'dest.duckdb'}"
+
+    for numbers in ([1, 2], [3]):
+        collection.insert_many([document(number) for number in numbers])
+        result = invoke_ingest_command(
+            mongodb_session.get_connection_url(),
+            f"test_db.{collection.name}",
+            dest_uri,
+            "main.documents",
+            inc_strategy="merge",
+            inc_key=cursor,
+            reshape=reshape,
+        )
+        assert result.exit_code == 0
+
+    rows = get_query_result(dest_uri, "select name from main.documents order by name")
+    assert [row[0] for row in rows] == ["name-1", "name-2", "name-3"]
+
+    loaded = {
+        row[0]
+        for row in get_query_result(
+            dest_uri,
+            "select column_name from information_schema.columns "
+            "where table_schema = 'main' and table_name = 'documents'",
+        )
+        if not row[0].startswith("_dlt")
+    }
+    assert loaded == columns
