@@ -179,8 +179,8 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
 - In CrateDB, a `GEO_POINT` is text (`(1.0,2.0)`), a `GEO_SHAPE` is JSON text, a
   `BYTE` is text, and a `BIT` lacks its `B'...'` wrapper. A `NUMERIC` with more
   digits than a float holds is exact, where `pyarrow` loads it rounded. CrateDB
-  reflects a `NUMERIC(p, s)` without its scale, so dlt gives it 9 decimals, and a
-  value with more, or with more than 29 digits before the point, fails the read. Arrays, of objects too, and `FLOAT_VECTOR` columns
+  reflects a `NUMERIC(p, s)` without its precision and scale, so it loads as
+  `DECIMAL(38, 9)`, and a value with more digits on either side fails the read. Arrays, of objects too, and `FLOAT_VECTOR` columns
   are refused.
 - Dates before the year 1 or after 9999 fail the read. So does a `NaN` in a `numeric`
   column, except under `--sql-reflection-level minimal` in one without a declared
