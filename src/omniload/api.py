@@ -100,7 +100,8 @@ NAMED_MERGE_STRATEGIES = (
 )
 
 #: Destinations that write one local output file per run, replacing it after the load.
-#: A source-declared merge key needs no destination merge strategy there.
+#: Neither `merge` nor a source-declared merge key needs a destination merge strategy
+#: there.
 SINGLE_FILE_DESTINATIONS = ("csv", "file")
 
 #: What each strategy that reads absence as deletion does to a record a run leaves out.
@@ -1089,6 +1090,11 @@ def _assemble_and_run(
             f"{' and '.join(fixes)}."
         )
 
+    def full_refresh_drops_tables() -> bool:
+        """Return whether dlt's destination client drops tables for ``--full-refresh``."""
+        client_class = getattr(pipeline.destination, "client_class", None)
+        return callable(getattr(client_class, "drop_tables", None))
+
     # dlt checks a named merge strategy against the destination only at the load step,
     # and a destination with no merge strategy for the table is not refused at all:
     # dlt appends instead, or a custom sink merges its own way, so `cdc` would delete
@@ -1096,12 +1102,22 @@ def _assemble_and_run(
     # this table supports, up front. `delete+insert` also needs the destination's
     # default strategy to be `delete-insert`; otherwise dlt falls back to its first
     # supported strategy and can silently turn it into `upsert`, ignoring the merge key.
+    # A plain `merge` needs that default for this table too: dlt appends to plain files
+    # in a bucket. A single-file destination rewrites its file on each run, and with
+    # `--full-refresh` the load finds no rows to merge with.
     checked_merge_strategy = merge_strategy
     if (
         original_incremental_strategy == IncrementalStrategy.delete_insert
         and incremental_strategy != IncrementalStrategy.none
     ):
         checked_merge_strategy = IncrementalStrategy.delete_insert
+    elif (
+        original_incremental_strategy == IncrementalStrategy.merge
+        and incremental_strategy != IncrementalStrategy.none
+        and factory.destination_scheme not in SINGLE_FILE_DESTINATIONS
+        and not (jr.full_refresh and full_refresh_drops_tables())
+    ):
+        checked_merge_strategy = IncrementalStrategy.merge
     if checked_merge_strategy is not None:
         capabilities = pipeline.destination.capabilities()
         raw_strategies = list(capabilities.supported_merge_strategies or [])
@@ -1120,6 +1136,9 @@ def _assemble_and_run(
             supported = (
                 default_strategy == "delete-insert" and "delete-insert" in strategies
             )
+        elif checked_merge_strategy == IncrementalStrategy.merge:
+            # A custom sink declares no strategies and merges on its own.
+            supported = not raw_strategies or default_strategy in strategies
         else:
             supported = checked_merge_strategy.value in strategies
         if not supported:
@@ -1152,6 +1171,11 @@ def _assemble_and_run(
                 )
             elif not strategies:
                 detail = "It has no merge strategy for it."
+                if checked_merge_strategy == IncrementalStrategy.merge:
+                    detail += " Use '--incremental-strategy append' or 'replace'"
+                    if full_refresh_drops_tables():
+                        detail += ", or '--full-refresh' to drop and reload the table"
+                    detail += "."
             else:
                 detail = (
                     "It has no supported incremental strategy exposed by "
@@ -1182,11 +1206,6 @@ def _assemble_and_run(
                 )
             resolved_merge_strategies = strategies
         return resolved_merge_strategies
-
-    def full_refresh_drops_tables() -> bool:
-        """Return whether dlt's destination client drops tables for ``--full-refresh``."""
-        client_class = getattr(pipeline.destination, "client_class", None)
-        return callable(getattr(client_class, "drop_tables", None))
 
     def refuse_ignored_merge_key(
         resource_name, disposition, equals_primary_key: bool

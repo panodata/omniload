@@ -79,6 +79,11 @@
   `az://`, `abfss://`, `adls://`), and `file://` or `csv://`, instead of
   silently falling back or appending. Document the supported Delta Lake
   strategies.
+- **Core:** Reject `merge` for object storage (`s3://`, `gs://`, `az://`, `abfss://`,
+  `adls://`), where dlt has no merge strategy for plain files. It appended the rows
+  and reported success, so a row loaded again was there twice. Use `append` to keep
+  that, `replace`, `--full-refresh`, or a Delta Lake destination such as
+  `s3+delta://`. Sources that manage their own incrementality still append there.
 - **Core:** Reject source-declared merge keys when the destination's selected merge
   strategy would ignore them, such as Delta Lake's `upsert` strategy, bucket
   destinations, or MongoDB. `--full-refresh` drops and reloads the table and is
