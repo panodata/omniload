@@ -63,16 +63,21 @@ the merge strategies, and `--full-refresh` are refused before loading.
 omniload ingest \
     --source-uri 'csv:///path/to/tasks.csv' \
     --source-table 'tasks' \
-    --dest-uri 'smartsheet://?access_token=llk2k3j4l5k6j7h8g9f0' \
+    --dest-uri 'smartsheet://?access_token=<access_token>' \
     --dest-table '1234567890123456' \
     --incremental-strategy append
 ```
 
 Values are converted using the destination column's Smartsheet type. Values
 that cannot be represented, and `MULTI_CONTACT_LIST` and `MULTI_PICKLIST`
-columns, are refused before any row is written.
+columns, are refused before their batch is written.
 
 :::{caution}
 `append` adds rows on every run. Sources that default to `append`, such as
 `csv://`, will add duplicate rows when you run the same load twice.
+
+A load writes one batch at a time. If a later batch fails validation, earlier
+batches stay in the sheet, and a corrected rerun can add them again. Sources
+that set their own `replace` disposition and ignore `--incremental-strategy`
+cannot load into a sheet yet.
 :::

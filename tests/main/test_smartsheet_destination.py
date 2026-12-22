@@ -2,12 +2,14 @@ import datetime
 import sqlite3
 from decimal import Decimal
 
+import dlt
 import pytest
 from dlt.common.destination.exceptions import DestinationTerminalException
 from smartsheet.models import Column, Sheet
 
 import omniload.target.smartsheet.adapter as adapter
 from omniload.api import run_ingest
+from omniload.core.factory import SourceDestinationFactory
 from omniload.core.registry import destinations
 from omniload.error import ValidationError
 from omniload.target.smartsheet.api import SmartsheetDestination
@@ -272,12 +274,22 @@ def test_append_loads_rows_into_sheet(tmp_path, smartsheet_client):
     }
 
 
-def test_decimal_value_is_written_as_text(smartsheet_client):
+def test_decimal_value_is_written_as_a_number(smartsheet_client):
     smartsheet_client.sheet = _sheet(_column(11, "Amount", "TEXT_NUMBER"))
     _insert([{"Amount": Decimal("12.50")}], _table())
 
     _, rows = smartsheet_client.instances[-1].Sheets.add_calls[0]
-    assert {cell.column_id: cell.value for cell in rows[0].cells} == {11: "12.50"}
+    assert {cell.column_id: cell.value for cell in rows[0].cells} == {11: 12.5}
+
+
+def test_high_precision_decimal_stays_text(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "Amount", "TEXT_NUMBER"))
+    _insert([{"Amount": Decimal("1.234567890123456789")}], _table())
+
+    _, rows = smartsheet_client.instances[-1].Sheets.add_calls[0]
+    assert {cell.column_id: cell.value for cell in rows[0].cells} == {
+        11: "1.234567890123456789"
+    }
 
 
 def test_datetime_value_for_text_column_is_isoformatted(smartsheet_client):
@@ -309,8 +321,10 @@ def test_nested_value_for_date_column_is_refused(smartsheet_client):
 
 def test_invalid_checkbox_is_refused(smartsheet_client):
     smartsheet_client.sheet = _sheet(_column(11, "Done", "CHECKBOX"))
-    with pytest.raises(DestinationTerminalException, match="CHECKBOX"):
+    with pytest.raises(DestinationTerminalException) as exc:
         _insert([{"Done": "maybe"}], _table())
+    assert "CHECKBOX" in str(exc.value)
+    assert "maybe" not in str(exc.value)
     assert smartsheet_client.instances[-1].Sheets.add_calls == []
 
 
@@ -369,6 +383,125 @@ def test_non_numeric_sheet_id_fails_dry_run(tmp_path):
             source_table="people",
             dest_uri=DEST_URI,
             dest_table="abc",
+            dry_run=True,
+        )
+
+
+def test_iso_date_string_is_accepted(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "Due", "DATE"))
+    _insert([{"Due": "2026-01-02"}], _table())
+
+    _, rows = smartsheet_client.instances[-1].Sheets.add_calls[0]
+    assert {cell.column_id: cell.value for cell in rows[0].cells} == {11: "2026-01-02"}
+
+
+def test_invalid_date_string_is_refused(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "Due", "DATE"))
+    with pytest.raises(DestinationTerminalException, match="DATE"):
+        _insert([{"Due": "not a date"}], _table())
+    assert smartsheet_client.instances[-1].Sheets.add_calls == []
+
+
+def test_iso_datetime_with_z_is_accepted(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "When", "DATETIME"))
+    _insert([{"When": "2026-01-02T03:04:05Z"}], _table())
+
+    _, rows = smartsheet_client.instances[-1].Sheets.add_calls[0]
+    assert {cell.column_id: cell.value for cell in rows[0].cells} == {
+        11: "2026-01-02T03:04:05Z"
+    }
+
+
+def test_invalid_datetime_string_is_refused(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "When", "DATETIME"))
+    with pytest.raises(DestinationTerminalException, match="DATETIME"):
+        _insert([{"When": "not a datetime"}], _table())
+    assert smartsheet_client.instances[-1].Sheets.add_calls == []
+
+
+def test_unsupported_value_error_omits_the_value(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "Task", "TEXT_NUMBER"))
+    with pytest.raises(DestinationTerminalException) as exc:
+        _insert([{"Task": {"secret": "payload"}}], _table())
+    assert "secret" not in str(exc.value)
+    assert "payload" not in str(exc.value)
+
+
+def test_invalid_value_in_second_batch_leaves_first_batch_written(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "Task", "TEXT_NUMBER"))
+    destination = adapter.smartsheet_insert(access_token="token")  # noqa: S106
+    insert = destination.config_params["destination_callable"]
+    insert([{"Task": f"row {i}"} for i in range(100)], _table(), "token")
+
+    with pytest.raises(DestinationTerminalException):
+        insert([{"Task": {"nested": "value"}}], _table(), "token")
+
+    first, second = smartsheet_client.instances
+    assert len(first.Sheets.add_calls) == 1
+    assert len(first.Sheets.add_calls[0][1]) == 100
+    assert second.Sheets.add_calls == []
+
+
+def test_superscript_sheet_id_is_rejected():
+    with pytest.raises(ValidationError, match="numeric sheet ID"):
+        SmartsheetDestination().dlt_run_params(SMARTSHEET_URI, "²")
+
+
+class _DictReplaceSource:
+    def handles_incrementality(self) -> bool:
+        return True
+
+    def dlt_source(self, uri, table, **kwargs):
+        @dlt.resource(name="rows", write_disposition={"disposition": "replace"})
+        def rows():
+            yield [{"id": 1}]
+
+        return rows()
+
+
+def test_dict_replace_resource_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        SourceDestinationFactory, "get_source", lambda self: _DictReplaceSource()
+    )
+    with pytest.raises(ValidationError) as exc:
+        run_ingest(
+            source_uri="fake://placeholder",
+            source_table="rows",
+            dest_uri=DEST_URI,
+            dest_table="123",
+            incremental_strategy="append",
+            pipelines_dir=str(tmp_path / "pipelines"),
+            progress="log",
+        )
+    assert "replace write disposition" in str(exc.value)
+    assert "sets that disposition itself" in str(exc.value)
+
+
+class _MultiTableSource:
+    def handles_incrementality(self) -> bool:
+        return False
+
+    def produces_multiple_tables(self, uri, table) -> bool:
+        return True
+
+    def dlt_source(self, uri, table, **kwargs):
+        @dlt.resource(name="rows")
+        def rows():
+            yield [{"id": 1}]
+
+        return rows()
+
+
+def test_multiple_table_source_is_refused(monkeypatch):
+    monkeypatch.setattr(
+        SourceDestinationFactory, "get_source", lambda self: _MultiTableSource()
+    )
+    with pytest.raises(ValidationError, match="cannot represent multiple"):
+        run_ingest(
+            source_uri="fake://placeholder",
+            source_table="rows",
+            dest_uri=DEST_URI,
+            dest_table="123",
             dry_run=True,
         )
 

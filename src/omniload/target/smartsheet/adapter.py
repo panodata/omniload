@@ -112,9 +112,19 @@ def _as_bool(value: Any, column_title: str) -> bool:
         if lowered in {"false", "0", "no"}:
             return False
     raise DestinationTerminalException(
-        f"Cannot write {value!r} to Smartsheet column {column_title!r} of type "
-        "CHECKBOX; use true or false."
+        f"Cannot write a {type(value).__name__} value to Smartsheet column "
+        f"{column_title!r} of type CHECKBOX; use true or false."
     )
+
+
+def _decimal_value(value: Decimal) -> int | float | str:
+    """Use a number when the Decimal round-trips exactly, else keep its text."""
+    if value == value.to_integral_value():
+        return int(value)
+    as_float = float(value)
+    if Decimal(str(as_float)) == value:
+        return as_float
+    return str(value)
 
 
 def _convert_value(
@@ -128,20 +138,36 @@ def _convert_value(
             value = value.date().isoformat()
         elif isinstance(value, datetime.date):
             value = value.isoformat()
+        elif isinstance(value, str):
+            try:
+                datetime.date.fromisoformat(value)
+            except ValueError:
+                raise DestinationTerminalException(
+                    f"Cannot write a text value to Smartsheet column {column_title!r} "
+                    "of type DATE; use YYYY-MM-DD."
+                ) from None
     elif column_type in (ColumnType.DATETIME, ColumnType.ABSTRACT_DATETIME):
         if isinstance(value, (datetime.datetime, datetime.date)):
             value = value.isoformat()
+        elif isinstance(value, str):
+            try:
+                datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError:
+                raise DestinationTerminalException(
+                    f"Cannot write a text value to Smartsheet column {column_title!r} "
+                    f"of type {column_type.name}; use an ISO 8601 date and time."
+                ) from None
     elif column_type == ColumnType.CHECKBOX:
         return _as_bool(value, column_title)
     elif isinstance(value, (datetime.datetime, datetime.date)):
         value = value.isoformat()
     elif isinstance(value, Decimal):
-        value = str(value)
+        value = _decimal_value(value)
     if isinstance(value, (str, int, float, bool)):
         return value
     raise DestinationTerminalException(
-        f"Cannot write {type(value).__name__} value {value!r} to Smartsheet "
-        f"column {column_title!r}."
+        f"Cannot write a {type(value).__name__} value to Smartsheet column "
+        f"{column_title!r}."
     )
 
 

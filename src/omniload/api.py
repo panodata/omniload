@@ -166,6 +166,13 @@ def _is_merge(disposition) -> bool:
     return disposition == "merge"
 
 
+def _is_replace(disposition) -> bool:
+    """Return whether a static write disposition, string or dict, is a replace."""
+    if isinstance(disposition, dict):
+        return disposition.get("disposition") == "replace"
+    return disposition == "replace"
+
+
 def _first_merging_resource(dlt_source, run_disposition) -> str | None:
     """Return the name of the first selected resource that would load with merge.
 
@@ -199,7 +206,7 @@ def _first_replacing_resource(dlt_source, run_disposition) -> str | None:
 
     def check(res) -> None:
         disposition = run_disposition or getattr(res, "write_disposition", None)
-        if disposition == "replace":
+        if _is_replace(disposition):
             found.append(getattr(res, "name", repr(res)))
 
     resource.for_each(dlt_source, check)
@@ -1074,7 +1081,7 @@ def _assemble_and_run(
             f"{' and '.join(fixes)}."
         )
 
-    if not supports_replace and write_disposition == "replace":
+    if not supports_replace and _is_replace(write_disposition):
         # Known from the request alone, so `--dry-run` reports it too. Dispositions a
         # source sets on its own resources are checked once they exist, below.
         raise ValidationError(
@@ -1393,10 +1400,20 @@ def _assemble_and_run(
     if not supports_replace:
         replacing = _first_replacing_resource(dlt_source, write_disposition)
         if replacing is not None:
+            owns_disposition = (
+                source.handles_incrementality()
+                and not getattr(source, "honours_run_disposition", lambda: False)()
+            )
             raise ValidationError(
                 f"The '{factory.destination_scheme}' destination cannot load with a "
                 f"replace write disposition, which resource '{replacing}' would use. "
-                "Use '--incremental-strategy append'."
+                + (
+                    f"The '{factory.source_scheme}' source sets that disposition "
+                    "itself and does not take '--incremental-strategy', so this "
+                    "table cannot load into this destination."
+                    if owns_disposition
+                    else "Use '--incremental-strategy append'."
+                )
             )
 
     start_time = datetime.now()

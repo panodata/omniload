@@ -5,7 +5,7 @@ from omniload.error import ValidationError
 
 
 def _numeric_sheet_id(table: str) -> str:
-    if not table.isdigit():
+    if not table.isdecimal():
         raise ValidationError(
             f"The 'smartsheet' destination table must be a numeric sheet ID; "
             f"got {table!r}."
@@ -46,6 +46,10 @@ class SmartsheetDestination:
 
     def supports_replace(self) -> bool:
         """Return ``False``: replace needs delete semantics not implemented yet."""
+        return False
+
+    def supports_multiple_tables(self) -> bool:
+        """Return ``False``: one destination table names one sheet."""
         return False
 
     def full_refresh_refusal(self) -> str:
