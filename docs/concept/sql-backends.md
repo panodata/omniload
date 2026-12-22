@@ -195,7 +195,8 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
   `--incremental-key`, since later runs would skip rows: as text, `9` comes after
   `100`. Among them are a SQL Server `uniqueidentifier`, a PostgreSQL enum, `citext`,
   `interval`, `money` and a `numeric` over a domain, and under
-  `--sql-reflection-level minimal` a `numeric` without a declared precision. A
+  `--sql-reflection-level minimal` a `numeric` without a declared precision or with
+  more than 38 digits or decimals. A
   PostgreSQL `uuid` or bit string sorts as its text does, and is accepted.
 - A binary column, such as a SQL Server `rowversion` or a PostgreSQL `bytea`, is
   refused as the `--incremental-key`, since the backend cannot pass the stored position
