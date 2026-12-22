@@ -1,6 +1,7 @@
 """Additional validation and transform branches in the ingest API."""
 
 from datetime import date, datetime, timezone
+from typing import Any, cast
 
 import dlt
 import duckdb
@@ -196,21 +197,41 @@ def test_sql_exclude_columns_are_split_and_stripped(tmp_path, monkeypatch):
     assert source.captured["sql_exclude_columns"] == ["a", "b"]
 
 
-def test_bigdecimal_column_type_is_accepted(tmp_path):
-    assert (
-        run_ingest(
-            source_uri="sqlite:///placeholder.db",
-            dest_uri=_duckdb_uri(tmp_path),
-            source_table="main.people",
-            dest_table="out.people",
-            columns=["amount:bigdecimal"],
-            dry_run=True,
-        )
-        is None
+def test_bigdecimal_column_type_is_accepted(tmp_path, monkeypatch):
+    from decimal import Decimal
+
+    source = _RowsSource([{"id": 1, "amount": Decimal("1.5")}])
+    monkeypatch.setattr(SourceDestinationFactory, "get_source", lambda self: source)
+
+    info = run_ingest(
+        source_uri="file://placeholder.csv",
+        dest_uri=f"sqlite:///{tmp_path / 'warehouse.db'}",
+        source_table="events",
+        dest_table="events",
+        columns=["amount:bigdecimal"],
+        progress="log",
     )
 
+    assert info is not None
+    pipeline = cast(Any, info.pipeline)
+    columns = pipeline.default_schema.tables["events"]["columns"]
+    assert columns["amount"]["data_type"] == "decimal"
+    assert columns["amount"]["precision"] == 76
+    assert columns["amount"]["scale"] == 38
 
-def test_spinner_progress_is_accepted(tmp_path):
+
+def test_spinner_progress_is_accepted(tmp_path, monkeypatch):
+    from omniload.util.spinner import SpinnerCollector
+
+    created = []
+
+    class RecordingSpinner(SpinnerCollector):
+        def __init__(self):
+            created.append(self)
+            super().__init__()
+
+    monkeypatch.setattr("omniload.util.spinner.SpinnerCollector", RecordingSpinner)
+
     assert (
         run_ingest(
             source_uri="sqlite:///placeholder.db",
@@ -222,6 +243,7 @@ def test_spinner_progress_is_accepted(tmp_path):
         )
         is None
     )
+    assert len(created) == 1
 
 
 def test_factory_validation_error_is_reraised(tmp_path, monkeypatch):
@@ -315,18 +337,30 @@ def test_batch_reshape_accepts_a_mongodb_source(tmp_path):
 def test_declared_merge_key_for_a_non_merge_disposition_is_ignored(
     tmp_path, monkeypatch
 ):
+    class UpsertOnlyDestination(SqliteDestination):
+        def dlt_dest(self, uri, **kwargs):
+            resolved = super().dlt_dest(uri, **kwargs)
+            resolved.caps_params.update(supported_merge_strategies=["upsert"])
+            return resolved
+
+    destination = UpsertOnlyDestination()
+    monkeypatch.setattr(
+        SourceDestinationFactory,
+        "get_destination",
+        lambda self: destination,
+    )
     monkeypatch.setattr(
         SourceDestinationFactory,
         "get_source",
-        lambda self: _DeclaredMergeSource(),
+        lambda self: _DeclaredMergeSource(equals_primary_key=False),
     )
 
     assert (
         run_ingest(
             source_uri="file://placeholder.csv",
-            dest_uri=_duckdb_uri(tmp_path),
+            dest_uri=f"sqlite:///{tmp_path / 'out.db'}",
             source_table="events",
-            dest_table="out.events",
+            dest_table="events",
             incremental_strategy="append",
             dry_run=True,
         )
@@ -393,7 +427,9 @@ def test_date_incremental_bounds_are_converted_to_dates(tmp_path, monkeypatch):
 
 
 def test_spanner_defaults_to_sqlalchemy_and_maps_rows(tmp_path, monkeypatch):
-    source = _RowsSource([{"id": 1}])
+    from google.cloud.spanner_v1.data_types import JsonObject
+
+    source = _RowsSource([{"id": 1, "tags": JsonObject([1, 2])}])
     monkeypatch.setattr(SourceDestinationFactory, "get_source", lambda self: source)
 
     run_ingest(
@@ -408,6 +444,9 @@ def test_spanner_defaults_to_sqlalchemy_and_maps_rows(tmp_path, monkeypatch):
     assert source.captured["sql_backend"] == "sqlalchemy"
     with duckdb.connect(str(tmp_path / "warehouse.duckdb")) as connection:
         assert connection.sql("SELECT id FROM out.events").fetchall() == [(1,)]
+        assert connection.sql(
+            "SELECT value FROM out.events__tags ORDER BY value"
+        ).fetchall() == [(1,), (2,)]
 
 
 def test_mysql_source_maps_empty_dates(tmp_path, monkeypatch):
@@ -455,6 +494,16 @@ def test_source_validation_error_is_reraised(tmp_path, monkeypatch):
 
 
 def test_mmap_to_clickhouse_applies_arrow_list_adapter(tmp_path, monkeypatch):
+    import omniload.source.arrow.adapter as arrow
+
+    seen = []
+    original_as_list = arrow.as_list
+
+    def as_list_spy(table):
+        seen.append(table)
+        yield from original_as_list(table)
+
+    monkeypatch.setattr(arrow, "as_list", as_list_spy)
     destination = _DuckDbDestination(tmp_path / "warehouse.duckdb")
     monkeypatch.setattr(
         SourceDestinationFactory, "get_source", lambda self: _ArrowRowsSource()
@@ -471,6 +520,8 @@ def test_mmap_to_clickhouse_applies_arrow_list_adapter(tmp_path, monkeypatch):
         progress="log",
     )
 
+    assert len(seen) == 1
+    assert seen[0].num_rows == 2
     with duckdb.connect(str(tmp_path / "warehouse.duckdb")) as connection:
         assert connection.sql("SELECT id FROM out.events ORDER BY id").fetchall() == [
             (1,),
