@@ -1,0 +1,46 @@
+# Build the Development Container from `.devcontainer/` and run the project
+# checks inside it, on the same configuration local editors use.
+name: "Development container"
+
+on:
+  pull_request:
+    paths:
+      - '.devcontainer/**'
+      - '.github/workflows/devcontainer.yml'
+      - 'pyproject.toml'
+      - 'src/**'
+      - 'tests/**'
+  schedule:
+    - cron: '15 04 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+
+      - name: Acquire sources
+        uses: actions/checkout@v7
+        with:
+          # The package version derives from the most recent tag.
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Build and test development container
+        uses: devcontainers/ci@v0.3
+        with:
+          push: never
+          runCmd: |
+            set -euo pipefail
+            omniload version
+            docker run --rm hello-world >/dev/null
+            poe lint
+            poe test-fast
