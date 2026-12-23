@@ -1,6 +1,7 @@
 """The databases the integration tests run against, and which pairs of them.
 
 To add a database, add it to `SOURCES` or `DESTINATIONS`. Both matrices follow.
+`tests/main/test_database_matrix.py` pins them, so add its name there too.
 """
 
 import os

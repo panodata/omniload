@@ -46,8 +46,8 @@ Docker must be running for `poe test`.
 By default, `poe test` loads every source database into every destination
 database. Pull requests run a reduced matrix on CI: every source into DuckDB, and
 DuckDB into every destination. Tests that read from files, streams, or services
-load into DuckDB only, except a few that load nested values and lists into every
-destination. All other CI runs, such as the nightly one, use the full matrix.
+load into DuckDB only, except the few listed as `EVERY_DESTINATION`. All other CI
+runs, such as the nightly one, use the full matrix.
 Select the reduced matrix locally with an environment variable:
 
 ```shell

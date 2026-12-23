@@ -115,7 +115,8 @@ def test_every_destination_names_existing_tests():
     """A renamed test would otherwise lose its destinations unnoticed."""
     for entry in EVERY_DESTINATION:
         path, _, name = entry.partition("::")
-        assert f"def {name or 'test_'}" in (ROOT / path).read_text(), entry
+        definition = f"def {name}(" if name else "def test_"
+        assert definition in (ROOT / path).read_text(), entry
 
 
 def test_reduced_matrix_keeps_tests_without_a_shared_destination(monkeypatch):
