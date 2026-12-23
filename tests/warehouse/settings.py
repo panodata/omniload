@@ -33,10 +33,12 @@ MATRICES = {
 
 #: Tests without a database as their source load into DuckDB only in the reduced
 #: matrix. These modules and tests keep every destination, because they load nested
-#: values, lists, and floats, which no test loads from DuckDB into every destination.
+#: values, lists, child tables, and floats, which no test loads from DuckDB into every
+#: destination.
 EVERY_DESTINATION = {
     "tests/warehouse/db/test_arrow.py",
     "tests/warehouse/db/test_mongodb.py::test_mongodb_source",
+    "tests/warehouse/db/test_sample_airbnb.py",
 }
 
 

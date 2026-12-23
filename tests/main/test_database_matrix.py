@@ -22,14 +22,9 @@ SQLSERVER = {"sqlserver"} if sys.platform == "linux" else set()
 ALL_SOURCES = {"postgres", "duckdb", "mysql8"} | SQLSERVER
 ALL_DESTINATIONS = {"postgres", "duckdb", "clickhouse+native", "cratedb"}
 ALL_PAIRS = {(source, dest) for source in ALL_SOURCES for dest in ALL_DESTINATIONS}
-REDUCED_PAIRS = {
-    ("postgres", "duckdb"),
-    ("duckdb", "duckdb"),
-    ("mysql8", "duckdb"),
-    ("duckdb", "postgres"),
-    ("duckdb", "clickhouse+native"),
-    ("duckdb", "cratedb"),
-} | {(source, "duckdb") for source in SQLSERVER}
+REDUCED_PAIRS = {(source, "duckdb") for source in ALL_SOURCES} | {
+    ("duckdb", dest) for dest in ALL_DESTINATIONS
+}
 
 
 def item(nodeid, **params):
@@ -107,6 +102,7 @@ def test_reduced_matrix_keeps_every_destination_for_type_checks(monkeypatch):
     for test in (
         "tests/warehouse/db/test_arrow.py::test_arrow_mmap_to_db_delete_insert",
         "tests/warehouse/db/test_mongodb.py::test_mongodb_source",
+        "tests/warehouse/db/test_sample_airbnb.py::test_sample_airbnb_stock",
     ):
         assert selected_destinations(test) == ALL_DESTINATIONS, test
 
