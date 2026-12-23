@@ -12,8 +12,9 @@ Python environment, system libraries, and test services ready.
 The image builds on `mcr.microsoft.com/devcontainers/python:3.14` (Debian 13)
 and adds:
 
-- `uv` and a virtual environment at `.venv`, backed by a container volume and
-  installed with `omniload[full,develop,test]` by the post-create command.
+- `uv` and a virtual environment at `/home/vscode/omniload-venv`, backed by a
+  container volume and installed with `omniload[full,develop,test]` by the
+  post-create command.
 - Native build tools and `libpq-dev` for dependencies built from source.
 - unixODBC with the PostgreSQL and Microsoft SQL Server ODBC drivers.
 - `tursodb` v0.8.3 for the remote Turso tests, exposed as
@@ -32,6 +33,10 @@ integration.
 GitHub Codespaces and other supporting tools use the same
 `.devcontainer/devcontainer.json`.
 
+Open a regular clone, not a Git worktree. A worktree stores `.git` as a file
+that points outside the mounted workspace, so package version resolution fails
+during post-create.
+
 From a shell, use the [Dev Container CLI]:
 
 ```shell
@@ -40,9 +45,9 @@ devcontainer up --workspace-folder .
 devcontainer exec --workspace-folder . omniload version
 ```
 
-The container puts `.venv/bin` on `PATH`, so `omniload`, `pytest`, and `poe`
-resolve inside the container. `UV_NO_SYNC=1` makes `poe` reuse this
-environment instead of syncing it on every task.
+The container puts `/home/vscode/omniload-venv/bin` on `PATH`, so `omniload`,
+`pytest`, and `poe` resolve inside the container. `UV_NO_SYNC=1` makes `poe`
+reuse this environment instead of syncing it on every task.
 
 ## Run checks
 
@@ -54,9 +59,11 @@ poe test-fast
 poe test
 ```
 
-`poe test` runs the integration suite against Docker-in-Docker and pulls the
-database images on first use. To refresh the virtual environment after a
-dependency change, rebuild the container or run:
+The VS Code test panel runs the Docker-free lane (`not integration`) so test
+discovery does not start databases. `poe test` runs the integration suite
+against Docker-in-Docker and pulls the database images on first use. To
+refresh the virtual environment after a dependency change, rebuild the
+container or run:
 
 ```shell
 uv pip install --upgrade --editable='.[full,develop,test]'

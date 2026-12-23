@@ -71,3 +71,4 @@ ntfy
 [Pp]odman
 uv
 uvx
+worktree
