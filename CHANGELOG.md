@@ -42,6 +42,14 @@
   `--full-refresh`. Without it, incremental loads can add rows a second time, and can
   leave out new rows if the `--incremental-key` is such a column.
 
+### Fixed
+
+- **SQLite:** Fixed integers above 9007199254740992 loading as other numbers from a
+  `DECIMAL` or `NUMERIC` column of a SQLite or Turso table, such as
+  `1234567890123456789` as `1234567890123456768`. Rows with such a number as their key
+  could replace each other. To repair a table loaded with `append`, `merge` or an
+  `--incremental-key` before, run once with `--full-refresh`.
+
 ## 2026/12/22 v0.28.0
 
 ### Added
