@@ -7,6 +7,9 @@
 - **Documentation:** Added LLM-friendly documentation output with
   [sphinx-llm](https://github.com/NVIDIA/sphinx-llm), including Markdown versions
   of pages and `llms.txt` and `llms-full.txt` indexes.
+- **Quality:** Added a reduced database matrix for the integration tests, selected
+  with `OMNILOAD_TEST_MATRIX=reduced` and used on pull requests. It pairs every
+  database with DuckDB only.
 
 ## 2026/12/22 v0.28.0
 
