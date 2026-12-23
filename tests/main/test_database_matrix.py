@@ -102,7 +102,7 @@ def test_reduced_matrix_keeps_every_destination_for_type_checks(monkeypatch):
     for test in (
         "tests/warehouse/db/test_arrow.py::test_arrow_mmap_to_db_delete_insert",
         "tests/warehouse/db/test_mongodb.py::test_mongodb_source",
-        "tests/warehouse/db/test_sample_airbnb.py::test_sample_airbnb_stock",
+        "tests/warehouse/db/test_sample_airbnb.py::test_sample_airbnb_reshape_lane1",
     ):
         assert selected_destinations(test) == ALL_DESTINATIONS, test
 
