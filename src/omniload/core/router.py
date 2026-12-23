@@ -102,6 +102,22 @@ def _duckdb_engine_adapter(engine):
     return engine
 
 
+def _naive_utc(value):
+    """Convert an aware datetime to naive UTC; return anything else unchanged."""
+    if isinstance(value, datetime) and value.utcoffset() is not None:
+        utc = value.astimezone(timezone.utc)
+        return datetime(
+            utc.year,
+            utc.month,
+            utc.day,
+            utc.hour,
+            utc.minute,
+            utc.second,
+            utc.microsecond,
+        )
+    return value
+
+
 def _sqlite_engine_adapter(engine):
     """Have SQLAlchemy keep the digits of an integer in a decimal column of SQLite.
 
@@ -118,22 +134,6 @@ def _sqlite_engine_adapter(engine):
         Float: Float,
     }
     return engine
-
-
-def _naive_utc(value):
-    """Convert an aware datetime to naive UTC; return anything else unchanged."""
-    if isinstance(value, datetime) and value.utcoffset() is not None:
-        utc = value.astimezone(timezone.utc)
-        return datetime(
-            utc.year,
-            utc.month,
-            utc.day,
-            utc.hour,
-            utc.minute,
-            utc.second,
-            utc.microsecond,
-        )
-    return value
 
 
 class SqlSourceRouter:

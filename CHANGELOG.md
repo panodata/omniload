@@ -47,8 +47,9 @@
 - **SQLite:** Fixed integers above 9007199254740992 loading as other numbers from a
   `DECIMAL` or `NUMERIC` column of a SQLite or Turso table, such as
   `1234567890123456789` as `1234567890123456768`. Rows with such a number as their key
-  could replace each other. To repair a table loaded with `append`, `merge` or an
-  `--incremental-key` before, run once with `--full-refresh`.
+  could replace each other. To repair a table loaded before with `append`, an
+  `--incremental-key`, or such a key, run once with `--full-refresh`, or load into a
+  new table where the destination refuses that option.
 
 ## 2026/12/22 v0.28.0
 
