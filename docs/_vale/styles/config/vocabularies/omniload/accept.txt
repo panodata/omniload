@@ -1,6 +1,7 @@
 Codespaces
 CrateDB
 Dev
+IDEs
 omniload
 URIs
 PostgreSQL

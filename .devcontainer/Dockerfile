@@ -11,8 +11,8 @@ ARG TURSODB_VERSION=v0.8.3
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Provide the uv package manager from its published image.
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+# Provide the uv package manager from its published image, pinned by digest.
+COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /uvx /usr/local/bin/
 
 # Install the native libraries and ODBC drivers the test suite uses, matching
 # the released OCI image. Microsoft publishes the Debian 12 repository also
