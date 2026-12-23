@@ -163,6 +163,18 @@ def test_a_number_that_was_right_before_does_not_repeat_its_row(
     assert load(**options) == ["1.5000000000", "0.0000000000", "-0.0000001200"]
 
 
+def test_a_full_refresh_repairs_a_table_loaded_before(insert, load, monkeypatch):
+    options = {"incremental_key": "amount", "incremental_strategy": "append"}
+    first, second = ["1234567890123456900"], ["1234567890123456901"]
+    insert(first, "DECIMAL(20, 0)")
+    with monkeypatch.context() as earlier:
+        earlier.setattr(router, "_duckdb_engine_adapter", lambda engine: engine)
+        # Also the stored cursor, which the next row does not reach.
+        assert load(**options) == ["1234567890123457024"]
+    insert(second)
+    assert load(**options, full_refresh=True) == first + second
+
+
 def test_a_query_loads_exactly(insert, load):
     insert(["1234567890123456789.123456789"], "DECIMAL(38, 9)")
     assert load("query:SELECT * FROM input") == ["1234567890123456789.123456789"]
