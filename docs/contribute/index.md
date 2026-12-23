@@ -70,7 +70,7 @@ See the [contributors](../contributors.md) page for the people behind omniload.
 ```{toctree}
 :maxdepth: 1
 :hidden:
-devcontainers
+devcontainer
 ```
 
 [Issues]: https://github.com/panodata/omniload/issues
