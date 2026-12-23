@@ -131,17 +131,29 @@ def test_a_value_that_is_no_number_still_fails(insert, load, backend, value):
 
 @both_backends
 @pytest.mark.parametrize(
-    "options, expected",
+    "sql_type, options, expected",
     [
-        ({"columns": ["c0:text"]}, [f"{LARGE}.00", "7.00", "0.50", None]),
-        ({"columns": ["c0:double"]}, ["1.2345678901234568e+18", "7.0", "0.5", None]),
-        ({"mask": ["c0:partial:3"]}, [f"123{'*' * 16}.00", "****", "****", None]),
+        (
+            "DECIMAL(38, 2)",
+            {"columns": ["c0:text"]},
+            [f"{LARGE}.00", "7.00", "1.50", None],
+        ),
+        (
+            "DECIMAL(38, 2)",
+            {"columns": ["c0:double"]},
+            ["1.2345678901234568e+18", "7.0", "1.5", None],
+        ),
+        (
+            "DECIMAL(19, 0)",
+            {"mask": ["c0:partial:3"]},
+            [f"123{'*' * 13}789", "*", "*", None],
+        ),
     ],
 )
 def test_a_retyped_or_masked_integer_starts_from_the_exact_one(
-    insert, load, backend, options, expected
+    insert, load, backend, sql_type, options, expected
 ):
-    insert([LARGE, 7, 0.5, None])
+    insert([LARGE, 7, 1.5, None], sql_type)
     assert load(sql_backend=backend, **options) == expected
 
 
