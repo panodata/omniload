@@ -113,7 +113,8 @@ def test_any_other_number_loads_as_before(insert, load, monkeypatch, backend, le
         "incremental_strategy": "replace",
     }
     # SQLite stores the number in a text, and 9.5e18 as a floating-point one.
-    insert([2**53, -(2**53), 42, 0, "7", 0.1, -1.25, "2.5", 9.5e18, None], *SQL_TYPES)
+    numbers = [2**53, -(2**53), 42, 0, "7", 0.1, -1.25, "2.5", 9.5e18, None]
+    insert(numbers, *SQL_TYPES, "DOUBLE")
     with monkeypatch.context() as earlier:
         undo_the_fix(earlier)
         expected = load(**options)
@@ -167,12 +168,16 @@ def test_two_large_keys_stay_two_rows(insert, load, backend):
 
 @both_backends
 @pytest.mark.parametrize(
-    "table",
+    "scheme, table",
     [
-        "main.input",
-        "query:SELECT * FROM input",
-        "query:SELECT * FROM input WHERE c0 >= CASE typeof(:interval_start) "
-        "WHEN 'text' THEN 0 ELSE :interval_start END",
+        ("sqlite", "main.input"),
+        ("sqlite+turso", "main.input"),
+        ("sqlite", "query:SELECT * FROM input"),
+        (
+            "sqlite",
+            "query:SELECT * FROM input WHERE c0 >= CASE typeof(:interval_start) "
+            "WHEN 'text' THEN 0 ELSE :interval_start END",
+        ),
     ],
 )
 @pytest.mark.parametrize(
@@ -187,9 +192,12 @@ def test_two_large_keys_stay_two_rows(insert, load, backend):
     ],
 )
 def test_a_cursor_resumes_at_the_exact_number(
-    insert, load, backend, table, first, second
+    insert, load, backend, scheme, table, first, second
 ):
+    if scheme == "sqlite+turso":
+        pytest.importorskip("turso")
     options = {
+        "scheme": scheme,
         "sql_backend": backend,
         "incremental_key": "c0",
         "incremental_strategy": "append",
