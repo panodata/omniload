@@ -20,6 +20,32 @@ work the same way for all of them, and the `append` and `merge` strategies keep
 their cursor state as usual. `arrow_odbc` refuses some types of column as the
 `--incremental-key`, whatever the strategy, as its section says.
 
+## Large decimals
+
+A decimal column that declares no precision, such as a PostgreSQL `NUMERIC` or an Oracle
+`NUMBER`, loads with the default precision of the destination. For most destinations,
+DuckDB and PostgreSQL among them, that is `DECIMAL(38, 9)`: 29 digits before the decimal
+point and 9 after it. The same goes for a text column loaded with
+`--columns "amount:decimal"`.
+
+With the `pyarrow` backend, a number that needs more digits on either side fails the
+read. Zeros at the end of its decimals do not count. The `sqlalchemy` backend fails on
+more digits before the point as well, but one with more decimals can load as another
+number. Load such a column as text to keep every digit:
+
+```shell
+omniload ingest \
+    --source-uri 'postgresql://user:password@localhost:5432/shop' \
+    --source-table 'public.transfers' \
+    --dest-uri 'duckdb:///warehouse.duckdb' \
+    --dest-table 'shop.transfers' \
+    --sql-backend sqlalchemy \
+    --columns 'amount:text'
+```
+
+If the destination table exists, add `--full-refresh`, since the type of its column
+changes.
+
 ## `adbcbridge`: ADBC over ODBC
 
 ```shell
@@ -59,6 +85,20 @@ omniload ingest \
 - Column types come from the ODBC driver's description of the result, at the
   precision the column declares: a PostgreSQL `TIMESTAMP(0)` arrives as a
   second-precision timestamp, `TIMESTAMPTZ(3)` as milliseconds with a UTC zone.
+- PostgreSQL's ODBC driver changes some values, so the backend reads those columns as
+  text and parses them. An infinite date or timestamp loads as the first or last one
+  Python has, such as `9999-12-31`, as with `pyarrow`. A `bit(n)` is text, and an array
+  is JSON, with the elements of the `arrow_odbc` backend. A `numeric` without a declared precision has 38 digits, 9 of them decimals.
+- A PostgreSQL value without a counterpart fails the read: a date or timestamp before
+  the year 1 or after 9999, a `numeric` that is `NaN`, infinite or has more digits than
+  its column, and a `time` of `24:00:00`. Select such a column as text in a query, which
+  is read with the `sqlalchemy` backend:
+  `--source-table 'query:SELECT id, day::text AS day FROM public.orders'`.
+- Some PostgreSQL types load in another form than with `pyarrow`: a `real` has the
+  digits of its 32-bit value (`0.10000000149011612` for `0.1`), `money` is a
+  floating-point number, which can round an amount of more than 15 digits, an `xid` is a
+  number, a `uuid` is in upper case, the JSON literal `null` stays one, and an `interval`
+  keeps its calendar units.
 - `--page-size` sets the Arrow batch size the driver hands back.
 - An ODBC driver the driver manager cannot find fails before the first row.
   Register it in `odbcinst.ini`, or point `OMNILOAD_ODBC_DRIVER_<FAMILY>` or the

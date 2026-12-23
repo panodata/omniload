@@ -31,6 +31,8 @@ def applovin_max_source(
         dateTime=(
             dlt.sources.incremental(
                 "partition_date",
+                # Load the newest day in full: the merge key replaces the whole day.
+                primary_key=(),
                 initial_value=start_date,
                 end_value=end_date,
                 range_start="closed",

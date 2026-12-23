@@ -37,8 +37,8 @@ which casts back with `CAST(d AS INTERVAL)`. Their driver, psycopg2, counts a
 year as 365 days, a month as 30 and a day as 24 hours before omniload sees the
 value, so `1 year 2 mons` loads as `425 days` and `1 day -1 hour` as
 `23:00:00`. Interval columns read through
-`--sql-backend adbcbridge` or `connectorx` are not covered. To keep calendar
-units, read the table with `--sql-backend arrow_odbc`, or the column as text from a
+`--sql-backend connectorx` are not covered. To keep calendar units, read the table
+with `--sql-backend adbcbridge` or `arrow_odbc`, or the column as text from a
 `query:` source:
 
 ```shell

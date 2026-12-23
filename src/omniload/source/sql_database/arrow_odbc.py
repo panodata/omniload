@@ -63,6 +63,13 @@ from omniload.source.sql_database.odbc import (
     missing_driver_error,
     odbc_uri_from_url,
 )
+from omniload.source.sql_database.psqlodbc import (
+    SHORT_TEXT,
+    as_text,
+    declared_type,
+    is_exact_number,
+    parse_date,
+)
 
 BACKEND_NAME = "arrow_odbc"
 
@@ -76,9 +83,6 @@ UTC_SESSION = {
 MAX_DECIMAL128_PRECISION = 38
 
 MICROSECONDS_PER_DAY = 24 * 60 * 60 * 1_000_000
-
-#: Holds any date, timestamp or amount of money PostgreSQL writes.
-SHORT_TEXT = 64
 
 #: Largest value of a text column, in units of the driver's text encoding, or of a
 #: binary one, in bytes. ODBC reads into buffers sized before the first row, so a column
@@ -170,7 +174,7 @@ class ArrowOdbcTableLoader(BaseTableLoader):
             "max_bytes_per_batch": max(
                 MAX_BYTES_PER_BATCH,
                 sum(
-                    _widest(_declared_type(column.type), family, text_size, binary_size)
+                    _widest(declared_type(column.type), family, text_size, binary_size)
                     for column in selected
                 ),
             ),
@@ -311,7 +315,7 @@ def _refuse_offset_cursor(column: sa.Column[t.Any]) -> None:
     dlt keeps the cursor without its offset. The next run would compare it as a time in
     UTC, while PostgreSQL orders the column by the instant, and skip rows between them.
     """
-    sql_type = _declared_type(column.type)
+    sql_type = declared_type(column.type)
     if isinstance(sql_type, sa.Time) and sql_type.timezone:
         raise ValidationError(
             f"Column '{column.name}' is a time with an offset, which is lost in the "
@@ -370,7 +374,7 @@ def _refuse_text_cursor(
     """
     if not (pa.types.is_string(array.type) or pa.types.is_large_string(array.type)):
         return
-    sql_type = _declared_type(column.type)
+    sql_type = declared_type(column.type)
     if isinstance(sql_type, sa.Uuid):
         # SQL Server and MariaDB compare the last group of digits first, and CrateDB
         # sorts one that starts with `8` to `f` before the others.
@@ -548,13 +552,6 @@ def _without_loss(schema: pa.Schema) -> pa.Schema:
     return pa.schema([field.with_type(corrected(field.type)) for field in schema])
 
 
-def _declared_type(sql_type: t.Any) -> t.Any:
-    """The type of a column or an array element, looking through a domain."""
-    while isinstance(sql_type, postgresql.DOMAIN):
-        sql_type = sql_type.data_type
-    return sql_type
-
-
 def _is_cratedb_array(sql_type: t.Any) -> bool:
     """Whether a type is an array, including the dialect's own for objects and vectors."""
     from sqlalchemy_cratedb.type import FloatVector, ObjectArray
@@ -562,34 +559,28 @@ def _is_cratedb_array(sql_type: t.Any) -> bool:
     return isinstance(sql_type, (sa.ARRAY, type(ObjectArray), FloatVector))
 
 
-def _is_exact_number(sql_type: t.Any) -> bool:
-    return isinstance(sql_type, sa.Numeric) and not isinstance(sql_type, sa.Float)
-
-
 def _selected(
     column: sa.ColumnElement[t.Any], family: str | None
 ) -> sa.ColumnElement[t.Any]:
     """Select a column in a form that reaches Arrow with its value intact.
 
-    psqlodbc receives every value as text and parses it. Version 16 reads a date such
-    as ``infinity`` as today's and one before Christ without its era, a numeric ``NaN``
-    as zero, and a numeric without a declared precision with six decimals. arrow-odbc
-    reads an OID or an ``xid`` as signed, and a bit string makes it abort the process. An array
-    arrives as PostgreSQL writes it, where dlt expects JSON. CrateDB has no form of an
-    array that is JSON, so it is refused there.
+    What psqlodbc does to a value is described in
+    :mod:`omniload.source.sql_database.psqlodbc`. It also reads a numeric ``NaN`` as
+    zero for this reader. arrow-odbc reads an OID or an ``xid`` as signed, and a bit
+    string makes it abort the process. CrateDB has no form of an array that is JSON, so
+    it is refused there.
 
-    Text passes through both as it is. It has a length wherever there is a longest
-    one: the driver describes text without one at the size limit, and the read buffer
-    is sized by that. SQLAlchemy reflects a domain without the length or precision of
-    its type, so a cast through one has none.
+    Text has a length wherever there is a longest one: the driver describes text without
+    one at the size limit, and the read buffer is sized by that. SQLAlchemy reflects a
+    domain without the precision of its type, so a cast through one has no length.
 
     The alias is an anonymous one. Under the name of the column, an `ORDER BY` on that
     name would sort the text, and a limited read would return the wrong rows.
     """
-    sql_type = _declared_type(column.type)
+    sql_type = declared_type(column.type)
     sized = sql_type is column.type
     selected: sa.ColumnElement[t.Any]
-    if _is_exact_number(sql_type) and family in UTC_SESSION:
+    if is_exact_number(sql_type) and family in UTC_SESSION:
         # No column CrateDB stores needs this today; it is kept for CrateDB as a
         # defence, since both families are read through psqlodbc.
         length = None
@@ -607,17 +598,10 @@ def _selected(
         )
     elif family != "postgresql":
         return column
-    elif isinstance(sql_type, (sa.Date, sa.DateTime, postgresql.MONEY)):
+    elif (text := as_text(column)) is not None:
+        selected = text
+    elif isinstance(sql_type, postgresql.MONEY):
         selected = sa.cast(column, sa.String(SHORT_TEXT))
-    elif isinstance(sql_type, postgresql.BIT):
-        selected = sa.cast(column, sa.String(sql_type.length if sized else None))
-    elif isinstance(sql_type, sa.ARRAY):
-        elements: sa.ColumnElement[t.Any] = column
-        if _is_exact_number(_declared_type(sql_type.item_type)):
-            # As strings, which is how dlt writes them: a JSON number may be read
-            # as a floating-point one.
-            elements = sa.cast(column, postgresql.ARRAY(sa.Text()))
-        selected = sa.cast(sa.func.to_json(elements), sa.String())
     elif isinstance(sql_type, postgresql.OID):
         selected = sa.cast(column, sa.BigInteger())
     elif isinstance(sql_type, sa.types.NullType):
@@ -643,14 +627,14 @@ def _normalize(
     array: pa.Array, column: sa.ColumnElement[t.Any], family: str | None
 ) -> pa.Array:
     """Undo what an ODBC driver does to a value before dlt's types are applied."""
-    sql_type = _declared_type(column.type)
+    sql_type = declared_type(column.type)
     is_text = pa.types.is_string(array.type) or pa.types.is_large_string(array.type)
     if (
         is_text
         and family == "postgresql"
         and isinstance(sql_type, (sa.Date, sa.DateTime))
     ):
-        return _parse_postgresql_date(array, sql_type)
+        return parse_date(array, sql_type)
     if family == "cratedb" and isinstance(sql_type, sa.DateTime):
         return _from_epoch(array, sql_type)
     if is_text and family == "postgresql" and isinstance(sql_type, sa.JSON):
@@ -681,31 +665,10 @@ def _normalize(
     if is_text and isinstance(sql_type, sa.Uuid):
         # Drivers spell UUIDs in upper case, the other backends in lower case.
         return pc.utf8_lower(array)  # ty: ignore[missing-attribute]
-    if is_text and _is_exact_number(sql_type) and sql_type.precision is not None:
+    if is_text and is_exact_number(sql_type) and sql_type.precision is not None:
         if sql_type.precision <= MAX_DECIMAL128_PRECISION:
             return array.cast(pa.decimal128(sql_type.precision, sql_type.scale or 0))
     return array
-
-
-def _parse_postgresql_date(array: pa.Array, sql_type: t.Any) -> pa.Array:
-    """Parse a date or timestamp as PostgreSQL writes it in a UTC session.
-
-    One before Christ or after the year 9999 does not parse, and no other backend
-    reads it either.
-    """
-    arrow_type: pa.DataType = pa.date32()
-    first, last = dt.date.min.isoformat(), dt.date.max.isoformat()
-    if isinstance(sql_type, sa.DateTime):
-        zone = "+00" if _is_zone_aware(sql_type) else ""
-        arrow_type = pa.timestamp("us", "UTC" if zone else None)
-        first, last = (f"{end}{zone}" for end in (dt.datetime.min, dt.datetime.max))
-    for text, value in (("-infinity", first), ("infinity", last)):
-        array = pc.if_else(  # ty: ignore[missing-attribute]
-            pc.equal(array, text),  # ty: ignore[missing-attribute]
-            value,
-            array,
-        )
-    return array.cast(arrow_type)
 
 
 def _from_epoch(array: pa.Array, sql_type: t.Any) -> pa.Array:

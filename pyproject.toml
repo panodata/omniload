@@ -85,7 +85,7 @@ dependencies = [
   "databricks-sql-connector<5",
   "databricks-sqlalchemy<3",
   "dataclasses-json<0.7",
-  "dlt[deltalake]>=1.32,<1.34",
+  "dlt[deltalake]>=1.32,<1.35",
   "dlt-cratedb>=0.2,<0.3",
   "dlt-filesystem>=0.29.5",
   "duckdb<2.1",
@@ -151,6 +151,7 @@ optional-dependencies.arrow-odbc = [
   "arrow-odbc>=10.7,<11",
 ]
 optional-dependencies.develop = [
+  "nogoo9-gitleaks>=8.30,<9",
   "pkginfo<3",
   "poethepoet<1",
   "pyproject-fmt<3",
@@ -253,8 +254,8 @@ optional-dependencies.vortex = [
 ]
 urls.Changelog = "https://omniload.readthedocs.io/changelog.html"
 urls.Documentation = "https://omniload.readthedocs.io/"
-urls.Issues = "https://github.com/panodata/omniload/issues"
-urls.Repository = "https://github.com/panodata/omniload"
+urls.Source = "https://github.com/panodata/omniload"
+urls.Tracker = "https://github.com/panodata/omniload/issues"
 scripts.omniload = "omniload.main:main"
 
 [tool.setuptools]
@@ -450,6 +451,7 @@ tasks.lint = [
   { cmd = "ruff check" },
   { cmd = "validate-pyproject pyproject.toml" },
   { cmd = "ty check" },
+  { cmd = "gitleaks dir -v" },
 ]
 tasks.release = [
   { cmd = "python -m build" },

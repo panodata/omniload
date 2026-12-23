@@ -421,7 +421,10 @@ class SqlSourceRouter:
             limit_callback,
             type_adapter_callback,
         )
-        from omniload.source.sql_database.loader import reflected_columns_loader
+        from omniload.source.sql_database.loader import (
+            loader_class,
+            reflected_columns_loader,
+        )
 
         query_adapters = []
         if kwargs.get("sql_limit"):
@@ -612,7 +615,9 @@ class SqlSourceRouter:
         masks = kwargs.get("mask") or []
         retyped: Dict[str, Any] = {}
         table_loader_class = (
-            reflected_columns_loader(sql_backend, retyped) if masks else None
+            reflected_columns_loader(sql_backend, retyped)
+            if masks
+            else loader_class(sql_backend)
         )
 
         from dlt.sources import sql_database

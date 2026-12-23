@@ -1,5 +1,7 @@
+import inspect
 from typing import Callable
 
+from dlt.extract.incremental import Incremental, IncrementalResourceWrapper
 from dlt.sources import DltResource, DltSource
 
 
@@ -51,3 +53,37 @@ class TypeHintMap:
 
         self.handled_typehints = True
         return item
+
+
+def loads_newest_rows_again(resource: DltResource) -> Incremental | None:
+    """Return the incremental of a resource that turns off dlt's deduplication.
+
+    dlt drops the rows at the last cursor value that it has seen in the run before. A
+    report by date sets an empty primary key on its incremental to load them again,
+    because the numbers of a day change while its date does not. Only an incremental
+    that is the default of a parameter is found, not one passed as an argument.
+    """
+    function = resource._pipe.gen
+    if not callable(function):
+        return None
+    parameter = IncrementalResourceWrapper.get_incremental_arg(
+        inspect.signature(function)
+    )
+    incremental = parameter.default if parameter is not None else None
+    if isinstance(incremental, Incremental) and incremental.primary_key == ():
+        return incremental
+    return None
+
+
+def drop_seen_rows(
+    resource: DltResource, incremental: Incremental, primary_key: list[str] | None
+) -> None:
+    """Turn dlt's deduplication at the last cursor value on for a resource.
+
+    It compares rows as dlt does by default: by the primary key of the load, else by
+    the one of the resource, else by the whole row.
+    """
+    incremental = incremental.copy()
+    key = primary_key or (resource._hints or {}).get("primary_key")
+    incremental.set_deduplication_key(key, from_hints=False)
+    resource.apply_hints(incremental=incremental)

@@ -292,6 +292,16 @@ def test_high_precision_decimal_stays_text(smartsheet_client):
     }
 
 
+def test_large_integer_decimal_stays_text(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "ID", "TEXT_NUMBER"))
+    _insert([{"ID": Decimal("12345678901234567")}], _table())
+
+    _, rows = smartsheet_client.instances[-1].Sheets.add_calls[0]
+    assert {cell.column_id: cell.value for cell in rows[0].cells} == {
+        11: "12345678901234567"
+    }
+
+
 def test_datetime_value_for_text_column_is_isoformatted(smartsheet_client):
     smartsheet_client.sheet = _sheet(_column(11, "When", "TEXT_NUMBER"))
     _insert(

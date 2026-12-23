@@ -209,9 +209,7 @@ class MaskingEngine:
             return "*" * len(phone_str)
 
         # Keep country code and area code, mask the rest
-        if len(phone_str) >= 10:
-            return phone_str[:3] + "-***-****"
-        return phone_str
+        return phone_str[:3] + "-***-****"
 
     def _mask_credit_card(self, value: Any) -> Any:
         if value is None or not value:
@@ -637,8 +635,8 @@ def _source_kind(pa: Any, source_type: Any) -> Any:
     That is the inferred type, decoded from a dictionary, for the kinds
     `_inferred_alike` names, and the column's own type for the others, which
     `_masked_column` keeps as it is, dictionary included. A mask that rebuilds
-    one of those others infers its type instead, so a later batch it gives
-    another type fails the run. A duration takes `string`, the interval text it
+    one of those others can give it a type of its own, and a later batch of
+    that type fails the run. A duration takes `string`, the interval text it
     loads as unmasked; the masks that apply to it are typed by
     `_fixed_output_type` before this is asked.
     """
@@ -664,9 +662,10 @@ def _masked_array(pa: Any, values: list, original_type: Any) -> Any:
     """Build the Arrow array for a column's masked values.
 
     The type is inferred from what the masks return, and a NaN reads as NULL.
-    Two cases use the column's own type, decoded from a dictionary, instead:
-    integers from a `uint64` column, whose upper half `int64` cannot hold, and
-    timestamps, whose unit and time zone inference would not keep.
+    Three cases use the column's own type, decoded from a dictionary, instead:
+    integers from a `uint64` column, whose upper half `int64` cannot hold,
+    timestamps, whose unit and time zone inference would not keep, and decimals,
+    whose precision inference would take from the longest value of each batch.
     """
     own_type = original_type
     if pa.types.is_dictionary(own_type):
@@ -678,7 +677,10 @@ def _masked_array(pa: Any, values: list, original_type: Any) -> Any:
     ):
         return pa.array(values, type=own_type, from_pandas=True)
     masked = pa.array(values, from_pandas=True)
-    if pa.types.is_timestamp(masked.type) and pa.types.is_timestamp(own_type):
+    if any(
+        same_kind(masked.type) and same_kind(own_type)
+        for same_kind in (pa.types.is_timestamp, pa.types.is_decimal)
+    ):
         return pa.array(values, type=own_type, from_pandas=True)
     return masked
 

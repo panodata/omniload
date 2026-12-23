@@ -440,6 +440,32 @@ def test_remote_destination_writes_native_parquet(remote_filesystem):
     assert {row["symbol"] for row in rows} >= {"A", "AA", "AAOI"}
 
 
+@pytest.mark.parametrize("remote_filesystem", DESTINATION_BACKENDS, indirect=True)
+def test_merge_with_full_refresh_replaces_the_rows(remote_filesystem, tmp_path):
+    """A bucket has no merge strategy, but a full refresh drops the table first, so a
+    second run leaves each row there once, with its new value."""
+    source = tmp_path / "source.db"
+    prefix = "merge-full-refresh"
+    for name in ("before", "after"):
+        with closing(sqlite3.connect(source)) as conn, conn:
+            conn.execute("DROP TABLE IF EXISTS widgets")
+            conn.execute("CREATE TABLE widgets (id INTEGER PRIMARY KEY, name TEXT)")
+            conn.executemany("INSERT INTO widgets VALUES (?, ?)", [(1, name), (2, "x")])
+        run_ingest(
+            source_uri=f"sqlite:///{source}",
+            dest_uri=remote_filesystem.destination_uri,
+            source_table="main.widgets",
+            dest_table=remote_filesystem.destination_table(prefix, "widgets"),
+            incremental_strategy="merge",
+            primary_key=["id"],
+            full_refresh=True,
+            loader_file_format="parquet",
+            progress="log",
+        )
+        rows = parquet_rows(remote_filesystem.objects(f"{prefix}/widgets"))
+        assert sorted((row["id"], row["name"]) for row in rows) == [(1, name), (2, "x")]
+
+
 def test_s3_to_azure_round_trip(s3_emulator, azure_emulator):
     """Rows read from S3 can be written to Azure without a local staging source."""
     source_key = "round-trip/create_replace.csv"

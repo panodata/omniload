@@ -120,7 +120,10 @@ def _as_bool(value: Any, column_title: str) -> bool:
 def _decimal_value(value: Decimal) -> int | float | str:
     """Use a number when the Decimal round-trips exactly, else keep its text."""
     if value == value.to_integral_value():
-        return int(value)
+        # Smartsheet numbers are exact only within +/- 2^53.
+        if abs(value) <= 9007199254740992:
+            return int(value)
+        return str(value)
     as_float = float(value)
     if Decimal(str(as_float)) == value:
         return as_float

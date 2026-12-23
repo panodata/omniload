@@ -10,6 +10,16 @@ class IndeedSource:
     def handles_incrementality(self) -> bool:
         return True
 
+    def declared_merge_key_resource(self, uri: str, table: str) -> str | None:
+        """Return the selected resource that merges on a source-declared merge key."""
+        if table in ("campaign_stats", "traffic_stats"):
+            return table
+        return None
+
+    def merge_key_equals_primary_key(self, uri: str, table: str) -> bool:
+        """Return whether the merge key of the selected resource is its primary key."""
+        return table == "campaign_stats"
+
     def dlt_source(self, uri: str, table: str, **kwargs):
         parsed_uri = urlparse(uri)
         params = parse_qs(parsed_uri.query)
