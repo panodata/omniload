@@ -1,0 +1,47 @@
+{
+  "name": "omniload",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:4": {
+      "moby": false
+    }
+  },
+  "containerEnv": {
+    "OMNILOAD_TEST_TURSODB": "/usr/local/bin/tursodb",
+    "TZ": "Europe/Berlin",
+    "UV_LINK_MODE": "copy",
+    "UV_NO_SYNC": "1",
+    "UV_PROJECT_ENVIRONMENT": "/home/vscode/omniload-venv",
+    "VIRTUAL_ENV": "/home/vscode/omniload-venv"
+  },
+  "mounts": [
+    {
+      "source": "omniload-venv-${devcontainerId}",
+      "target": "/home/vscode/omniload-venv",
+      "type": "volume"
+    }
+  ],
+  "remoteEnv": {
+    "PATH": "/home/vscode/omniload-venv/bin:${containerEnv:PATH}"
+  },
+  "postCreateCommand": "sudo mkdir -p /home/vscode/omniload-venv && sudo chown vscode:vscode /home/vscode/omniload-venv && uv venv --clear --python 3.14 --seed /home/vscode/omniload-venv && uv pip install --python /home/vscode/omniload-venv/bin/python --upgrade --editable='.[full,develop,test]'",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "charliermarsh.ruff",
+        "ms-python.python"
+      ],
+      "settings": {
+        "python.defaultInterpreterPath": "/home/vscode/omniload-venv/bin/python",
+        "python.testing.pytestEnabled": true,
+        "python.testing.pytestArgs": [
+          "tests",
+          "-m",
+          "not integration"
+        ]
+      }
+    }
+  }
+}

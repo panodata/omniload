@@ -21,6 +21,11 @@ uv pip install --upgrade --editable='.[full,develop,test]'
 For core-only work, `.[develop,test]` is enough. Add a connector extra when
 you touch it, for example `.[develop,test,oracle]`.
 
+To skip the manual setup, open the repository in the provided
+{ref}`Development Container <development-containers>`. It includes the Python
+environment, system libraries, ODBC drivers, `tursodb`, and Docker for the
+test suite.
+
 ## Checks
 
 Use the `poe` tasks instead of ad-hoc commands:
@@ -61,5 +66,11 @@ docker run --rm -it local/omniload version
 ```
 
 See the [contributors](../contributors.md) page for the people behind omniload.
+
+```{toctree}
+:maxdepth: 1
+:hidden:
+devcontainer
+```
 
 [Issues]: https://github.com/panodata/omniload/issues

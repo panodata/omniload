@@ -4,6 +4,9 @@
 
 ### Added
 
+- **Development:** Added a Development Containers configuration under
+  `.devcontainer/` with the Python toolchain, ODBC drivers, `tursodb`, and
+  Docker-in-Docker, plus a workflow that builds and tests it on GitHub Actions.
 - **Documentation:** Added LLM-friendly documentation output with
   [sphinx-llm](https://github.com/NVIDIA/sphinx-llm), including Markdown versions
   of pages and `llms.txt` and `llms-full.txt` indexes.
