@@ -8,6 +8,14 @@
   [sphinx-llm](https://github.com/NVIDIA/sphinx-llm), including Markdown versions
   of pages and `llms.txt` and `llms-full.txt` indexes.
 
+### Fixed
+
+- **DuckDB:** Fixed decimals of more than about 15 digits loading as other numbers from
+  a DuckDB or MotherDuck table, such as `0.1` in a `DECIMAL(38, 18)` as
+  `0.100000000000000006`. To repair a table loaded before, load it again. If such a
+  column is the `--incremental-key`, run once with `--full-refresh`: the stored cursor
+  is rounded too, and the next load can leave out rows.
+
 ## 2026/12/22 v0.28.0
 
 ### Added
