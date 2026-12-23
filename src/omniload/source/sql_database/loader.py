@@ -273,12 +273,14 @@ class ExactDecimalRows(ItemTransform[Any, Dict[str, Any]]):
         if column.fits(rows):
             return
         numbers = [self._as_read_by_dlt(row[name]) for row in rows]
+        # Refuses a number before Arrow gets it, which can crash on one like `1e-100000000`.
+        fitted = [column.fit(number) for number in numbers]
         if column.loads_exactly(numbers):
             return
-        for row, number in zip(rows, numbers):
+        for row, number, exact in zip(rows, numbers, fitted):
             # A number that loads exactly stays as it is written, which `scd2` compares.
             if isinstance(number, Decimal) and not column.loads_exactly([number]):
-                row[name] = column.fit(number)
+                row[name] = exact
 
     @staticmethod
     def _as_read_by_dlt(value: Any) -> Any:
