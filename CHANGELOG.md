@@ -12,9 +12,10 @@
 
 - **DuckDB:** Fixed decimals of more than about 15 digits loading as other numbers from
   a DuckDB or MotherDuck table, such as `0.1` in a `DECIMAL(38, 18)` as
-  `0.100000000000000006`. To repair a table loaded before, load it again. If such a
-  column is the `--incremental-key`, run once with `--full-refresh`: the stored cursor
-  is rounded too, and the next load can leave out rows.
+  `0.100000000000000006`. To repair a table loaded before, run once with
+  `--full-refresh`. Without it, the next incremental load can add the newest rows a
+  second time with `append`, and leaves out rows if the `--incremental-key` is such a
+  column and its stored value was rounded up.
 
 ## 2026/12/22 v0.28.0
 

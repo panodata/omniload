@@ -5,7 +5,7 @@ import pytest
 import sqlalchemy as sa
 
 from omniload import run_ingest
-from omniload.core.router import SqlSourceRouter
+from omniload.core import router
 
 LARGE = "1234567890123456789012345678.1234567890"
 
@@ -120,7 +120,16 @@ def test_a_retyped_or_masked_decimal_starts_from_the_exact_one(
 
 
 @pytest.mark.parametrize("backend", ["pyarrow", "sqlalchemy"])
-@pytest.mark.parametrize("table", ["main.input", "query:SELECT * FROM input"])
+@pytest.mark.parametrize(
+    "table",
+    [
+        "main.input",
+        "query:SELECT * FROM input",
+        # The first run binds a date, which is no number.
+        "query:SELECT * FROM input WHERE amount >= coalesce("
+        "try_cast(CAST(:interval_start AS VARCHAR) AS DECIMAL(20, 0)), 0)",
+    ],
+)
 def test_a_decimal_cursor_resumes_at_the_exact_number(insert, load, backend, table):
     options = {
         "sql_backend": backend,
@@ -134,6 +143,24 @@ def test_a_decimal_cursor_resumes_at_the_exact_number(insert, load, backend, tab
     assert [value.split(".")[0] for value in load(table, **options)] == first
     insert(second)
     assert [value.split(".")[0] for value in load(table, **options)] == first + second
+
+
+@pytest.mark.parametrize("backend", ["pyarrow", "sqlalchemy"])
+def test_a_number_that_was_right_before_does_not_repeat_its_row(
+    insert, load, monkeypatch, backend
+):
+    """dlt tells the newest rows apart by their text, stored by the earlier load."""
+    options = {
+        "sql_backend": backend,
+        "incremental_key": "id",
+        "incremental_strategy": "append",
+    }
+    insert(["1.5", "0"])
+    with monkeypatch.context() as earlier:
+        earlier.setattr(router, "_duckdb_engine_adapter", lambda engine: engine)
+        load(**options)
+    insert(["-0.0000001200"])
+    assert load(**options) == ["1.5000000000", "0.0000000000", "-0.0000001200"]
 
 
 def test_a_query_loads_exactly(insert, load):
@@ -160,8 +187,10 @@ def test_a_text_that_does_not_fit_a_decimal_still_fails_the_read(insert, load):
 )
 def test_the_dialect_of_duckdb_is_told_of_its_decimals(uri, exact):
     built = {}
-    router = SqlSourceRouter(table_builder=lambda **kwargs: built.update(kwargs) or sa)
-    router.dlt_source(uri, "main.input")
+    source = router.SqlSourceRouter(
+        table_builder=lambda **kwargs: built.update(kwargs) or sa
+    )
+    source.dlt_source(uri, "main.input")
     adapter = built["engine_adapter_callback"]
     if exact is None:
         assert adapter is None
