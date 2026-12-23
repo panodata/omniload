@@ -10,6 +10,9 @@
 - **Documentation:** Added LLM-friendly documentation output with
   [sphinx-llm](https://github.com/NVIDIA/sphinx-llm), including Markdown versions
   of pages and `llms.txt` and `llms-full.txt` indexes.
+- **Smartsheet:** Added an append-only Smartsheet destination that writes
+  into an existing sheet, matching columns by title and refusing missing
+  columns and unsupported column types.
 
 ## 2026/12/22 v0.28.0
 

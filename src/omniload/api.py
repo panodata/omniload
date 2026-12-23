@@ -171,6 +171,13 @@ def _is_merge(disposition) -> bool:
     return disposition == "merge"
 
 
+def _is_replace(disposition) -> bool:
+    """Return whether a static write disposition, string or dict, is a replace."""
+    if isinstance(disposition, dict):
+        return disposition.get("disposition") == "replace"
+    return disposition == "replace"
+
+
 def _first_merging_resource(dlt_source, run_disposition) -> str | None:
     """Return the name of the first selected resource that would load with merge.
 
@@ -190,6 +197,21 @@ def _first_merging_resource(dlt_source, run_disposition) -> str | None:
     def check(res) -> None:
         disposition = run_disposition or getattr(res, "write_disposition", None)
         if callable(disposition) or _is_merge(disposition):
+            found.append(getattr(res, "name", repr(res)))
+
+    resource.for_each(dlt_source, check)
+    return found[0] if found else None
+
+
+def _first_replacing_resource(dlt_source, run_disposition) -> str | None:
+    """Return the name of the first selected resource that would replace."""
+    import omniload.core.resource as resource
+
+    found: list[str] = []
+
+    def check(res) -> None:
+        disposition = run_disposition or getattr(res, "write_disposition", None)
+        if _is_replace(disposition):
             found.append(getattr(res, "name", repr(res)))
 
     resource.for_each(dlt_source, check)
@@ -1068,6 +1090,7 @@ def _assemble_and_run(
         if strategies:
             write_disposition = {"disposition": "merge", "strategy": strategies[0]}
 
+    supports_replace = getattr(destination, "supports_replace", lambda: True)()
     supports_merge = getattr(destination, "supports_merge", lambda: True)()
     replaces_by_primary_key = getattr(
         destination, "replaces_by_primary_key", lambda: False
@@ -1084,6 +1107,8 @@ def _assemble_and_run(
                 f"'--primary-key' selects for the '{factory.source_scheme}' source"
             )
             fixes.append("omit '--primary-key'")
+        if not supports_replace:
+            fixes = [fix.replace(" or 'replace'", "") for fix in fixes]
         raise ValidationError(
             f"The '{factory.destination_scheme}' destination cannot load with a merge "
             f"write disposition, which {' and '.join(causes)}. To load, "
@@ -1094,6 +1119,14 @@ def _assemble_and_run(
         """Return whether dlt's destination client drops tables for ``--full-refresh``."""
         client_class = getattr(pipeline.destination, "client_class", None)
         return callable(getattr(client_class, "drop_tables", None))
+
+    if not supports_replace and _is_replace(write_disposition):
+        # Known from the request alone, so `--dry-run` reports it too. Dispositions a
+        # source sets on its own resources are checked once they exist, below.
+        raise ValidationError(
+            f"The '{factory.destination_scheme}' destination cannot load with a "
+            "replace write disposition. To load, use '--incremental-strategy append'."
+        )
 
     # dlt checks a named merge strategy against the destination only at the load step,
     # and a destination with no merge strategy for the table is not refused at all:
@@ -1547,7 +1580,30 @@ def _assemble_and_run(
                     "itself and does not take '--incremental-strategy', so this "
                     "table cannot load into this destination."
                     if owns_disposition
-                    else "Use '--incremental-strategy append' or 'replace'."
+                    else (
+                        "Use '--incremental-strategy append'."
+                        if not supports_replace
+                        else "Use '--incremental-strategy append' or 'replace'."
+                    )
+                )
+            )
+
+    if not supports_replace:
+        replacing = _first_replacing_resource(dlt_source, write_disposition)
+        if replacing is not None:
+            owns_disposition = (
+                source.handles_incrementality()
+                and not getattr(source, "honours_run_disposition", lambda: False)()
+            )
+            raise ValidationError(
+                f"The '{factory.destination_scheme}' destination cannot load with a "
+                f"replace write disposition, which resource '{replacing}' would use. "
+                + (
+                    f"The '{factory.source_scheme}' source sets that disposition "
+                    "itself and does not take '--incremental-strategy', so this "
+                    "table cannot load into this destination."
+                    if owns_disposition
+                    else "Use '--incremental-strategy append'."
                 )
             )
 

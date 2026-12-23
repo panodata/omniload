@@ -4,7 +4,7 @@
 
 [Smartsheet](https://www.smartsheet.com/) is a software as a service (SaaS) offering for collaboration and work management.
 
-omniload supports Smartsheet as a source.
+omniload supports Smartsheet as a source and destination.
 
 ## URI format
 
@@ -18,7 +18,7 @@ URI parameters:
 
 - `access_token`: Your Smartsheet API access token.
 
-The URI is used to connect to the Smartsheet API for extracting data. You can generate an access token in Smartsheet by navigating to Account > Personal Settings > API Access.
+The URI is used to connect to the Smartsheet API for reading and writing data. You can generate an access token in Smartsheet by navigating to Account > Personal Settings > API Access.
 
 ## Setting up a Smartsheet Integration
 
@@ -46,5 +46,40 @@ omniload ingest \
 The result of this command will be a `my_sheet_data` table containing data from your Smartsheet in the `smartsheet_data.duckdb` database.
 
 :::{caution}
-Smartsheet integration does not currently support incremental loading. Every time you run the command, the entire sheet will be copied from Smartsheet to the destination. This can be slow for large sheets. 
+As a source, Smartsheet does not support incremental loading. Every time you run the command, the entire sheet will be copied from Smartsheet to the destination. This can be slow for large sheets.
+:::
+
+## Using Smartsheet as a destination
+
+The destination appends rows to an existing sheet. `--dest-table` is the
+target sheet ID. The sheet's columns must already exist: the destination
+matches input columns to column titles and refuses a column the sheet does
+not have.
+
+Only `append` is supported. Pass `--incremental-strategy append`; `replace`,
+the merge strategies, and `--full-refresh` are refused before loading.
+
+```sh
+omniload ingest \
+    --source-uri 'csv:///path/to/tasks.csv' \
+    --source-table 'tasks' \
+    --dest-uri 'smartsheet://?access_token=<access_token>' \
+    --dest-table '1234567890123456' \
+    --incremental-strategy append
+```
+
+Values are converted using the destination column's Smartsheet type. Whole
+numbers outside Smartsheet's numeric range of -9007199254740992 to
+9007199254740992 are written as text. Values that cannot be represented, and
+`MULTI_CONTACT_LIST` and `MULTI_PICKLIST` columns, are refused before their
+batch is written.
+
+:::{caution}
+`append` adds rows on every run. Sources that default to `append`, such as
+`csv://`, will add duplicate rows when you run the same load twice.
+
+A load writes one batch at a time. If a later batch fails validation, earlier
+batches stay in the sheet, and a corrected rerun can add them again. Sources
+that set their own `replace` disposition and ignore `--incremental-strategy`
+cannot load into a sheet yet.
 :::

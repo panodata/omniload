@@ -66,6 +66,11 @@ class DestinationProtocol(Protocol):
     refuses a run whose effective disposition merges, before loading. An absent
     method means merge is supported.
 
+    A destination that cannot load with the ``replace`` write disposition may
+    likewise define ``supports_replace() -> bool`` and return ``False``; the
+    ingest API then refuses a run whose effective disposition replaces, before
+    loading. An absent method means replace is supported.
+
     A destination that declares no merge strategies to dlt, but replaces rows by
     primary key in a merge, may define ``replaces_by_primary_key() -> bool`` and
     return ``True``. The ingest API then allows a source-declared merge key that
