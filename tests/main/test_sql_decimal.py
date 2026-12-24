@@ -254,9 +254,9 @@ def test_a_float_that_is_no_number_stays_null_without_whole_digits(load_rows, lo
 
 def test_a_float_makes_a_column_of_floats(load_rows, loaded):
     """dlt takes the type of a new column from its first value."""
-    values = [0.1 + 0.2, Decimal("1.5")]
+    values = [5e-48, Decimal("1.5")]
     load_rows([[{"id": id, "amount": value} for id, value in enumerate(values)]])
-    assert loaded() == ["0.30000000000000004", "1.5"]
+    assert loaded() == ["5e-48", "1.5"]
 
 
 @pytest.mark.parametrize("odd, tries", [("n/a", 0), (f"1.5{'0' * 60}", 2)])
