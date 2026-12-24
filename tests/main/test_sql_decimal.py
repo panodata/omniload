@@ -265,21 +265,21 @@ def test_the_first_value_makes_the_type_of_a_column(load_rows, loaded, first, lo
     assert loaded() == [str(first).lower(), long]
 
 
-def test_a_column_of_its_own_can_have_another_type(load_rows, tmp_path):
+@pytest.mark.parametrize(
+    "hint",
+    [{"data_type": "decimal", "precision": 38, "scale": 1}, {"data_type": "text"}],
+)
+def test_a_column_of_its_own_can_have_another_type(load_rows, tmp_path, hint):
     """The number fits this type, and not the `DECIMAL(38, 9)` that dlt chooses."""
     number = Decimal("6722340452780759740568693517716367.5")
     columns = {
         "Total Amount": {"data_type": "bigint"},
-        "Total Amount__v_decimal": {
-            "data_type": "decimal",
-            "precision": 38,
-            "scale": 1,
-        },
+        "Total Amount__v_decimal": hint,
     }
     load_rows([[{"Total Amount": number}]], columns=columns)
     with duckdb.connect(f"{tmp_path}/dest.db") as conn:
-        rows = conn.execute("SELECT total_amount__v_decimal FROM output").fetchall()
-    assert rows == [(number,)]
+        rows = conn.execute("SELECT total_amount__v_decimal::VARCHAR FROM output")
+        assert rows.fetchall() == [(str(number),)]
 
 
 def test_a_text_that_dlt_reads_as_a_time_makes_no_column_of_texts(load_rows):

@@ -257,7 +257,7 @@ class ExactDecimalRows(ItemTransform[Any, Dict[str, Any]]):
     def __init__(self) -> None:
         # Not that of `ItemTransform`, which takes a function to call.
         BaseItemTransform.__init__(self)
-        self._types: Dict[str, Any] = {}
+        self._types: Dict[str, Optional[Any]] = {}
         self._first_types: Dict[str, str] = {}
 
     def __call__(self, item: Any, meta: Any = None) -> Any:
@@ -280,7 +280,10 @@ class ExactDecimalRows(ItemTransform[Any, Dict[str, Any]]):
             return
         if name not in self._types:
             self._types[name] = self._arrow_type(name, is_decimal)
-        column = DecimalColumn(name, name, self._types[name])
+        arrow_type = self._types[name]
+        if arrow_type is None:
+            return
+        column = DecimalColumn(name, name, arrow_type)
         if column.all_fit(values):
             return
         numbers = [
@@ -353,13 +356,15 @@ class ExactDecimalRows(ItemTransform[Any, Dict[str, Any]]):
         column = normalize_identifier(schema, schema.naming, name)
         return table["columns"].get(column, {})
 
-    def _arrow_type(self, name: str, is_decimal: bool) -> Any:
-        """The type that the decimals of a column have in the Parquet file."""
+    def _arrow_type(self, name: str, is_decimal: bool) -> Optional[Any]:
+        """The type of the decimals in the Parquet file, or None if they load as another."""
         from dlt.common.libs.pyarrow import get_py_arrow_datatype
 
         # The second one is how dlt names the column that it adds.
         column = name if is_decimal else f"{name}__v_decimal"
         hint: Any = {"data_type": "decimal", **self._hint(column)}
+        if hint["data_type"] not in ("decimal", "wei"):
+            return None
         return get_py_arrow_datatype(hint, self._capabilities, "UTC")
 
     @cached_property
