@@ -4,12 +4,43 @@
 
 ### Added
 
+- **Development:** Added a Development Containers configuration under
+  `.devcontainer/` with the Python toolchain, ODBC drivers, `tursodb`, and
+  Docker-in-Docker, plus a workflow that builds and tests it on GitHub Actions.
 - **Documentation:** Added LLM-friendly documentation output with
   [sphinx-llm](https://github.com/NVIDIA/sphinx-llm), including Markdown versions
   of pages and `llms.txt` and `llms-full.txt` indexes.
+- **Quality:** Added a reduced database matrix for the integration tests, selected
+  with `OMNILOAD_TEST_MATRIX=reduced` and used on pull requests. It pairs every
+  database with DuckDB only.
 
 ### Fixed
 
+- **Core:** Fixed a second load keeping old values at the newest date or time already
+  loaded, in Google Ads reports with a merging strategy such as `merge` or
+  `delete+insert`, ISOC Pulse, Frankfurter `exchange_rates`, and InfluxDB with
+  `--primary-key`. To repair earlier rows, load them again with `--interval-start` and
+  `--interval-end`; InfluxDB excludes the end. In plain files in a bucket, with
+  `append`, or with `--yield-limit`, changed values can still be left out. The first
+  Google Ads load with `append` into a table loaded with a merging strategy adds the
+  newest day a second time.
+
+### Fixed
+
+- **SQL:** Fixed large and long numbers loading as other numbers with
+  `--sql-backend arrow_odbc`, from columns without a declared precision, such as a
+  PostgreSQL `NUMERIC`, and from text loaded as `decimal`. A number that needs more
+  digits than its type has now fails the read, naming the column and how to load it
+  as text, as with `pyarrow`. A `NUMERIC` with more than 38 declared decimals, loaded
+  as `text` or `double`, no longer gets another value.
+
+### Fixed
+
+- **DuckDB:** Fixed decimals of more than about 15 digits loading as other numbers from
+  a DuckDB or MotherDuck table, such as `0.1` in a `DECIMAL(38, 18)` as
+  `0.100000000000000006`. To repair a table loaded incrementally before, run once with
+  `--full-refresh`. Without it, incremental loads can add rows a second time, and can
+  leave out new rows if the `--incremental-key` is such a column.
 - **SQL:** Fixed numbers with many decimals loading as other numbers with
   `--sql-backend sqlalchemy` and from `query:` sources, for destinations that load from
   Parquet files. A number that needs more digits than its type has now fails the read,

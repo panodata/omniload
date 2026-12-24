@@ -42,8 +42,10 @@ from omniload.source.sql_database.psqlodbc import (
     as_text,
     declared_type,
     declared_types,
+    fits_decimal,
     is_exact_number,
     parse_date,
+    without_extra_zeros,
 )
 
 BACKEND_NAME = "adbcbridge"
@@ -211,16 +213,13 @@ def _parse_unsized_number(array: pa.Array) -> pa.Array:
     """
     scale = DEFAULT_NUMERIC_SCALE
     whole = DEFAULT_NUMERIC_PRECISION - scale
-    fits = pc.match_substring_regex(  # ty: ignore[missing-attribute]
-        array, rf"^-?\d{{1,{whole}}}(\.\d{{1,{scale}}}0*)?$"
-    )
+    fits = fits_decimal(array, DEFAULT_NUMERIC_PRECISION, scale)
     if pc.all(fits).as_py() is False:  # ty: ignore[missing-attribute]
         misfit = array.filter(pc.invert(fits))[0].as_py()  # ty: ignore[missing-attribute]
         raise pa.ArrowInvalid(
             f"'{misfit[:50]}' does not fit a decimal with {whole} digits before the "
             f"point and {scale} after it"
         )
-    array = pc.replace_substring_regex(  # ty: ignore[missing-attribute]
-        array, rf"(\.\d{{{scale}}})0+$", r"\1"
+    return without_extra_zeros(array, scale).cast(
+        pa.decimal128(DEFAULT_NUMERIC_PRECISION, scale)
     )
-    return array.cast(pa.decimal128(DEFAULT_NUMERIC_PRECISION, scale))

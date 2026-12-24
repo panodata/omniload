@@ -68,6 +68,8 @@ class DecimalColumn:
     index: Any
     name: str
     arrow_type: Any
+    #: The backend that loads the column as text.
+    text_backend: str = "sqlalchemy"
 
     @property
     def whole_digits(self) -> int:
@@ -148,7 +150,7 @@ class DecimalColumn:
             f"digits before the decimal point and {decimals} after it, and its type "
             f"{self.arrow_type} has room for {self.whole_digits} and "
             f"{self.arrow_type.scale}. Load the column as text, with "
-            f"'--sql-backend sqlalchemy --columns {self.name}:text', and with "
+            f"'--sql-backend {self.text_backend} --columns {self.name}:text', and with "
             "'--full-refresh' if the destination table exists."
         )
 
