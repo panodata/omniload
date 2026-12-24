@@ -35,7 +35,9 @@ def boolean_option(uri: str, name: str, *, default: bool, side: str) -> bool:
         )
     key, value = given[0]
     if key != name:
-        raise ValidationError(f"The {side} URI's {key!r} must be written '{name}'.")
+        raise ValidationError(
+            f"The {side} URI must write '{name}' in lower case and without spaces."
+        )
     if value.lower() in TRUE_VALUES:
         return True
     if value.lower() in FALSE_VALUES:

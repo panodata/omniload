@@ -84,13 +84,23 @@ def test_a_repeated_option_is_refused(query):
         )
 
 
+# The last one can be the rest of a password, so the message shows no name as written.
 @pytest.mark.parametrize(
-    ("query", "shown"),
-    [("SSL=true", "'SSL'"), ("%20ssl=true", "' ssl'"), ("ssl%20=true", "'ssl '")],
+    "uri",
+    [
+        "db://h?SSL=true",
+        "db://h?%20ssl=true",
+        "db://h?ssl%20=true",
+        "db://u:1? SsL =p@h",
+    ],
 )
-def test_a_name_in_another_case_or_with_spaces_is_refused(query, shown):
-    with pytest.raises(ValidationError, match=f"{shown} must be written 'ssl'"):
-        boolean_option(f"db://h?{query}", "ssl", default=False, side="source")
+def test_a_name_in_another_case_or_with_spaces_is_refused(uri):
+    with pytest.raises(ValidationError) as excinfo:
+        boolean_option(uri, "ssl", default=False, side="source")
+
+    assert str(excinfo.value) == (
+        "The source URI must write 'ssl' in lower case and without spaces."
+    )
 
 
 @pytest.mark.parametrize(
