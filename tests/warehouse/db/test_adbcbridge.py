@@ -6,59 +6,52 @@ found by its registered name ``PostgreSQL Unicode``, or by the path in
 ``OMNILOAD_ODBC_DRIVER_POSTGRESQL``.
 """
 
-import os
-import shutil
-import subprocess
+import contextlib
+import datetime as dt
+import socket
+import struct
+import threading
+import time
+from decimal import Decimal
 
 import pytest
 import sqlalchemy
 
 from omniload import run_ingest
+from omniload.source.sql_database.odbc import odbc_uri_from_url
 from tests.util import invoke_ingest_command
 from tests.util.common import get_random_string
 from tests.util.db import get_query_result
+from tests.util.odbc import (
+    cratedb_with_both_ports,
+    duckdb_uri,
+    mssql_uri,
+    needs_mssql,
+    needs_psqlodbc,
+    postgresql_database,
+    postgresql_uri,
+)
 from tests.warehouse.manager import registry
-
-CRATEDB_IMAGE = "docker.io/crate/crate:5.10.11"
 
 pytestmark = pytest.mark.odbc
 
 
-def _registered_odbc_drivers() -> set[str]:
-    odbcinst = shutil.which("odbcinst")
-    if not odbcinst:
-        return set()
-    out = subprocess.run(  # noqa: S603
-        [odbcinst, "-q", "-d"], capture_output=True, text=True, check=False
-    ).stdout
-    return {line.strip("[]") for line in out.splitlines() if line.startswith("[")}
+@pytest.fixture(scope="module", autouse=True)
+def _no_tls_environment():
+    """The derived string reads libpq's environment, which the host may set.
+
+    So does psycopg2 in the module's database fixture, which is set up after this one.
+    """
+    with pytest.MonkeyPatch.context() as patch:
+        for name in ("PGSSLMODE", "PGSSLROOTCERT", "REQUESTS_CA_BUNDLE"):
+            patch.delenv(name, raising=False)
+        yield
 
 
-def _psqlodbc_available() -> bool:
-    return bool(os.environ.get("OMNILOAD_ODBC_DRIVER_POSTGRESQL")) or (
-        "PostgreSQL Unicode" in _registered_odbc_drivers()
-    )
-
-
-def _msodbcsql_available() -> bool:
-    return bool(os.environ.get("OMNILOAD_ODBC_DRIVER_MSSQL")) or (
-        "ODBC Driver 18 for SQL Server" in _registered_odbc_drivers()
-    )
-
-
-needs_psqlodbc = pytest.mark.skipif(
-    not _psqlodbc_available(), reason="psqlodbc is not installed"
-)
-
-
-def _postgresql_uri() -> str:
-    assert registry.postgresql is not None
-    return registry.postgresql.start()
-
-
-def _duckdb_uri() -> str:
-    assert registry.duckdb_destination is not None
-    return registry.duckdb_destination.start()
+@pytest.fixture(scope="module")
+def postgresql():
+    with postgresql_database() as uri:
+        yield uri
 
 
 def _sample_table(engine, schema):
@@ -95,32 +88,177 @@ def _rows(uri, query):
     return get_query_result(uri, query)
 
 
+#: The end of a user name and a password, with what a connection string has to quote
+#: or must not. psqlodbc URL-decodes a password outside braces (`p%41+q`).
+CREDENTIALS = [
+    ("", "p}q"),
+    ("", "{pq}"),
+    ("", "{pq"),
+    ("", "a};b"),
+    ("", "p;q"),
+    ("", " pq "),
+    ("", "p%41+q"),
+    ("}", "plain"),
+]
+
+
+def _connects(
+    source_uri: str, username: str, password: str, database: str | None = None
+) -> None:
+    url = sqlalchemy.make_url(source_uri).set(username=username, password=password)
+    _select_one(url.set(database=database) if database else url)
+
+
+def _select_one(url: sqlalchemy.URL) -> None:
+    import adbcbridge
+
+    with adbcbridge.connect(uri=odbc_uri_from_url(url), autocommit=True) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1")
+            assert cur.fetchone() == (1,)
+
+
+#: What a client sends first to ask for TLS, in place of its user name.
+SSL_REQUEST = 80877103
+
+
+def _messages(uri: str) -> list[bool]:
+    """Which messages the driver sends a server without TLS ask for it.
+
+    The server answers a request for TLS with ``N``, as one without it does, and
+    takes the next message. The client sends its user name in plaintext then, unless
+    it insists on TLS and hangs up.
+    """
+    import adbcbridge
+
+    listener = socket.create_server(("127.0.0.1", 0))
+    listener.settimeout(10)
+    received: list[bool] = []
+
+    def accept():
+        with contextlib.suppress(OSError):
+            connection, _ = listener.accept()
+            with connection:
+                connection.settimeout(10)
+                while message := connection.recv(8):
+                    asks = struct.unpack("!ii", message)[1] == SSL_REQUEST
+                    received.append(asks)
+                    if not asks:
+                        return
+                    connection.sendall(b"N")
+
+    thread = threading.Thread(target=accept, daemon=True)
+    thread.start()
+    url = sqlalchemy.make_url(uri.format(port=listener.getsockname()[1]))
+    with contextlib.suppress(Exception):
+        adbcbridge.connect(uri=odbc_uri_from_url(url), autocommit=True)
+    thread.join(20)
+    listener.close()
+    assert not thread.is_alive()
+    return received
+
+
 @needs_psqlodbc
-@pytest.mark.parametrize("dest", [registry.duckdb_destination], ids=["duckdb"])
-def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(dest, tmp_path):
-    """Differential: the ODBC route yields what the SQLAlchemy/Arrow route yields."""
-    source_uri = _postgresql_uri()
-    dest_uri = dest.start()
-    schema = f"adbcbridge_diff_{get_random_string(5)}"
+@pytest.mark.parametrize(
+    ("uri", "pgsslmode", "messages"),
+    [
+        ("postgresql://u:p@127.0.0.1:{port}/d", None, [True, False]),
+        ("postgresql://u:p@127.0.0.1:{port}/d?sslmode=disable", None, [False]),
+        ("postgresql://u:p@127.0.0.1:{port}/d", "require", [True]),
+        (
+            "postgresql://u:p@127.0.0.1:{port}/d?sslmode=prefer",
+            "require",
+            [True, False],
+        ),
+        ("crate://u@127.0.0.1:{port}/", None, [True, False]),
+        ("crate://u@127.0.0.1:{port}/?ssl=true", None, [True]),
+        ("crate://u@127.0.0.1:{port}/?sslmode=verify-full", None, [True]),
+        # The dialect takes it as HTTPS, without falling back to HTTP.
+        ("crate://u@127.0.0.1:{port}/?sslmode=prefer", None, [True]),
+        # psqlodbc before 18.00.0007 reads a mode in another case as `disable`.
+        ("postgresql://u:p@127.0.0.1:{port}/d?sslmode=Require", None, [True]),
+        ("postgresql://u:p@127.0.0.1:{port}/d", "Verify-Full", [True]),
+    ],
+)
+def test_the_driver_asks_for_tls_before_it_sends_credentials(
+    monkeypatch, uri, pgsslmode, messages
+):
+    """`True` is a request for TLS, `False` the user name in plaintext."""
+    if pgsslmode:
+        monkeypatch.setenv("PGSSLMODE", pgsslmode)
+    assert _messages(uri) == messages
+
+
+@needs_psqlodbc
+@pytest.mark.parametrize(("suffix", "password"), CREDENTIALS)
+def test_postgresql_takes_credentials_as_they_are(suffix, password):
+    source_uri = postgresql_uri()
+    username = f"adbcbridge_{get_random_string(5)}{suffix}"
     engine = sqlalchemy.create_engine(source_uri)
-    _sample_table(engine, schema)
-    # The adbcBridge pin (0.1.3) exists because psqlodbc rendered `timestamptz`
-    # in the session's zone and an earlier release took that as UTC.  Give every
-    # new session a non-UTC default so that regression is what this test sees;
-    # the `+02:00` instant in the sample row is 13:45:10.123 UTC either way.
-    dbname = sqlalchemy.engine.make_url(source_uri).database
     with engine.begin() as conn:
         conn.exec_driver_sql(
-            f"ALTER DATABASE \"{dbname}\" SET timezone TO 'America/New_York'"
+            f"CREATE ROLE \"{username}\" LOGIN PASSWORD '{password.replace('%', '%%')}'"
         )
-    engine.dispose()
     try:
-        _differential(source_uri, dest_uri, schema, tmp_path)
+        _connects(source_uri, username, password)
     finally:
-        engine = sqlalchemy.create_engine(source_uri)
         with engine.begin() as conn:
-            conn.exec_driver_sql(f'ALTER DATABASE "{dbname}" RESET timezone')
+            conn.exec_driver_sql(f'DROP ROLE "{username}"')
         engine.dispose()
+
+
+@needs_psqlodbc
+def test_postgresql_takes_names_as_they_are():
+    """A user name that ends in braces, and a database name with one."""
+    source_uri = postgresql_uri()
+    name = f"adbcbridge_{get_random_string(5)}"
+    user, database = f"{name}{{a}}", f"{name}}}b"
+    engine = sqlalchemy.create_engine(source_uri, isolation_level="AUTOCOMMIT")
+    with engine.connect() as conn:
+        conn.exec_driver_sql(f"CREATE ROLE \"{user}\" LOGIN PASSWORD 'pw'")
+        conn.exec_driver_sql(f'CREATE DATABASE "{database}" OWNER "{user}"')
+    try:
+        _connects(source_uri, user, "pw", database)
+    finally:
+        with engine.connect() as conn:
+            conn.exec_driver_sql(f'DROP DATABASE "{database}" WITH (FORCE)')
+            conn.exec_driver_sql(f'DROP ROLE "{user}"')
+        engine.dispose()
+
+
+@needs_psqlodbc
+def test_postgresql_host_and_port_in_the_query_string():
+    url = sqlalchemy.make_url(postgresql_uri())
+    # `URL.set` leaves a value given as None as it is.
+    bare = url._replace(host=None, port=None)
+    assert (bare.host, bare.port) == (None, None)
+    _select_one(bare.update_query_dict({"host": str(url.host), "port": str(url.port)}))
+    _select_one(bare.update_query_dict({"host": f"{url.host}:{url.port}"}))
+    # Where the authority names another, the query string wins.
+    elsewhere = url._replace(host="127.0.0.1", port=1)
+    _select_one(
+        elsewhere.update_query_dict({"host": str(url.host), "port": str(url.port)})
+    )
+
+
+@needs_psqlodbc
+@pytest.mark.parametrize("dest", [registry.duckdb_destination], ids=["duckdb"])
+def test_postgresql_reads_the_same_rows_as_the_pyarrow_backend(
+    postgresql, dest, tmp_path
+):
+    """Differential: the ODBC route yields what the SQLAlchemy/Arrow route yields.
+
+    The adbcBridge pin (0.1.3) exists because psqlodbc rendered `timestamptz` in the
+    session's zone and an earlier release took that as UTC. The database's sessions
+    are not in UTC, so that regression is what this test sees; the `+02:00` instant
+    in the sample row is 13:45:10.123 UTC either way.
+    """
+    dest_uri = dest.start()
+    schema = f"adbcbridge_diff_{get_random_string(5)}"
+    engine = sqlalchemy.create_engine(postgresql)
+    _sample_table(engine, schema)
+    engine.dispose()
+    _differential(postgresql, dest_uri, schema, tmp_path)
 
 
 def _differential(source_uri, dest_uri, schema, tmp_path):
@@ -149,10 +287,308 @@ def _differential(source_uri, dest_uri, schema, tmp_path):
     ) == [(1709214310123,)]
 
 
+def _load(source_uri, table, dest_uri, dest_table, backend="adbcbridge", **options):
+    return invoke_ingest_command(
+        source_uri, table, dest_uri, dest_table, sql_backend=backend, **options
+    )
+
+
+@needs_psqlodbc
+def test_postgresql_values_the_driver_changes_load_as_with_the_pyarrow_backend(
+    postgresql,
+):
+    """psqlodbc reads an infinite date as today's, for one, and says nothing."""
+    dest_uri = duckdb_uri()
+    schema = f"adbcbridge_values_{get_random_string(5)}"
+    engine = sqlalchemy.create_engine(postgresql)
+    with engine.begin() as conn:
+        conn.exec_driver_sql(f"CREATE SCHEMA {schema}")
+        conn.exec_driver_sql(f"CREATE DOMAIN {schema}.due AS DATE")
+        conn.exec_driver_sql(
+            f"""
+            CREATE TABLE {schema}.input (
+                id INTEGER PRIMARY KEY,
+                day DATE,
+                due {schema}.due,
+                seen TIMESTAMP,
+                seen_tz TIMESTAMP WITH TIME ZONE,
+                exact NUMERIC,
+                bits BIT(5),
+                counts INTEGER[],
+                prices NUMERIC[],
+                code OID
+            )"""
+        )
+        conn.exec_driver_sql(
+            f"""
+            INSERT INTO {schema}.input VALUES
+              (1, 'infinity', 'infinity', 'infinity', 'infinity', 1.123456789,
+               '10101', '{{1,NULL}}', '{{1.20,NaN}}', 4000000000),
+              (2, '-infinity', '-infinity', '-infinity', '-infinity',
+               -12345678901234567890123456789.123456789, '00000', '{{}}', '{{}}', 0),
+              (3, '0001-01-01', '9999-12-31', '9999-12-31 23:59:59.999999',
+               '1800-01-01 12:00:00.123456+05:30', 1.10000000000000, '00001',
+               '{{{{1,2}},{{3,4}}}}', NULL, 7),
+              (4, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)
+            """
+        )
+    engine.dispose()
+
+    select = (
+        "SELECT id, day, due, seen, epoch_us(seen_tz), exact, bits, counts::VARCHAR,"
+        " prices::VARCHAR, code, typeof(day), typeof(seen), typeof(seen_tz),"
+        " typeof(exact), typeof(bits), typeof(counts), typeof(code)"
+        " FROM {} ORDER BY id"
+    )
+    loaded = {}
+    for backend in ("pyarrow", "adbcbridge"):
+        dest_table = f"{schema}.out_{backend}"
+        result = _load(postgresql, f"{schema}.input", dest_uri, dest_table, backend)
+        assert result.exit_code == 0, result.output
+        loaded[backend] = _rows(dest_uri, select.format(dest_table))
+
+    assert len(loaded["adbcbridge"]) == 4
+    assert loaded["adbcbridge"] == loaded["pyarrow"]
+    assert loaded["adbcbridge"][0][:7] == (
+        1,
+        dt.date.max,
+        dt.date.max,
+        dt.datetime.max,
+        253402300799999999,
+        Decimal("1.123456789"),
+        "10101",
+    )
+
+
+@needs_psqlodbc
+def test_postgresql_timestamps_keep_the_precision_they_declare(postgresql):
+    dest_uri = duckdb_uri()
+    schema = f"adbcbridge_units_{get_random_string(5)}"
+    engine = sqlalchemy.create_engine(postgresql)
+    with engine.begin() as conn:
+        conn.exec_driver_sql(f"CREATE SCHEMA {schema}")
+        conn.exec_driver_sql(
+            f"CREATE TABLE {schema}.input"
+            " (id INTEGER PRIMARY KEY, s TIMESTAMP(0), ms TIMESTAMP(3), us TIMESTAMP(6))"
+        )
+        conn.exec_driver_sql(
+            f"INSERT INTO {schema}.input VALUES"
+            " (1, '2024-02-29 13:45:10', '2024-02-29 13:45:10.123',"
+            " '2024-02-29 13:45:10.123456'), (2, 'infinity', 'infinity', 'infinity')"
+        )
+    engine.dispose()
+    result = _load(postgresql, f"{schema}.input", dest_uri, f"{schema}.output")
+    assert result.exit_code == 0, result.output
+    assert _rows(
+        dest_uri,
+        "SELECT typeof(s), typeof(ms), typeof(us), s::VARCHAR, ms::VARCHAR, us::VARCHAR"
+        f" FROM {schema}.output ORDER BY id",
+    ) == [
+        (
+            "TIMESTAMP_S",
+            "TIMESTAMP_MS",
+            "TIMESTAMP",
+            "2024-02-29 13:45:10",
+            "2024-02-29 13:45:10.123",
+            "2024-02-29 13:45:10.123456",
+        ),
+        (
+            "TIMESTAMP_S",
+            "TIMESTAMP_MS",
+            "TIMESTAMP",
+            "9999-12-31 23:59:59",
+            "9999-12-31 23:59:59.999",
+            "9999-12-31 23:59:59.999999",
+        ),
+    ]
+
+
+@needs_psqlodbc
+def test_postgresql_a_column_over_a_domain_has_the_type_under_it(postgresql):
+    """SQLAlchemy reflects a domain without the precision, zone or `[]` of its type."""
+    dest_uri = duckdb_uri()
+    schema = f'"adbcbridge domains {get_random_string(5)}"'
+    other = f"adbcbridge_other_{get_random_string(5)}"
+    engine = sqlalchemy.create_engine(postgresql)
+    with engine.begin() as conn:
+        for statement in (
+            f"CREATE SCHEMA {schema}",
+            f"CREATE SCHEMA {other}",
+            f"CREATE DOMAIN {schema}.sized AS NUMERIC(20, 12)",
+            f"CREATE DOMAIN {schema}.nested AS {schema}.sized",
+            f"CREATE DOMAIN {schema}.unsized AS NUMERIC",
+            f"CREATE DOMAIN {schema}.exact AS {schema}.unsized",
+            f"CREATE DOMAIN {schema}.seen AS TIMESTAMP(3)",
+            f"CREATE DOMAIN {schema}.seen_tz AS TIMESTAMP(3) WITH TIME ZONE",
+            f"CREATE DOMAIN {schema}.prices AS NUMERIC(20, 12)[]",
+            f"CREATE DOMAIN {schema}.amounts AS {schema}.sized[]",
+            f"CREATE DOMAIN {schema}.bits AS BIT(5)",
+            f"CREATE TABLE {schema}.input (id INTEGER, sized {schema}.sized,"
+            f" nested {schema}.nested, unsized {schema}.unsized, exact {schema}.exact,"
+            f" seen {schema}.seen,"
+            f" seen_tz {schema}.seen_tz, prices {schema}.prices,"
+            f" amounts {schema}.amounts, bits {schema}.bits)",
+            f"INSERT INTO {schema}.input VALUES (1, 1.123456789012, 2.123456789012,"
+            " 3.123456789, 6.123456789012, '2024-02-29 13:45:10.123', '2024-02-29 13:45:10.123+02',"
+            " '{4.123456789012}', '{5.123456789012}', '10101')",
+            # The types swapped, in a table of that name elsewhere and in one beside it:
+            # whichever of two answers for a column came last, one would be wrong.
+            f"CREATE TABLE {other}.input"
+            f" (unsized {schema}.nested, nested {schema}.unsized)",
+            f"CREATE TABLE {schema}.beside"
+            f" (unsized {schema}.nested, nested {schema}.unsized)",
+        ):
+            conn.exec_driver_sql(statement)
+    engine.dispose()
+
+    dest_table = f"adbcbridge.domains_{get_random_string(5)}"
+    table = f"{schema}.input".replace('"', "")
+    result = _load(postgresql, table, dest_uri, dest_table)
+    assert result.exit_code == 0, result.output
+    names = (
+        "sized",
+        "nested",
+        "unsized",
+        "exact",
+        "seen",
+        "seen_tz",
+        "prices",
+        "amounts",
+        "bits",
+    )
+    kinds = ", ".join(f"typeof({name})" for name in names)
+    # dlt has no type for a domain, and takes any timestamp for an instant then.
+    assert _rows(dest_uri, f"SELECT {kinds} FROM {dest_table}") == [
+        (
+            "DECIMAL(20,12)",
+            "DECIMAL(20,12)",
+            "DECIMAL(38,9)",
+            # The driver has it as wide as the values are.
+            "DECIMAL(28,12)",
+            "TIMESTAMP WITH TIME ZONE",
+            "TIMESTAMP WITH TIME ZONE",
+            "VARCHAR",
+            "VARCHAR",
+            "VARCHAR",
+        )
+    ]
+    assert _rows(
+        dest_uri,
+        "SELECT sized, nested, unsized, exact, epoch_ms(seen), epoch_ms(seen_tz),"
+        f" prices, amounts, bits FROM {dest_table}",
+    ) == [
+        (
+            Decimal("1.123456789012"),
+            Decimal("2.123456789012"),
+            Decimal("3.123456789"),
+            Decimal("6.123456789012"),
+            1709214310123,
+            1709207110123,
+            '["4.123456789012"]',
+            '["5.123456789012"]',
+            "10101",
+        )
+    ]
+
+
+@needs_psqlodbc
+def test_postgresql_the_suggested_query_quotes_the_table(postgresql):
+    schema = f"Adbcbridge {get_random_string(5)}"
+    engine = sqlalchemy.create_engine(postgresql)
+    with engine.begin() as conn:
+        conn.exec_driver_sql(f'CREATE SCHEMA "{schema}"')
+        conn.exec_driver_sql(f'CREATE TABLE "{schema}"."Orders" (val NUMERIC)')
+        conn.exec_driver_sql(f'INSERT INTO "{schema}"."Orders" VALUES (\'NaN\')')
+    engine.dispose()
+    result = _load(
+        postgresql, f"{schema}.Orders", duckdb_uri(), "a.b", print_output=False
+    )
+    assert result.exit_code != 0
+    assert f'AS <column> FROM "{schema}"."Orders"\'' in str(result.exception)
+
+
+@needs_psqlodbc
+@pytest.mark.parametrize(
+    ("kind", "value", "text"),
+    [
+        ("DATE", "0044-03-15 BC", "0044-03-15 BC"),
+        ("DATE", "10000-01-01", "10000-01-01"),
+        ("TIMESTAMP", "0044-03-15 BC", "0044-03-15 00:00:00 BC"),
+        ("TIMESTAMP", "10000-01-01", "10000-01-01 00:00:00"),
+        ("TIMESTAMP WITH TIME ZONE", "0044-03-15 12:00+00 BC", None),
+        ("NUMERIC", "NaN", "NaN"),
+        ("NUMERIC", "1.1234567891", "1.1234567891"),
+        ("NUMERIC", "123456789012345678901234567890", "123456789012345678901234567890"),
+        # Arrow wraps these at 128 and at 256 bits, to another number that fits.
+        (
+            "NUMERIC",
+            "12345678901234567890123456789012",
+            "12345678901234567890123456789012",
+        ),
+        ("NUMERIC", str(2**256 - 1), str(2**256 - 1)),
+        ("NUMERIC(10, 2)", "NaN", "NaN"),
+        ("TIME", "24:00:00", "24:00:00"),
+    ],
+)
+def test_postgresql_a_value_without_a_counterpart_fails_and_a_query_reads_it(
+    postgresql, kind, value, text
+):
+    """The error names the column and a query with a cast, which loads the value."""
+    dest_uri = duckdb_uri()
+    table = f"public.adbcbridge_misfit_{get_random_string(5)}"
+    dest_table = f"adbcbridge.{table.partition('.')[2]}"
+    engine = sqlalchemy.create_engine(postgresql)
+    with engine.begin() as conn:
+        conn.exec_driver_sql(f"CREATE TABLE {table} (id INTEGER, val {kind})")
+        conn.exec_driver_sql(f"INSERT INTO {table} VALUES (1, '{value}')")
+    engine.dispose()
+
+    result = _load(postgresql, table, dest_uri, dest_table, print_output=False)
+    assert result.exit_code != 0
+    message = str(result.exception)
+    assert "column 'val'" in message or "for column val" in message
+    assert f"query:SELECT ..., <column>::text AS <column> FROM {table}'" in message
+
+    query = f"query:SELECT id, val::text AS val FROM {table}"
+    result = _load(postgresql, query, dest_uri, dest_table)
+    assert result.exit_code == 0, result.output
+    ((loaded,),) = _rows(dest_uri, f"SELECT val FROM {dest_table}")
+    assert loaded == text if text else loaded.endswith(" BC")
+
+
+@needs_psqlodbc
+def test_postgresql_a_limit_follows_the_order_of_the_column_and_not_of_its_text(
+    postgresql,
+):
+    """The text of the cursor column has another name, or `ORDER BY` would sort it."""
+    dest_uri = duckdb_uri()
+    schema = f"adbcbridge_order_{get_random_string(5)}"
+    engine = sqlalchemy.create_engine(postgresql)
+    with engine.begin() as conn:
+        conn.exec_driver_sql(f"CREATE SCHEMA {schema}")
+        conn.exec_driver_sql(f"CREATE TABLE {schema}.input (amount NUMERIC)")
+        conn.exec_driver_sql(f"INSERT INTO {schema}.input VALUES (100), (9), (10)")
+    engine.dispose()
+    result = _load(
+        postgresql,
+        f"{schema}.input",
+        dest_uri,
+        f"{schema}.output",
+        inc_strategy="append",
+        inc_key="amount",
+        sql_limit=2,
+    )
+    assert result.exit_code == 0, result.output
+    assert _rows(dest_uri, f"SELECT amount FROM {schema}.output ORDER BY amount") == [
+        (9,),
+        (10,),
+    ]
+
+
 @needs_psqlodbc
 def test_postgresql_incremental_append_through_the_cli(tmp_path):
-    source_uri = _postgresql_uri()
-    dest_uri = _duckdb_uri()
+    source_uri = postgresql_uri()
+    dest_uri = duckdb_uri()
     schema = f"adbcbridge_append_{get_random_string(5)}"
     engine = sqlalchemy.create_engine(source_uri)
     _sample_table(engine, schema)
@@ -195,8 +631,8 @@ def test_postgresql_incremental_append_through_the_cli(tmp_path):
 
 @needs_psqlodbc
 def test_postgresql_merge_with_primary_key(tmp_path):
-    source_uri = _postgresql_uri()
-    dest_uri = _duckdb_uri()
+    source_uri = postgresql_uri()
+    dest_uri = duckdb_uri()
     schema = f"adbcbridge_merge_{get_random_string(5)}"
     engine = sqlalchemy.create_engine(source_uri)
     _sample_table(engine, schema)
@@ -229,8 +665,8 @@ def test_postgresql_merge_with_primary_key(tmp_path):
 @needs_psqlodbc
 def test_postgresql_small_pages_and_a_limit(tmp_path):
     """page_size drives the Arrow batch size; sql_limit reaches the compiled query."""
-    source_uri = _postgresql_uri()
-    dest_uri = _duckdb_uri()
+    source_uri = postgresql_uri()
+    dest_uri = duckdb_uri()
     schema = f"adbcbridge_pages_{get_random_string(5)}"
     engine = sqlalchemy.create_engine(source_uri)
     with engine.begin() as conn:
@@ -273,8 +709,8 @@ def test_postgresql_custom_query_still_uses_sqlalchemy():
 
     Run in a subprocess to cover the CLI in an independent interpreter.
     """
-    source_uri = _postgresql_uri()
-    dest_uri = _duckdb_uri()
+    source_uri = postgresql_uri()
+    dest_uri = duckdb_uri()
     schema = f"adbcbridge_query_{get_random_string(5)}"
     engine = sqlalchemy.create_engine(source_uri)
     _sample_table(engine, schema)
@@ -293,29 +729,27 @@ def test_postgresql_custom_query_still_uses_sqlalchemy():
 
 @pytest.fixture(scope="module")
 def cratedb():
-    """CrateDB with both its HTTP (4200) and PostgreSQL wire (5432) ports mapped."""
-    from testcontainers.core.container import DockerContainer
-    from testcontainers.core.waiting_utils import wait_for_logs
+    with cratedb_with_both_ports() as service:
+        yield service
 
-    container = (
-        DockerContainer(CRATEDB_IMAGE)
-        .with_exposed_ports(4200, 5432)
-        .with_command("-Cdiscovery.type=single-node")
-    )
-    with container:
-        wait_for_logs(container, "started", timeout=120)
-        host = container.get_container_host_ip()
-        yield {
-            "http": f"crate://crate@{host}:{container.get_exposed_port(4200)}/?ssl=false",
-            "pg_port": container.get_exposed_port(5432),
-            "host": host,
-        }
+
+@needs_psqlodbc
+def test_cratedb_connects_through_the_derived_string(cratedb):
+    """With TLS where the server offers it, and none here."""
+    import adbcbridge
+
+    uri = odbc_uri_from_url(cratedb["wire"])
+    assert "SSLmode=prefer;" in uri
+    with adbcbridge.connect(uri=uri, autocommit=True) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1")
+            assert cur.fetchone() == (1,)
 
 
 @needs_psqlodbc
 def test_cratedb_over_the_postgresql_wire(cratedb, monkeypatch, tmp_path):
     """CrateDB: the driver's ODBC route reads where the native ADBC path stops."""
-    dest_uri = _duckdb_uri()
+    dest_uri = duckdb_uri()
     engine = sqlalchemy.create_engine(cratedb["http"])
     with engine.begin() as conn:
         conn.exec_driver_sql(
@@ -329,14 +763,7 @@ def test_cratedb_over_the_postgresql_wire(cratedb, monkeypatch, tmp_path):
         conn.exec_driver_sql("REFRESH TABLE doc.adbcbridge_input")
     engine.dispose()
 
-    driver = os.environ.get("OMNILOAD_ODBC_DRIVER_POSTGRESQL", "PostgreSQL Unicode")
-    odbc_uri = (
-        f"Driver={{{driver}}};Server={cratedb['host']};Port={cratedb['pg_port']};"
-        "Database=doc;Uid=crate;"
-    )
-    # The container maps the wire-protocol port somewhere random, so the ODBC
-    # string is given explicitly, as the docs show for a non-default port.
-    monkeypatch.setenv("OMNILOAD_SQL_ODBC_URI", odbc_uri)
+    monkeypatch.setenv("OMNILOAD_SQL_ODBC_URI", cratedb["odbc_uri"])
     res = invoke_ingest_command(
         cratedb["http"],
         "doc.adbcbridge_input",
@@ -351,14 +778,73 @@ def test_cratedb_over_the_postgresql_wire(cratedb, monkeypatch, tmp_path):
     assert rows == [(1, 1.5, "héllo wörld"), (2, None, None), (3, 3.25, "plain")]
 
 
-@pytest.mark.skipif(
-    registry.mssql is None or not _msodbcsql_available(),
-    reason="SQL Server container or its ODBC driver not available",
-)
+def _drop_login(conn, name):
+    """Drop a login, which SQL Server refuses until its closed session has ended."""
+    sessions = "SELECT COUNT(*) FROM sys.dm_exec_sessions WHERE login_name = ?"
+    deadline = time.monotonic() + 10
+    while conn.exec_driver_sql(sessions, (name,)).scalar():
+        if time.monotonic() > deadline:
+            break
+        time.sleep(0.05)
+    conn.exec_driver_sql(f"DROP LOGIN [{name}]")
+
+
+@needs_mssql
+@pytest.mark.parametrize(("suffix", "password"), CREDENTIALS)
+def test_mssql_takes_credentials_as_they_are(suffix, password):
+    source_uri = mssql_uri()
+    username = f"adbcbridge_{get_random_string(5)}{suffix}"
+    engine = sqlalchemy.create_engine(source_uri)
+    quoted = f"[{username}]"
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            f"CREATE LOGIN {quoted} WITH PASSWORD = N'{password}', CHECK_POLICY = OFF"
+        )
+        database = conn.exec_driver_sql("SELECT DB_NAME()").scalar()
+        if database != "master":
+            conn.exec_driver_sql(f"CREATE USER {quoted} FOR LOGIN {quoted}")
+    try:
+        _connects(source_uri, username, password)
+    finally:
+        with engine.begin() as conn:
+            if database != "master":
+                conn.exec_driver_sql(f"DROP USER {quoted}")
+            _drop_login(conn, username)
+        engine.dispose()
+
+
+@needs_mssql
+def test_mssql_takes_names_as_they_are():
+    """A user name that starts with a brace, and a database name with one."""
+    source_uri = mssql_uri()
+    name = f"adbcbridge_{get_random_string(5)}"
+    user, database = f"[{{{name}}}]", f"[{name}}}b]"
+    engine = sqlalchemy.create_engine(source_uri, isolation_level="AUTOCOMMIT")
+    with engine.connect() as conn:
+        conn.exec_driver_sql(f"CREATE DATABASE {database}")
+        conn.exec_driver_sql(
+            f"CREATE LOGIN {user} WITH PASSWORD = N'pw', CHECK_POLICY = OFF"
+        )
+        home = conn.exec_driver_sql("SELECT DB_NAME()").scalar()
+        conn.exec_driver_sql(
+            f"USE {database}; CREATE USER {user} FOR LOGIN {user}; USE [{home}]"
+        )
+    try:
+        _connects(source_uri, user[1:-1], "pw", database[1:-1])
+    finally:
+        with engine.connect() as conn:
+            conn.exec_driver_sql(
+                f"ALTER DATABASE {database} SET SINGLE_USER WITH ROLLBACK IMMEDIATE"
+            )
+            conn.exec_driver_sql(f"DROP DATABASE {database}")
+            _drop_login(conn, user[1:-1])
+        engine.dispose()
+
+
+@needs_mssql
 def test_mssql_reads_the_same_rows_as_the_sqlalchemy_backend(tmp_path):
-    assert registry.mssql is not None
-    source_uri = registry.mssql.start()
-    dest_uri = _duckdb_uri()
+    source_uri = mssql_uri()
+    dest_uri = duckdb_uri()
     schema = f"adbcbridge_{get_random_string(5)}"
     engine = sqlalchemy.create_engine(source_uri)
     with engine.begin() as conn:

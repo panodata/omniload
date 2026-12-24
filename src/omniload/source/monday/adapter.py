@@ -9,7 +9,9 @@ from typing import Any, Iterable, Iterator, Optional
 import dlt
 from dlt.sources import DltResource
 
-from .helpers import MondayClient, normalize_dict
+from .helpers import MondayClient, date_bound, normalize_dict
+
+EARLY_START = "1970-01-01T00:00:00Z"
 
 
 @dlt.source(max_table_nesting=0, name="monday_source")
@@ -32,6 +34,10 @@ def monday_source(
         DltResource: Data resource for the requested table
     """
     monday_client = MondayClient(api_token)
+    start_bound = date_bound(start_date)
+    end_bound = date_bound(end_date, end=True)
+    if end_bound is not None and start_bound is None:
+        start_bound = EARLY_START
 
     @dlt.resource(
         name="account",
@@ -87,7 +93,11 @@ def monday_source(
     )
     def fetch_boards(
         updated_at: dlt.sources.incremental[str] = dlt.sources.incremental(
-            "updated_at", initial_value=start_date
+            "updated_at",
+            initial_value=start_bound,
+            end_value=end_bound,
+            range_start="closed",
+            range_end="closed",
         ),
     ) -> Iterator[dict[str, Any]]:
         """
@@ -137,19 +147,25 @@ def monday_source(
     )
     def fetch_updates(
         updated_at: dlt.sources.incremental[str] = dlt.sources.incremental(
-            "updated_at", initial_value=start_date
+            "updated_at",
+            initial_value=start_bound,
+            end_value=end_bound,
+            range_start="closed",
+            range_end="closed",
         ),
     ) -> Iterator[dict[str, Any]]:
         """
         Fetch updates from Monday.com.
 
         Table format: updates (no parameters needed)
-        Requires start_date and end_date parameters
         """
         if len(params) != 0:
             raise ValueError("Updates table must be in the format `updates`")
 
-        yield from monday_client.get_updates(start_date=start_date, end_date=end_date)
+        # Monday's from_date/to_date filter on created_at and must be paired. The
+        # cursor is updated_at, so read every page and let dlt apply the interval;
+        # this keeps older updates that were edited since the previous run.
+        yield from monday_client.get_updates()
 
     @dlt.resource(
         name="teams",

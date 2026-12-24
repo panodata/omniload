@@ -1,3 +1,4 @@
+import os
 import sys
 import unittest
 from typing import Any
@@ -11,6 +12,7 @@ from dlt.sources.credentials import ConnectionStringCredentials
 
 import omniload.source.adjust.adapter
 from omniload.core.router import SqlSourceRouter
+from omniload.error import ValidationError
 from omniload.source.adjust.api import AdjustSource
 from omniload.source.couchbase.api import CouchbaseSource
 from omniload.source.fluxx.api import FluxxSource
@@ -206,6 +208,25 @@ class SqlSourceTest(unittest.TestCase):
         with pytest.raises(ValueError, match="spanner"):
             source.dlt_source(uri, "analytics.events")
 
+    def test_spanner_credentials_do_not_mutate_the_environment(self):
+        captured = {}
+
+        def sql_table(**kwargs):
+            captured.update(kwargs)
+            return dlt.resource()
+
+        source = SqlSourceRouter(table_builder=sql_table)
+        uri = (
+            "spanner://?project_id=project&instance_id=instance&database=database"
+            "&credentials_base64=e30%3D"
+        )
+        before = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
+
+        source.dlt_source(uri, "events")
+
+        self.assertEqual(os.environ.get("GOOGLE_APPLICATION_CREDENTIALS"), before)
+        self.assertTrue(callable(captured["engine_adapter_callback"]))
+
     def test_table_instance_is_created_with_incremental(self):
         uri = "bigquery://my-project"
         table = "schema.table"
@@ -330,6 +351,126 @@ class SqlSourceTest(unittest.TestCase):
         )
 
         self.assertEqual(captured_uri, "crate://crate@localhost:4200/?ssl=true")
+
+    def test_crate_uri_keeps_sslmode_for_dialect(self):
+        for sslmode in ["prefer", "require"]:
+            captured_uri = ""
+
+            def sql_table(credentials: ConnectionStringCredentials, **kwargs):
+                nonlocal captured_uri
+                captured_uri = credentials.to_native_representation()
+                return dlt.resource()
+
+            source = SqlSourceRouter(table_builder=sql_table)
+            source.dlt_source(
+                f"crate://crate@localhost:4200/?sslmode={sslmode}", "doc.widgets"
+            )
+
+            self.assertEqual(
+                captured_uri, f"crate://crate@localhost:4200/?sslmode={sslmode}"
+            )
+
+
+@pytest.mark.parametrize("mode", ["path", "base64"])
+def test_spanner_callback_loads_credentials_for_each_connection(
+    monkeypatch, tmp_path, mode
+):
+    import base64
+    import json
+
+    from google.oauth2.credentials import Credentials
+
+    captured = {}
+
+    def sql_table(**kwargs):
+        captured.update(kwargs)
+        return dlt.resource()
+
+    credentials_info = {
+        "type": "authorized_user",
+        "client_id": "client",
+        "client_secret": "secret",
+        "refresh_token": "token",
+    }
+    if mode == "path":
+        credentials_file = tmp_path / "credentials.json"
+        credentials_file.write_text(json.dumps(credentials_info))
+        credentials_param = f"credentials_path={credentials_file}"
+    else:
+        encoded = base64.b64encode(json.dumps(credentials_info).encode()).decode()
+        credentials_param = f"credentials_base64={encoded}"
+    uri = (
+        "spanner://?project_id=project&instance_id=instance&database=database"
+        f"&{credentials_param}"
+    )
+    source = SqlSourceRouter(table_builder=sql_table)
+    source.dlt_source(uri, "events")
+
+    listeners = []
+
+    class FakeEngine:
+        def execution_options(self, **kwargs):
+            captured["execution_options"] = kwargs
+            return self
+
+    monkeypatch.setattr(
+        "sqlalchemy.event.listen",
+        lambda target, event_name, fn: listeners.append((event_name, fn)),
+    )
+    engine = FakeEngine()
+    result = captured["engine_adapter_callback"](engine)
+
+    assert result is engine
+    assert captured["execution_options"] == {"read_only": True}
+    assert len(listeners) == 1
+    event_name, listener = listeners[0]
+    assert event_name == "do_connect"
+    first, second = {}, {}
+    listener(None, None, (), first)
+    listener(None, None, (), second)
+    assert isinstance(first["credentials"], Credentials)
+    assert isinstance(second["credentials"], Credentials)
+    assert first["credentials"] is not second["credentials"]
+
+
+@pytest.mark.parametrize("table", ["doc.widgets", "query:SELECT 1 AS id"])
+@pytest.mark.parametrize("sslmode", ["verify_ca", "on", "true", "require,disable"])
+def test_a_cratedb_sslmode_that_is_none_is_refused(table, sslmode):
+    """It would turn TLS off, and reflection would send the password in plaintext."""
+
+    def sql_table(**kwargs):
+        raise AssertionError("the source was built")
+
+    with pytest.raises(ValidationError, match="source URI's 'sslmode'"):
+        SqlSourceRouter(table_builder=sql_table).dlt_source(
+            f"cratedb://u:p@localhost:4200/?sslmode={sslmode}", table
+        )
+
+
+@pytest.mark.parametrize("table", ["doc.widgets", "query:SELECT 1 AS id"])
+@pytest.mark.parametrize(
+    ("sslmode", "ssl"),
+    [
+        ("disable", "false"),
+        ("allow", "false"),
+        ("prefer", "false"),
+        ("require", "true"),
+        ("verify-ca", "true"),
+        ("VERIFY-FULL", "true"),
+    ],
+)
+def test_a_cratedb_sslmode_turns_tls_on_from_require(table, sslmode, ssl):
+    """CrateDB's HTTP client cannot negotiate, so `allow` and `prefer` stay without."""
+    captured = []
+
+    def sql_table(credentials: ConnectionStringCredentials, **kwargs):
+        captured.append(credentials.to_url().query)
+        return dlt.resource()
+
+    SqlSourceRouter(table_builder=sql_table).dlt_source(
+        f"cratedb://u:p@localhost:4200/?sslmode={sslmode}", table
+    )
+    assert captured == [{"ssl": ssl}]
 
 
 @pytest.mark.parametrize("table", ["public.widgets", "query:SELECT 1 AS id"])
@@ -653,3 +794,179 @@ class FluxxSourceTest(unittest.TestCase):
                 source.dlt_source(uri, "grant_request")
 
             self.assertIn("Invalid Fluxx URI format", str(exc_info.exception))
+
+
+@pytest.mark.parametrize(
+    ("source_path", "uri", "table", "resource"),
+    [
+        (
+            "omniload.source.adjust.api.AdjustSource",
+            "adjust://?api_key=x",
+            "campaigns",
+            "campaigns",
+        ),
+        (
+            "omniload.source.adjust.api.AdjustSource",
+            "adjust://?api_key=x",
+            "custom:day,clicks:installs",
+            "custom",
+        ),
+        (
+            "omniload.source.adjust.api.AdjustSource",
+            "adjust://?api_key=x",
+            "events",
+            None,
+        ),
+        (
+            "omniload.source.indeed.api.IndeedSource",
+            "indeed://?client_id=a&client_secret=b&employer_id=c",
+            "campaign_stats",
+            "campaign_stats",
+        ),
+        (
+            "omniload.source.indeed.api.IndeedSource",
+            "indeed://?client_id=a&client_secret=b&employer_id=c",
+            "traffic_stats",
+            "traffic_stats",
+        ),
+        (
+            "omniload.source.indeed.api.IndeedSource",
+            "indeed://?client_id=a&client_secret=b&employer_id=c",
+            "campaigns",
+            None,
+        ),
+        (
+            "omniload.source.google_analytics.api.GoogleAnalyticsSource",
+            "google_analytics://",
+            "custom:date,country:users",
+            "custom",
+        ),
+        (
+            "omniload.source.google_analytics.api.GoogleAnalyticsSource",
+            "google_analytics://",
+            "realtime:country:activeUsers",
+            "realtime",
+        ),
+        (
+            "omniload.source.google_analytics.api.GoogleAnalyticsSource",
+            "google_analytics://",
+            "unknown",
+            None,
+        ),
+        (
+            "omniload.source.applovin.api.AppLovinSource",
+            "applovin://?api_key=x",
+            "publisher-report",
+            "publisher-report",
+        ),
+        (
+            "omniload.source.applovin.api.AppLovinSource",
+            "applovin://?api_key=x",
+            "custom:report:advertiser:day",
+            "custom_report",
+        ),
+        (
+            "omniload.source.applovin.api.AppLovinSource",
+            "applovin://?api_key=x",
+            "unknown",
+            None,
+        ),
+        (
+            "omniload.source.facebook_ads.api.FacebookAdsSource",
+            "facebook_ads://?access_token=x",
+            "facebook_insights",
+            "facebook_insights",
+        ),
+        (
+            "omniload.source.facebook_ads.api.FacebookAdsSource",
+            "facebook_ads://?access_token=x",
+            "facebook_insights:country",
+            "facebook_insights",
+        ),
+        (
+            "omniload.source.facebook_ads.api.FacebookAdsSource",
+            "facebook_ads://?access_token=x",
+            "facebook_insights_with_account_ids:1,2",
+            "facebook_insights",
+        ),
+        (
+            "omniload.source.facebook_ads.api.FacebookAdsSource",
+            "facebook_ads://?access_token=x",
+            "campaigns",
+            None,
+        ),
+        (
+            "omniload.source.appsflyer.api.AppsflyerSource",
+            "appsflyer://?api_key=x",
+            "campaigns",
+            "campaigns",
+        ),
+        (
+            "omniload.source.appsflyer.api.AppsflyerSource",
+            "appsflyer://?api_key=x",
+            "creatives",
+            "creatives",
+        ),
+        (
+            "omniload.source.appsflyer.api.AppsflyerSource",
+            "appsflyer://?api_key=x",
+            "custom:a:b",
+            None,
+        ),
+        (
+            "omniload.source.applovin_max.api.ApplovinMaxSource",
+            "applovinmax://?api_key=x",
+            "user_ad_revenue:app1",
+            "user_ad_revenue",
+        ),
+        (
+            "omniload.source.applovin_max.api.ApplovinMaxSource",
+            "applovinmax://?api_key=x",
+            "other:app1",
+            None,
+        ),
+    ],
+)
+def test_declared_merge_key_resource(source_path, uri, table, resource):
+    import importlib
+
+    module_path, class_name = source_path.rsplit(".", 1)
+    source = getattr(importlib.import_module(module_path), class_name)()
+    assert source.declared_merge_key_resource(uri, table) == resource
+
+
+def test_google_sheets_has_no_declared_merge_key():
+    assert not hasattr(GoogleSheetsSource(), "declared_merge_key_resource")
+
+
+def test_couchbase_default_write_disposition_is_replace(monkeypatch):
+    from omniload.source.couchbase import adapter
+
+    monkeypatch.setattr(adapter, "client_from_credentials", lambda *a: object())
+    resource = adapter.couchbase_collection(
+        connection_string="couchbase://localhost",
+        username="u",
+        password="p",  # noqa: S106
+        bucket="b",
+        scope="s",
+        collection="c",
+    )
+    assert resource.write_disposition == "replace"
+
+
+def test_couchbase_default_load_does_not_build_a_missing_schema(tmp_path, monkeypatch):
+    from omniload import run_ingest
+    from omniload.source.couchbase import adapter
+
+    def fetch_documents(**_kwargs):
+        yield [{"id": 1, "name": "Alice"}]
+
+    monkeypatch.setattr(adapter, "client_from_credentials", lambda *a: object())
+    monkeypatch.setattr(adapter, "fetch_documents", fetch_documents)
+    run_ingest(
+        source_uri="couchbase://user:pass@localhost/bucket",
+        source_table="scope.collection",
+        dest_uri=f"duckdb:///{tmp_path / 'warehouse.duckdb'}",
+        dest_table="out.rows",
+        progress="log",
+    )

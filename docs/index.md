@@ -6,16 +6,35 @@
 Copy data between any source and any destination.
 :::
 
-omniload is a polyglot data loader built on [dlt]. It turns a source URI, a
-source table, and a destination URI into one repeatable load, from the command
-line or from Python.
+omniload moves data from one place to another. Tell it where your data already
+lives, such as a table in a database, an online service like Stripe, or a
+folder of CSV files, and where you want a copy, such as a data warehouse,
+another database, or a local DuckDB file. It reads the selected data and
+writes it to the destination, so you can repeat the same transfer whenever
+you need fresh data.
 
 [![Patchwork of omniload connector grids for API, database, filesystem, stream, and format connectors](media/connector-patchwork.webp){.landing-hero}](connect/index.md)
 
 ## Why omniload
 
+omniload is a polyglot data loader built on dlt. It turns a source URI, a
+source table, and a destination URI into one repeatable load, from the command
+line or from Python.
+
+omniload provides the major loading strategies from [dlt]:
+{ref}`incremental loading <incremental-loading>`, which updates a destination
+from new or changed rows, and {ref}`change data capture (CDC)
+<change-data-capture>`, which mirrors a SQL source table including deletions.
+See {ref}`Loading strategies <loading-strategies>` to choose between them.
+
 ::::{grid} 1 2 2 3
 :gutter: 3
+
+:::{grid-item-card} ETL in a box
+Get connectors, incremental loading, transforms, and notifications in one
+install with `omniload[full]` and in one container image, without assembling a
+pipeline stack.
+:::
 
 :::{grid-item-card} One request, any connector
 Address sources and destinations by URI. Databases, SaaS APIs, filesystems,
@@ -29,8 +48,8 @@ options from your own application.
 
 :::{grid-item-card} Incremental by default when you need it
 Select new rows with an incremental key and choose how each run updates the
-destination: `replace`, `append`, `merge`, `delete+insert`, `scd2`, `upsert`,
-or `cdc`.
+destination: `replace`, `append`, `merge`, `delete+insert`, `scd2`, or `upsert`.
+Or mirror a SQL source table, including deletions, with `cdc`.
 :::
 
 :::{grid-item-card} Transforms on the way
@@ -38,6 +57,32 @@ Mask sensitive columns, reshape nested documents, and send run reports to
 your alerting targets without writing a pipeline.
 :::
 ::::
+
+## Batteries included
+
+omniload connects databases, warehouses, SaaS APIs, message streams,
+filesystems, and file formats through one interface.
+
+The [connector catalog](connect/index.md) lists more than 100 connectors and
+formats in five groups:
+
+| Group | Examples |
+|:------|:---------|
+| [API](connect/api/index.md) | Stripe, Salesforce, HubSpot, Shopify, Slack |
+| [Database](connect/database/index.md) | BigQuery, CrateDB, DuckDB, PostgreSQL, Snowflake |
+| [Filesystem](connect/filesystem/index.md) | S3, Google Cloud Storage, HDFS, local files, SFTP |
+| [Stream](connect/stream/index.md) | Kafka, Kinesis, AMQP, MQTT, NATS |
+| [Format](connect/format/index.md) | Avro, CSV, ORC, Parquet, XLSX, XML, YAML |
+
+Adapters connect to sources and destinations. Formats are separate: the
+general-purpose filesystem and object-storage adapters share one set of readers
+and can read every format, while writing is available for some filesystems and
+formats. Delta Lake is an open table format with its own reader and writer.
+omniload chooses the format from the file extension or an explicit format hint.
+See the [Connectors](connect/index.md) page for the full list.
+
+Every source and destination is addressed by a URI, so switching to another one
+mostly means changing the URI and the table name.
 
 ## Get started
 
@@ -87,14 +132,21 @@ authors and contributors to [SQLAlchemy], [dlt], and [ingestr], turtles all
 the way down. Kudos.
 
 ```{toctree}
-:caption: Handbook
+:caption: Start
 :maxdepth: 1
 :hidden:
 start/index
+install/index
 concept/index
 feature/index
-connect/index
 tutorials/index
+```
+
+```{toctree}
+:caption: Handbook
+:maxdepth: 1
+:hidden:
+connect/index
 commands/index
 deploy/index
 ```
@@ -104,11 +156,17 @@ deploy/index
 :maxdepth: 1
 :hidden:
 :glob:
-contributing/index
-decisions/*
+contribute/index
 changelog
 contributors
-backlog
+```
+
+```{toctree}
+:caption: ADR
+:maxdepth: 1
+:hidden:
+:glob:
+decisions/*
 ```
 
 [dlt]: https://github.com/dlt-hub/dlt

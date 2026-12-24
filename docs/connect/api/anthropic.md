@@ -289,8 +289,8 @@ Other tables (`organization`, `workspaces`, `api_keys`, `invites`, `users`, `wor
 
 When running incremental loads:
 - The source tracks the last loaded date for `claude_code_usage`
-- Subsequent runs will only fetch new data
-- Use `--interval-start` and `--interval-end` to specify a custom date range
+- Subsequent runs without `--interval-end` fetch the last loaded date again, since its numbers can still change, and the dates after it. In plain files in a bucket, or when every load has a `--yield-limit`, changed numbers do not replace the ones already loaded
+- Use `--interval-start` and `--interval-end` to specify a custom date range. For `claude_code_usage`, the end date is not included
 - Default start date is January 1, 2023
 
 ## Use Cases

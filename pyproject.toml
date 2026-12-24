@@ -85,7 +85,7 @@ dependencies = [
   "databricks-sql-connector<5",
   "databricks-sqlalchemy<3",
   "dataclasses-json<0.7",
-  "dlt[deltalake]>=1.31,<1.34",
+  "dlt[deltalake]>=1.32,<1.35",
   "dlt-cratedb>=0.2,<0.3",
   "dlt-filesystem>=0.29.5",
   "duckdb<2.1",
@@ -147,7 +147,11 @@ dependencies = [
 optional-dependencies.adbcbridge = [
   "adbcbridge>=0.1.3,<0.2",
 ]
+optional-dependencies.arrow-odbc = [
+  "arrow-odbc>=10.7,<11",
+]
 optional-dependencies.develop = [
+  "nogoo9-gitleaks>=8.30,<9",
   "pkginfo<3",
   "poethepoet<1",
   "pyproject-fmt<3",
@@ -164,7 +168,12 @@ optional-dependencies.exasol = [
 optional-dependencies.filesystem = [
   "dlt-filesystem>=0.27",
 ]
-optional-dependencies.full = [ "omniload[adbcbridge,exasol,ibm-db,iterable,notify,oci,odbc,oracle,reshape,turso,vortex]" ]
+# Stays broadly installable across supported platforms, with a known exception:
+# on Linux x86_64, full needs glibc 2.34, or a compiler and libxml2, for ibm-db.
+# See docs/decisions/ADR-003-native-optional-dependencies.md. Narrow native plugins
+# whose platform constraint standard environment markers cannot express (pulsar)
+# stay out of this aggregate and users combine extras as `omniload[full,pulsar]`.
+optional-dependencies.full = [ "omniload[adbcbridge,arrow-odbc,exasol,ibm-db,iterable,notify,oci,odbc,oracle,reshape,turso,vortex]" ]
 optional-dependencies.ibm-db = [
   "ibm-db<4; platform_machine!='aarch64'",
   "ibm-db-sa<0.6; platform_machine!='aarch64'",
@@ -188,10 +197,12 @@ optional-dependencies.oracle = [
 ]
 # Apache Pulsar support for the mq-bridge source, shipped as a separate native plugin
 # (mq-bridge itself has no Pulsar dependency). Kept out of the base install -- and out of
-# [full] -- because its wheels are narrower than omniload's own platform floor: glibc >= 2.34
-# on x86_64 but >= 2.38 on aarch64, and no Windows arm64, all places where duckdb -- and
-# therefore omniload -- still installs fine. It publishes no sdist, so an unsupported platform
-# fails at resolve time rather than trying to build.
+# [full] -- because its wheels are narrower than omniload's platform floor: glibc >= 2.34
+# on x86_64 but >= 2.38 on aarch64. Standard environment markers cannot express the
+# glibc floors, so [full] omits the extra; install `omniload[pulsar]` or combine
+# `omniload[full,pulsar]` on supported platforms. See
+# docs/decisions/ADR-003-native-optional-dependencies.md. It publishes no sdist, so an
+# unsupported platform fails at resolve time rather than trying to build.
 optional-dependencies.pulsar = [
   "mq-bridge-pulsar>=0.1.4,<0.4",
 ]
@@ -212,6 +223,7 @@ optional-dependencies.reshape = [
 optional-dependencies.test = [
   "adbcbridge>=0.1.3,<0.2",
   "apprise>=2,<3",
+  "arrow-odbc>=10.7,<11",
   "boto3<2",
   # ConnectorX publishes no sdist and no wheel for Python 3.15 yet.
   "connectorx<0.5; python_version<'3.15'",
@@ -224,8 +236,9 @@ optional-dependencies.test = [
   "pytest-cov<8",
   "pytest-mock<4",
   "pytest-xdist[psutil]<4",
+  "requests-mock>=1.10,<2",
   "sqlalchemy-postgresql-relaxed<0.2",
-  "testcontainers[azurite,cratedb,mysql,postgres]>=4.15,<4.16",
+  "testcontainers[azurite,cratedb,mysql,postgres]>=4.15,<4.17",
   "types-requests<3",
   "xlsxwriter<4",
 ]
@@ -241,8 +254,8 @@ optional-dependencies.vortex = [
 ]
 urls.Changelog = "https://omniload.readthedocs.io/changelog.html"
 urls.Documentation = "https://omniload.readthedocs.io/"
-urls.Issues = "https://github.com/panodata/omniload/issues"
-urls.Repository = "https://github.com/panodata/omniload"
+urls.Source = "https://github.com/panodata/omniload"
+urls.Tracker = "https://github.com/panodata/omniload/issues"
 scripts.omniload = "omniload.main:main"
 
 [tool.setuptools]
@@ -363,12 +376,22 @@ lint.per-file-ignores."tests/saas/*" = [
   # Possible hardcoded password assigned to argument
   "S106",
 ]
+lint.per-file-ignores."tests/{jira,salesforce}/*" = [
+  # Possible hardcoded password assigned to argument
+  "S106",
+  # Upstream test helper uses a seeded pseudo-random generator.
+  "S311",
+]
 lint.per-file-ignores."tests/{warehouse,util}/*" = [
   # `try`-`except`-`pass` detected, consider logging the exception
   "S110",
   # Audit URL open for permitted schemes. Allowing use of `file:` or custom schemes is often unexpected.
   "S310",
 ]
+
+[tool.ty.src]
+# Copied upstream mock tests are not part of the typed application surface.
+exclude = [ "tests/jira", "tests/salesforce" ]
 
 [tool.pytest]
 ini_options.minversion = "2.0"
@@ -428,6 +451,7 @@ tasks.lint = [
   { cmd = "ruff check" },
   { cmd = "validate-pyproject pyproject.toml" },
   { cmd = "ty check" },
+  { cmd = "gitleaks dir -v" },
 ]
 tasks.release = [
   { cmd = "python -m build" },

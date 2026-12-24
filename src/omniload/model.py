@@ -47,6 +47,7 @@ class SqlBackend(str, Enum):
     pyarrow = "pyarrow"
     connectorx = "connectorx"
     adbcbridge = "adbcbridge"
+    arrow_odbc = "arrow_odbc"
 
 
 class Progress(str, Enum):
@@ -109,8 +110,8 @@ class LoadRequest:
     sql_reflection_level: SqlReflectionLevel | str = SqlReflectionLevel.full
     sql_limit: int | None = None
     sql_exclude_columns: list[str] | None = None
-    # ODBC connection string for the `adbcbridge` SQL backend; derived from the
-    # source URI when not given (see `source/sql_database/adbcbridge.py`).
+    # ODBC connection string for the `adbcbridge` and `arrow_odbc` SQL backends;
+    # derived from the source URI when not given (see `source/sql_database/odbc.py`).
     sql_odbc_uri: str | None = None
     columns: list[str] | None = None
     yield_limit: int | None = None

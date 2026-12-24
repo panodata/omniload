@@ -1,5 +1,6 @@
 from urllib.parse import parse_qs, urlparse
 
+from omniload.error import ValidationError
 from omniload.util.time import ensure_datetime_utc
 
 
@@ -47,7 +48,7 @@ class FluxxSource:
             end_date = ensure_datetime_utc(end_date)
 
         # Import Fluxx source
-        from omniload.source.fluxx.adapter import fluxx_source
+        from omniload.source.fluxx.adapter import FLUXX_RESOURCES, fluxx_source
 
         # Parse table specification for custom column selection
         # Format: "resource_name:field1,field2,field3" or "resource_name"
@@ -67,6 +68,20 @@ class FluxxSource:
                 # Multiple resources or single resource without custom fields
                 # Support comma-separated list: "grant_request,user"
                 resources = [r.strip() for r in table.split(",")]
+
+        if start_date or end_date:
+            selected = resources if resources is not None else list(FLUXX_RESOURCES)
+            for resource_name in selected:
+                config = FLUXX_RESOURCES.get(resource_name)
+                if not config:
+                    continue
+                fields = config["fields"]
+                if "updated_at" not in fields and "created_at" not in fields:
+                    raise ValidationError(
+                        f"Fluxx resource '{resource_name}' has neither updated_at nor "
+                        "created_at, so it cannot be filtered with "
+                        "--interval-start/--interval-end."
+                    )
 
         return fluxx_source(
             instance=instance,

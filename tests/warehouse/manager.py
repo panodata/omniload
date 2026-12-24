@@ -22,8 +22,6 @@ AZURITE_IMAGE = "mcr.microsoft.com/azure-storage/azurite:3.36.0"
 #: default, which naming a command replaces.
 #: Reachable from the host only when the in-container service binds every
 #: interface, which is what the image default does.
-# Pin the emulator: its compatibility behavior is not stable across releases.
-BIGQUERY_EMULATOR_IMAGE = "ghcr.io/goccy/bigquery-emulator:0.8.1"
 AZURITE_HOST = "0.0.0.0"  # noqa: S104
 AZURITE_COMMAND = [
     "azurite",
@@ -37,6 +35,8 @@ AZURITE_COMMAND = [
     AZURITE_HOST,
     "--skipApiVersionCheck",
 ]
+# Pin the emulator: its compatibility behavior is not stable across releases.
+BIGQUERY_EMULATOR_IMAGE = "ghcr.io/goccy/bigquery-emulator:0.8.1"
 CLICKHOUSE_IMAGE = "docker.io/clickhouse/clickhouse-server:26.5"
 COUCHBASE_IMAGE = "docker.io/couchbase:7.6.9"
 # Privileged, amd64 only and 12 GB unpacked, so tests/warehouse/db/test_exasol.py

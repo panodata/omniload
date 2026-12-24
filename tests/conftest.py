@@ -13,7 +13,14 @@ import sqlalchemy
 from omniload.target.clickhouse import ClickhouseDestination
 from tests.util.common import get_testdata_path
 from tests.warehouse.manager import get_remote_filesystem_services, registry
-from tests.warehouse.settings import DESTINATIONS, SOURCES
+from tests.warehouse.settings import (
+    DESTINATIONS,
+    MATRICES,
+    MATRIX_VARIABLE,
+    SOURCES,
+    in_reduced_matrix,
+    selected_matrix,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -154,8 +161,20 @@ def pytest_configure(config):
     logging.getLogger("urllib3.connectionpool").setLevel(logging.INFO)
     logging.getLogger("testcontainers.core.waiting_utils").setLevel(logging.WARNING)
     logging.getLogger("testcontainers.core.container").setLevel(logging.WARNING)
+    try:
+        selected_matrix()
+    except ValueError as exc:
+        raise pytest.UsageError(str(exc)) from exc
     if is_master(config):
         config.shared_directory = tempfile.mkdtemp()
+
+
+def pytest_report_header(config):
+    """Name the database matrix, since xdist does not report deselected tests."""
+    if _integration_deselected(config):
+        return None
+    matrix = selected_matrix()
+    return f"database matrix: {matrix}, {MATRICES[matrix]} ({MATRIX_VARIABLE})"
 
 
 def pytest_configure_node(node):
@@ -184,10 +203,23 @@ def pytest_collection_modifyitems(config, items):
 
     Path-based so it is independent of import mode, and `tryfirst` so the marker
     is present before pytest's own `-m` deselection runs.
+
+    Then deselect the database pairs that the selected matrix leaves out.
     """
     for item in items:
         if "warehouse" in item.path.parts:
             item.add_marker(pytest.mark.integration)
+
+    if selected_matrix() == "full":
+        return
+    selected, deselected = [], []
+    for item in items:
+        params = item.callspec.params if hasattr(item, "callspec") else {}
+        kept = in_reduced_matrix(item.nodeid, params)
+        (selected if kept else deselected).append(item)
+    if deselected:
+        config.hook.pytest_deselected(items=deselected)
+        items[:] = selected
 
 
 def _docker_available():

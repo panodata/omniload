@@ -28,6 +28,14 @@ class SourceProtocol(Protocol):
     Sources that may dispatch several tables can optionally define
     ``produces_multiple_tables(uri, table) -> bool``. It defaults to False when absent.
 
+    A source whose selected resource merges on a ``merge_key`` the source declares itself
+    may define ``declared_merge_key_resource(uri, table) -> str | None``, returning the
+    resource name without reading data. run_ingest uses it to refuse a destination whose
+    merge strategy ignores merge keys on ``--dry-run`` too; on a real run it inspects the
+    built resources directly. It defaults to None when absent. If that merge key equals the
+    primary key, ``merge_key_equals_primary_key(uri, table) -> bool`` returns True, and
+    destinations that replace rows by primary key are allowed. It defaults to False.
+
     A source may optionally define ``consumed_run_options(self) -> frozenset[str]``,
     naming the subset of omniload's run vocabulary its ``dlt_source`` actually accepts.
     When present, run_ingest filters the run options it passes down to that subset
@@ -57,6 +65,11 @@ class DestinationProtocol(Protocol):
     define ``supports_merge() -> bool`` and return ``False``; the ingest API then
     refuses a run whose effective disposition merges, before loading. An absent
     method means merge is supported.
+
+    A destination that declares no merge strategies to dlt, but replaces rows by
+    primary key in a merge, may define ``replaces_by_primary_key() -> bool`` and
+    return ``True``. The ingest API then allows a source-declared merge key that
+    equals the primary key.
 
     A destination holding run-scoped resources from ``dlt_dest()`` on may define
     ``close() -> None``. The ingest API calls it on every exit once the

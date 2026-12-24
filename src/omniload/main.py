@@ -4,6 +4,8 @@ from datetime import datetime
 from typing import Optional
 
 import typer
+from rich.console import Console
+from rich.markup import escape
 from typing_extensions import Annotated
 
 from omniload.api import (
@@ -27,7 +29,7 @@ try:
     from duckdb_engine import DuckDBEngineWarning
 
     warnings.filterwarnings("ignore", category=DuckDBEngineWarning)
-except ImportError:
+except ImportError:  # pragma: no cover - optional dependency guard
     # duckdb-engine not installed
     pass
 
@@ -251,9 +253,12 @@ def ingest(
     sql_odbc_uri: Annotated[
         Optional[str],
         typer.Option(
-            help="ODBC connection string for the 'adbcbridge' SQL backend, e.g. "
+            help="ODBC connection string for the 'adbcbridge' and 'arrow_odbc' SQL "
+            "backends, e.g. "
             "'Driver={PostgreSQL Unicode};Server=host;Port=5432;Database=db;"
-            "Uid=u;Pwd=p;'. Derived from the source URI when omitted "
+            "Uid=u;Pwd=p;'. For PostgreSQL and CrateDB, add 'SSLmode=prefer;' and "
+            "'LFConversion=0;', and for 'arrow_odbc' also 'MaxVarcharSize' and "
+            "'MaxLongVarcharSize'. Derived from the source URI when omitted "
             "(PostgreSQL, SQL Server, CrateDB, MySQL)",
             envvar=["SQL_ODBC_URI", "OMNILOAD_SQL_ODBC_URI"],
         ),
@@ -375,88 +380,91 @@ def ingest(
 
 @app.command()
 def example_uris():
-    # ruff: disable[E501,T201]
-    print()
-    typer.echo(
+    """Display example URI formats for supported sources and destinations."""
+    # Keep long URIs on one line, even when stdout is not a terminal.
+    console = Console(soft_wrap=True, highlight=False)
+
+    console.print()
+    console.print(
         "Following are some example URI formats for supported sources and destinations:"
     )
 
-    print()
-    print(
-        "[bold green]Postgres:[/bold green] [white]postgres://user:password@host:port/dbname?sslmode=require [/white]"
-    )
-    print(
-        "[white dim]└── https://docs.sqlalchemy.org/en/20/core/engines.html#postgresql[/white dim]"
-    )
+    examples = [
+        (
+            "Postgres",
+            "postgres://user:password@host:port/dbname?sslmode=require",
+            "https://docs.sqlalchemy.org/en/20/core/engines.html#postgresql",
+        ),
+        (
+            "BigQuery",
+            "bigquery://project-id"
+            "?credentials_path=/path/to/credentials.json&location=US",
+            "https://github.com/googleapis/python-bigquery-sqlalchemy"
+            "?tab=readme-ov-file#connection-string-parameters",
+        ),
+        (
+            "Snowflake",
+            "snowflake://user:password@account/dbname?warehouse=COMPUTE_WH",
+            "https://docs.snowflake.com/en/developer-guide/python-connector/"
+            "sqlalchemy#connection-parameters",
+        ),
+        (
+            "Redshift",
+            "redshift://user:password@host:port/dbname?sslmode=require",
+            "https://aws.amazon.com/blogs/big-data/"
+            "use-the-amazon-redshift-sqlalchemy-dialect-to-interact-with-"
+            "amazon-redshift/",
+        ),
+        (
+            "Databricks",
+            "databricks://token:<access_token>@<server_hostname>"
+            "?http_path=<http_path>&catalog=<catalog>&schema=<schema>",
+            "https://docs.databricks.com/en/dev-tools/sqlalchemy.html",
+        ),
+        (
+            "Microsoft SQL Server",
+            "mssql://user:password@host:port/dbname"
+            "?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes",
+            "https://docs.sqlalchemy.org/en/20/core/engines.html#microsoft-sql-server",
+        ),
+        (
+            "MySQL",
+            "mysql://user:password@host:port/dbname",
+            "https://docs.sqlalchemy.org/en/20/core/engines.html#mysql",
+        ),
+        (
+            "DuckDB",
+            "duckdb:///path/to/database",
+            "https://github.com/Mause/duckdb_engine",
+        ),
+        (
+            "SQLite",
+            "sqlite:///path/to/database",
+            "https://docs.sqlalchemy.org/en/20/core/engines.html#sqlite",
+        ),
+    ]
 
-    print()
-    print(
-        "[bold green]BigQuery:[/bold green] [white]bigquery://project-id?credentials_path=/path/to/credentials.json&location=US [/white]"
-    )
-    print(
-        "[white dim]└── https://github.com/googleapis/python-bigquery-sqlalchemy?tab=readme-ov-file#connection-string-parameters[/white dim]"
-    )
+    for name, uri, reference in examples:
+        console.print()
+        console.print(f"[bold green]{escape(name)}:[/bold green] {escape(uri)}")
+        console.print(f"[dim]└── {escape(reference)}[/dim]")
 
-    print()
-    print(
-        "[bold green]Snowflake:[/bold green] [white]snowflake://user:password@account/dbname?warehouse=COMPUTE_WH [/white]"
+    console.print()
+    console.print(
+        "These are all coming from SQLAlchemy's URI format, "
+        "so they should be familiar to most users."
     )
-    print(
-        "[white dim]└── https://docs.snowflake.com/en/developer-guide/python-connector/sqlalchemy#connection-parameters"
+    console.print()
+    console.print(
+        "[bold green]Streaming sources[/bold green] use their own URI schemes:"
     )
-
-    print()
-    print(
-        "[bold green]Redshift:[/bold green] [white]redshift://user:password@host:port/dbname?sslmode=require [/white]"
-    )
-    print(
-        "[white dim]└── https://aws.amazon.com/blogs/big-data/use-the-amazon-redshift-sqlalchemy-dialect-to-interact-with-amazon-redshift/[/white dim]"
-    )
-
-    print()
-    print(
-        "[bold green]Databricks:[/bold green] [white]databricks://token:<access_token>@<server_hostname>?http_path=<http_path>&catalog=<catalog>&schema=<schema>[/white]"
-    )
-    print("[white dim]└── https://docs.databricks.com/en/dev-tools/sqlalchemy.html")
-
-    print()
-    print(
-        "[bold green]Microsoft SQL Server:[/bold green] [white]mssql://user:password@host:port/dbname?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes [/white]"
-    )
-    print(
-        "[white dim]└── https://docs.sqlalchemy.org/en/20/core/engines.html#microsoft-sql-server"
-    )
-
-    print()
-    print(
-        "[bold green]MySQL:[/bold green] [white]mysql://user:password@host:port/dbname [/white]"
-    )
-    print(
-        "[white dim]└── https://docs.sqlalchemy.org/en/20/core/engines.html#mysql[/white dim]"
-    )
-
-    print()
-    print("[bold green]DuckDB:[/bold green] [white]duckdb://path/to/database [/white]")
-    print("[white dim]└── https://github.com/Mause/duckdb_engine[/white dim]")
-
-    print()
-    print("[bold green]SQLite:[/bold green] [white]sqlite://path/to/database [/white]")
-    print(
-        "[white dim]└── https://docs.sqlalchemy.org/en/20/core/engines.html#sqlite[/white dim]"
-    )
-
-    print()
-    typer.echo(
-        "These are all coming from SQLAlchemy's URI format, so they should be familiar to most users."
-    )
-
-    logger.info("Streaming sources use their own URI schemes:")
-    logger.info(
+    console.print(
         "mq-bridge: kafka+mqb://localhost:9092?group_id=g "
-        "(also nats/amqp/mqtt/zeromq/aws/ibmmq/memory)"
+        "(also nats/amqp/mqtt/zeromq/aws/ibmmq/memory/pulsar/redis-streams/websocket)"
     )
-    logger.info("└── https://omniload.readthedocs.io/connect/stream/mqbridge.html")
-    # ruff: enable[E501,T201]
+    console.print(
+        "[dim]└── https://omniload.readthedocs.io/connect/stream/mqbridge.html[/dim]"
+    )
 
 
 @app.command()

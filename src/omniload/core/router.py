@@ -1,9 +1,7 @@
 import base64
 import contextlib
 import json
-import os
 import sys
-import tempfile
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from typing import (
@@ -17,6 +15,7 @@ from typing import (
     Type,
     TypeAlias,
     Union,
+    cast,
 )
 from urllib.parse import parse_qs, urlencode, urlparse
 
@@ -30,11 +29,12 @@ from omniload.core.registry import SOURCE_CAPABILITIES
 from omniload.core.tablename import Defaults, TableName
 from omniload.error import ValidationError
 from omniload.util.bigquery import emulator_enabled, ensure_emulator_compatibility
+from omniload.util.network import host_for_url
 
 EXASOL_SESSION_SETUP = "ALTER SESSION SET TIME_ZONE = 'UTC'"
 # The backends Exasol is read with, the two the integration tests run. They read
 # through the SQLAlchemy engine, and so through the listener that puts each session in
-# UTC; adbcbridge and connectorx open a connection of their own, outside it.
+# UTC; adbcbridge, arrow_odbc and connectorx open a connection of their own, outside it.
 EXASOL_ENGINE_BACKENDS = ("sqlalchemy", "pyarrow")
 
 
@@ -88,6 +88,18 @@ def _exasol_engine_adapter(engine):
 
     _disable_exasol_telemetry()
     event.listen(engine, "connect", _exasol_utc_session)
+    return engine
+
+
+def _duckdb_engine_adapter(engine):
+    """Have SQLAlchemy take the decimals of DuckDB as they are.
+
+    DuckDB returns and binds a `Decimal` with all its digits. duckdb-engine does not say
+    so, and SQLAlchemy then converts each one through a floating-point number. The flag
+    has to be set before the first statement, as SQLAlchemy keeps the converters.
+    https://github.com/Mause/duckdb_engine/issues/1411
+    """
+    engine.dialect.supports_native_decimal = True
     return engine
 
 
@@ -192,6 +204,9 @@ class SqlSourceRouter:
             if not token:
                 raise ValueError("Token is required for MotherDuck connection")
             uri = f"duckdb:///md:{db_path}?motherduck_token={token}"
+
+        if uri.startswith("duckdb:"):
+            engine_adapter_callback = _duckdb_engine_adapter
 
         if uri.startswith("postgres://"):
             # SQLAlchemy 1.4 dropped the `postgres` dialect name. Rewrite only the
@@ -324,48 +339,77 @@ class SqlSourceRouter:
 
             if not cred_path and not cred_base64:
                 raise ValueError(
-                    "credentials_path or credentials_base64 is required in the URI to get data from Google Sheets"
+                    "credentials_path or credentials_base64 is required in the URI to get data from Google Spanner"
                 )
+
             if cred_path:
-                os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = cred_path[0]
-            elif cred_base64:
-                credentials = json.loads(
-                    base64.b64decode(cred_base64[0]).decode("utf-8")
+                credentials_path = cred_path[0]
+
+                def spanner_credentials():
+                    from google.auth import load_credentials_from_file
+
+                    credentials, _ = load_credentials_from_file(credentials_path)
+                    return credentials
+
+            else:
+                credentials_info = json.loads(
+                    base64.b64decode(cast(List[str], cred_base64)[0]).decode("utf-8")
                 )
-                temp = tempfile.NamedTemporaryFile(
-                    mode="w", delete=False, suffix=".json"
-                )
-                json.dump(credentials, temp)
-                temp.close()
-                os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = temp.name
+
+                def spanner_credentials():
+                    from google.auth import load_credentials_from_dict
+
+                    credentials, _ = load_credentials_from_dict(credentials_info)
+                    return credentials
 
             uri = f"spanner+spanner:///projects/{project_id}/instances/{instance_id}/databases/{database}"
 
             def eng_callback(engine):
                 """Mark the Spanner SQLAlchemy engine as read-only for extraction."""
+                from sqlalchemy import event
+
+                # Provide the configured credentials on each connection rather than
+                # through process-global GOOGLE_APPLICATION_CREDENTIALS.
+                def do_connect(dialect, conn_rec, cargs, cparams):
+                    cparams["credentials"] = spanner_credentials()
+
+                event.listen(engine, "do_connect", do_connect)
                 return engine.execution_options(read_only=True)
 
             engine_adapter_callback = eng_callback
 
-        if uri.startswith("cratedb://"):
+        # The `sslmode` of a `cratedb://` URI, from which the ODBC backends derive
+        # the driver's, where the rewrite below leaves the dialect only on or off.
+        cratedb_sslmode: str | None = None
+        if uri.startswith(("cratedb://", "crate://")):
             # CrateDB's SQLAlchemy dialect uses the `crate://` protocol scheme,
             # but we would like to harmonize on `cratedb://` across the board.
             # https://github.com/bruin-data/bruin/issues/1640
 
-            # Rewrite parameter `sslmode` to `ssl`.
+            # Rewrite parameter `sslmode` to `ssl` for the canonical scheme only;
+            # the `crate://` dialect handles `sslmode` itself.
             parsed_uri = urlparse(uri)
             query_params = parse_qs(parsed_uri.query)
-            if "sslmode" in query_params:
-                sslmode: str = query_params.get("sslmode", [""])[0]
-                del query_params["sslmode"]
-                ssl = "false"
-                if sslmode.lower() in [
-                    "require",
-                    "verify-ca",
-                    "verify-full",
-                ]:
-                    ssl = "true"
-                query_params["ssl"] = [ssl]
+            if uri.startswith("cratedb://") and "sslmode" in query_params:
+                from omniload.source.sql_database.odbc import known_sslmode
+
+                # Refused here, before reflection connects: the rewrite takes any
+                # other mode as no TLS, and would send the password in plaintext.
+                cratedb_sslmode = known_sslmode(
+                    query_params.pop("sslmode")[0], "The source URI's 'sslmode'"
+                )
+                # The HTTP client cannot negotiate TLS, so `allow` and `prefer` go
+                # without it.
+                ssl = cratedb_sslmode in ("require", "verify-ca", "verify-full")
+                query_params["ssl"] = [str(ssl).lower()]
+
+            # The CrateDB dialect formats `host:port` itself without bracketing
+            # IPv6 literals, so pass it the bracketed server explicitly.
+            hostname = parsed_uri.hostname or ""
+            if ":" in hostname and "servers" not in query_params:
+                query_params["servers"] = [
+                    f"{host_for_url(hostname)}:{parsed_uri.port or 4200}"
+                ]
 
             # Rebuild URI
             uri = parsed_uri._replace(
@@ -386,11 +430,16 @@ class SqlSourceRouter:
         from sqlalchemy import types as sa
 
         from omniload.codec.filter import table_adapter_exclude_columns
+        from omniload.codec.masking import masked_column_hints
         from omniload.source.sql_database.callbacks import (
             chained_query_adapter_callback,
             custom_query_variable_subsitution,
             limit_callback,
             type_adapter_callback,
+        )
+        from omniload.source.sql_database.loader import (
+            loader_class,
+            reflected_columns_loader,
         )
 
         query_adapters = []
@@ -401,23 +450,39 @@ class SqlSourceRouter:
 
         defer_table_reflect = False
         sql_backend = kwargs.get("sql_backend", "sqlalchemy")
+        if table.startswith("query:"):
+            # Read through the engine whatever backend is named, so the named one's
+            # package and driver manager are not asked for.
+            sql_backend = "sqlalchemy"
+        if is_exasol and sql_backend not in EXASOL_ENGINE_BACKENDS:
+            raise ValidationError(
+                f"Exasol cannot be read with --sql-backend {sql_backend}: it supports "
+                "only the pyarrow and sqlalchemy backends. adbcbridge, arrow_odbc and "
+                "connectorx read over a connection of their own, outside the session "
+                "omniload sets to UTC, which would load TIMESTAMP WITH LOCAL TIME ZONE "
+                "values shifted."
+            )
         backend_kwargs: Dict[str, Any] | None = None
-        if sql_backend == "adbcbridge":
-            # ADBC over ODBC through adbcBridge: SQLAlchemy reflects and compiles,
-            # the ODBC driver reads, Arrow batches come out. Registered with dlt on
-            # first use so the optional dependency is only needed when selected.
-            from omniload.source.sql_database.adbcbridge import register
+        if sql_backend in ("adbcbridge", "arrow_odbc"):
+            # SQLAlchemy reflects and compiles, the ODBC driver reads, Arrow batches
+            # come out. Registered with dlt on first use so the optional dependency
+            # is only needed when selected.
+            if sql_backend == "adbcbridge":
+                from omniload.source.sql_database.adbcbridge import register
+            else:
+                from omniload.source.sql_database.arrow_odbc import register
 
             register()
             if kwargs.get("sql_odbc_uri"):
                 backend_kwargs = {"odbc_uri": kwargs["sql_odbc_uri"]}
+            elif cratedb_sslmode:
+                backend_kwargs = {"sslmode": cratedb_sslmode}
         if table.startswith("query:"):
             if kwargs.get("sql_limit"):
                 raise ValueError(
                     "sql_limit is not supported for custom queries, please apply the limit in the query instead"
                 )
 
-            sql_backend = "sqlalchemy"
             defer_table_reflect = True
             query_value = table.split(":", 1)[1]
 
@@ -516,15 +581,6 @@ class SqlSourceRouter:
             # override the query adapters, the only one we want is the one here in the case of custom queries
             query_adapters = [custom_query_variable_subsitution(query_value, kwargs)]
 
-        if is_exasol and sql_backend not in EXASOL_ENGINE_BACKENDS:
-            raise ValidationError(
-                f"Exasol cannot be read with --sql-backend {sql_backend}: it supports "
-                "only the pyarrow and sqlalchemy backends. adbcbridge and connectorx "
-                "read over a connection of their own, outside the session omniload "
-                "sets to UTC, which would load TIMESTAMP WITH LOCAL TIME ZONE values "
-                "shifted."
-            )
-
         if scheme == "bigquery" and emulator_enabled():
             ensure_emulator_compatibility()
 
@@ -573,6 +629,16 @@ class SqlSourceRouter:
                     creator=creator,
                 )
 
+        # The reflected hints of the masked columns that take another type below.
+        # The loader reads `retyped` when the load starts, so it is filled by then.
+        masks = kwargs.get("mask") or []
+        retyped: Dict[str, Any] = {}
+        table_loader_class = (
+            reflected_columns_loader(sql_backend, retyped)
+            if masks
+            else loader_class(sql_backend)
+        )
+
         from dlt.sources import sql_database
 
         original_table_rows = None
@@ -597,6 +663,7 @@ class SqlSourceRouter:
                 ),
                 defer_table_reflect=defer_table_reflect,
                 engine_adapter_callback=engine_adapter_callback,
+                table_loader_class=table_loader_class,
             )
         finally:
             # sql_table captures the loader while building the resource, so the
@@ -605,5 +672,17 @@ class SqlSourceRouter:
                 sql_database.table_rows = original_table_rows
 
         builder_res.max_table_nesting = 0
+
+        # dlt declares each reflected type on the resource, and loads the data as it.
+        # A masked column takes the type of the mask's result instead, unless the user
+        # typed it with `--columns`. Edited in place, as dlt allows: `apply_hints`
+        # leaves the precision of the old type on the new one before dlt 1.32.
+        if masks:
+            columns = builder_res.columns or {}
+            typed = kwargs.get("column_types") or {}
+            untyped = {name: columns[name] for name in columns if name not in typed}
+            for name, hint in masked_column_hints(untyped, masks).items():
+                retyped[name] = columns[name]
+                columns[name] = hint
 
         return builder_res

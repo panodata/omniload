@@ -249,11 +249,24 @@ batch size.
   `layout` option is refused there, as on every Delta destination.
 - An S3 destination URI without keys is covered by unit tests only. No
   end-to-end test writes a Delta table with credentials from the environment.
-- The merge, delete-and-insert, and upsert strategies need an incremental or
-  merge key, which a whole-table read does not expose. As a source, Delta Lake also
-  rejects `scd2` and `cdc`, which are for SQL database sources only. As a
-  destination, Delta Lake takes `cdc` and `upsert` but not `scd2`, which is
+- As a source, the whole-table read exposes no incremental or merge key, so
+  `merge`, `delete+insert`, and `upsert` are rejected, as are `scd2` and `cdc`,
+  which are for SQL database sources only.
+- As a destination, Delta Lake supports `replace`, which overwrites the table
+  in one commit, `append`, `merge`, `upsert`, and `cdc`. `merge` and `upsert`
+  use dlt's `upsert` strategy for Delta tables; `delete+insert` and `scd2` are
   rejected before loading.
+- A source that declares its own `merge_key` on a merge resource cannot load into
+  a Delta Lake destination, because dlt uses its `upsert` strategy for Delta and
+  ignores `merge_key`. This includes Adjust, AppsFlyer, AppLovin, AppLovin Max,
+  Facebook Ads, Google Analytics, Indeed `traffic_stats`, and Jira
+  `issue_comments`. Bucket destinations and MongoDB likewise refuse these
+  resources because they have no merge strategy for the table. Use a destination
+  or table format that supports the `delete-insert` merge strategy, or
+  `--full-refresh` to drop and reload the table where the destination supports
+  dropping tables. MongoDB does not, so `--full-refresh` does not lift the refusal
+  there. Delta Lake and MongoDB allow a merge key equal to the primary key, as in
+  Indeed `campaign_stats`, because they replace rows by primary key.
 
 [Delta Lake]: https://delta.io/
 [`polars.scan_delta`]: https://docs.pola.rs/api/python/stable/reference/api/polars.scan_delta.html

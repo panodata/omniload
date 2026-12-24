@@ -352,8 +352,10 @@ def test_a_mask_that_applies_to_an_interval_masks_it(algorithm):
     assert not pa.types.is_duration(batch.schema.field("d").type)
 
 
-@pytest.mark.parametrize("algorithm", ["sha256", "round"])
-def test_an_arrow_duration_column_without_a_value_is_not_refused(algorithm):
+@pytest.mark.parametrize(
+    ("algorithm", "alone_type"), [("sha256", pa.string()), ("round", pa.int64())]
+)
+def test_an_arrow_duration_column_without_a_value_is_not_refused(algorithm, alone_type):
     from omniload.codec.masking import create_masking_mapper
 
     mapper = create_masking_mapper([f"d:{algorithm}"])
@@ -367,10 +369,11 @@ def test_an_arrow_duration_column_without_a_value_is_not_refused(algorithm):
     ):
         result = mapper(pa.record_batch({"d": array}))
         assert result.num_rows == len(array)
-        # Alone in its batch it takes text, the hash's type or the interval
-        # text type, not a duration a later batch would refuse; the batches
-        # after the first take the type remembered from it.
-        assert result.schema.field("d").type == pa.string()
+        # Alone in its batch it takes the type the mask gives a value, text
+        # for the hash and an integer for `round`, not a duration a later batch
+        # would refuse; the batches after the first take the type remembered
+        # from it.
+        assert result.schema.field("d").type == alone_type
 
     if algorithm == "round":
         # The same dictionary with an index on the hour is refused.
@@ -413,12 +416,12 @@ def test_a_nanosecond_duration_that_reads_back_as_nat_is_masked_or_refused(kind)
         hashed = create_masking_mapper(["d:sha256"])(item)
         assert hashed.schema.field("d").type == pa.string()
         # `year_only` reads its year as NaN, so the column holds no value:
-        # `null` beside another column, and alone the interval text type.
+        # `null` beside another column, and alone the type `year_only` gives.
         beside = kind.from_arrays([array, pa.array([1, 2])], ["d", "id"])
         year = create_masking_mapper(["d:year_only"])(beside)
         assert year.schema.field("d").type == pa.null()
         year = create_masking_mapper(["d:year_only"])(item)
-        assert year.schema.field("d").type == pa.string()
+        assert year.schema.field("d").type == pa.int64()
         assert year.column("d").null_count == 2
 
 

@@ -21,7 +21,9 @@ rsync+ssh://[<user>@]<host>[:<ssh_port>]/path/to/data.csv
 ```
 
 Reaches the remote through an SSH shell. The remote path uses rsync's
-single-colon `host:path` wire format internally.
+single-colon `host:path` wire format internally. Bracket an IPv6 literal in the
+authority, for example `rsync+ssh://deploy@[2001:db8::1]/srv/data/*.csv`; the
+brackets are preserved in the remote spec rsync receives.
 
 ### rsync daemon transport
 
@@ -29,7 +31,9 @@ single-colon `host:path` wire format internally.
 rsync://[<user>[:<password>]@]<host>[:<port>]/module/path/to/data.csv
 ```
 
-Connects directly to an rsync daemon on TCP port 873 (default).
+Connects directly to an rsync daemon on TCP port 873 (default). IPv6 literals
+use the same bracketed authority, for example
+`rsync://user@[2001:db8::1]:8730/mod/data.csv`.
 
 ## URI parameters
 

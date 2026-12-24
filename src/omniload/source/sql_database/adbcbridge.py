@@ -11,145 +11,44 @@ families whose ODBC drivers omniload's container image carries (PostgreSQL,
 Microsoft SQL Server), plus CrateDB over its PostgreSQL wire protocol and
 MySQL. Any other database, or a non-standard driver registration, is reached
 by giving the ODBC connection string explicitly with ``--sql-odbc-uri``.
+
+PostgreSQL's driver changes some values, so those columns are selected as text and
+parsed here: see :mod:`omniload.source.sql_database.psqlodbc`. Every other column has
+the type adbcBridge gives it.
 """
 
 from __future__ import annotations
 
-import os
 import typing as t
 from collections.abc import Iterator
 
+import pyarrow as pa
+import pyarrow.compute as pc
+import sqlalchemy as sa
+from dlt.common.arithmetics import DEFAULT_NUMERIC_PRECISION, DEFAULT_NUMERIC_SCALE
 from dlt.sources.sql_database.helpers import (
     BaseTableLoader,
     register_table_loader_backend,
 )
-from sqlalchemy.engine import URL, make_url
 
 from omniload.error import ValidationError
+from omniload.source.sql_database.odbc import (
+    family_of_dialect,
+    looks_like_missing_driver,
+    missing_driver_error,
+    odbc_uri_from_url,
+)
+from omniload.source.sql_database.psqlodbc import (
+    as_text,
+    declared_type,
+    declared_types,
+    fits_decimal,
+    is_exact_number,
+    parse_date,
+    without_extra_zeros,
+)
 
 BACKEND_NAME = "adbcbridge"
-
-#: Registered ODBC driver name per database family, overridable with
-#: ``OMNILOAD_ODBC_DRIVER_<FAMILY>`` (a registered name or a path to the driver
-#: library). The defaults are the names Debian's ``odbc-postgresql`` and
-#: Microsoft's ``msodbcsql18`` packages register, which is what the omniload
-#: container image installs.
-DEFAULT_DRIVERS: dict[str, str] = {
-    "postgresql": "PostgreSQL Unicode",
-    "cratedb": "PostgreSQL Unicode",
-    "mssql": "ODBC Driver 18 for SQL Server",
-    "mysql": "MySQL ODBC 9.4 Unicode Driver",
-}
-
-#: CrateDB's PostgreSQL wire protocol listens on 5432; ``crate://`` URIs name
-#: the HTTP port (4200) instead, so a CrateDB URI with the HTTP port, or no
-#: port at all, maps to the wire-protocol port.
-CRATEDB_HTTP_PORT = 4200
-CRATEDB_PG_PORT = 5432
-
-
-def _family(url: URL) -> str:
-    backend = url.get_backend_name()
-    if backend in ("postgresql", "postgres"):
-        return "postgresql"
-    if backend == "crate":
-        return "cratedb"
-    if backend == "mssql":
-        return "mssql"
-    if backend in ("mysql", "mariadb"):
-        return "mysql"
-    raise ValidationError(
-        f"The '{BACKEND_NAME}' SQL backend cannot derive an ODBC connection string "
-        f"from a '{backend}://' URI. Pass the ODBC connection string explicitly with "
-        "'--sql-odbc-uri' (for example 'Driver=<name or path>;Server=...;')."
-    )
-
-
-def _driver(family: str, url: URL) -> str:
-    override = os.environ.get(f"OMNILOAD_ODBC_DRIVER_{family.upper()}")
-    if override:
-        return override
-    if family == "mssql":
-        # The SQLAlchemy mssql URI carries the ODBC driver name already
-        # (`?driver=ODBC+Driver+18+for+SQL+Server`), as omniload documents.
-        driver = url.query.get("driver")
-        if driver:
-            return driver if isinstance(driver, str) else driver[0]
-    return DEFAULT_DRIVERS[family]
-
-
-def _keyword(key: str, value: t.Any) -> str:
-    text = str(value)
-    if ";" in text or "}" in text:
-        # ODBC's quoting rule for a value carrying the separator.
-        text = "{" + text + "}"
-    return f"{key}={text};"
-
-
-def odbc_uri_from_url(url: URL | str) -> str:
-    """Derive an ODBC connection string from a SQLAlchemy URL.
-
-    Mirrors the connection strings adbcBridge's compatibility matrix verifies
-    for each family: ``Server``/``Port``/``Database``/``Uid``/``Pwd`` for
-    psqlodbc (PostgreSQL and CrateDB), ``Server=host,port`` for the SQL Server
-    driver, ``User``/``Password`` for MySQL Connector/ODBC. Query parameters of
-    an ``mssql://`` URI other than ``driver`` and ``authentication`` are passed
-    through (``TrustServerCertificate=yes``, ``Encrypt=no``, ...); a
-    PostgreSQL ``sslmode`` becomes psqlodbc's ``SSLmode``.
-    """
-    url = make_url(url) if isinstance(url, str) else url
-    family = _family(url)
-    driver = _driver(family, url)
-    host = url.host or "localhost"
-    parts = ["Driver={" + driver + "};"]
-    if family == "mssql":
-        port = url.port or 1433
-        parts.append(_keyword("Server", f"{host},{port}"))
-        if url.database:
-            parts.append(_keyword("Database", url.database))
-        if url.username:
-            parts.append(_keyword("Uid", url.username))
-        if url.password:
-            parts.append(_keyword("Pwd", url.password))
-        for key, value in url.query.items():
-            if key.lower() in ("driver", "authentication"):
-                continue
-            parts.append(_keyword(key, value if isinstance(value, str) else value[0]))
-        return "".join(parts)
-    if family == "mysql":
-        parts.append(_keyword("Server", host))
-        parts.append(_keyword("Port", url.port or 3306))
-        if url.database:
-            parts.append(_keyword("Database", url.database))
-        if url.username:
-            parts.append(_keyword("User", url.username))
-        if url.password:
-            parts.append(_keyword("Password", url.password))
-        return "".join(parts)
-    # psqlodbc: PostgreSQL itself, and CrateDB over the PostgreSQL wire protocol.
-    parts.append(_keyword("Server", host))
-    if family == "cratedb":
-        port = url.port
-        if port is None or port == CRATEDB_HTTP_PORT:
-            port = CRATEDB_PG_PORT
-        parts.append(_keyword("Port", port))
-        parts.append(_keyword("Database", url.database or "doc"))
-        parts.append(_keyword("Uid", url.username or "crate"))
-    else:
-        parts.append(_keyword("Port", url.port or 5432))
-        if url.database:
-            parts.append(_keyword("Database", url.database))
-        if url.username:
-            parts.append(_keyword("Uid", url.username))
-        sslmode = url.query.get("sslmode")
-        if sslmode:
-            parts.append(
-                _keyword("SSLmode", sslmode if isinstance(sslmode, str) else sslmode[0])
-            )
-    if url.password:
-        parts.append(_keyword("Pwd", url.password))
-    return "".join(parts)
-
 
 _registered = False
 
@@ -182,8 +81,22 @@ class AdbcBridgeTableLoader(BaseTableLoader):
         import adbcbridge
 
         kwargs = dict(backend_kwargs or {})
-        odbc_uri = kwargs.pop("odbc_uri", None) or odbc_uri_from_url(self.engine.url)
-        query = self.compile_query(self.make_query())
+        sslmode = kwargs.pop("sslmode", None)
+        given = kwargs.pop("odbc_uri", None)
+        odbc_uri = given or odbc_uri_from_url(self.engine.url, sslmode=sslmode)
+        family = family_of_dialect(self.engine.dialect.name)
+        query = self.make_query()
+        columns: list[sa.ColumnElement[t.Any]] = []
+        types: list[t.Any] = []
+        if family == "postgresql":
+            select = t.cast("sa.Select[t.Any]", query)
+            columns = list(select.selected_columns)
+            types = declared_types(self.engine, self.table, columns)
+            query = select.with_only_columns(
+                *map(_selected, columns, types),
+                maintain_column_froms=True,
+            )
+        sql = self.compile_query(query)
         options: dict[str, t.Any] = {}
         if self.chunk_size:
             options["batch_size"] = int(self.chunk_size)
@@ -191,32 +104,122 @@ class AdbcBridgeTableLoader(BaseTableLoader):
         try:
             conn = adbcbridge.connect(uri=odbc_uri, autocommit=True, **options)
         except Exception as exc:
-            if not _looks_like_missing_driver(exc):
+            if not looks_like_missing_driver(exc):
                 raise
-            family = _family(self.engine.url) or "<FAMILY>"
-            raise ValidationError(
-                "The ODBC driver manager could not load the driver for this source "
-                f"({exc}). Register it in odbcinst.ini, point "
-                f"OMNILOAD_ODBC_DRIVER_{family.upper()} at its library, or pass a "
-                "complete connection string with --sql-odbc-uri / OMNILOAD_SQL_ODBC_URI."
-            ) from exc
-        with conn:
-            with conn.cursor() as cur:
-                cur.execute(query)
+            raise missing_driver_error(exc, family, given=bool(given)) from exc
+        with conn, conn.cursor() as cur:
+            cur.execute(sql)
+            if columns:
+                yield from self._postgresql_batches(
+                    cur.fetch_record_batch(), columns, types
+                )
+            else:
                 yield from cur.fetch_record_batch()
 
+    def _postgresql_batches(
+        self,
+        reader: pa.RecordBatchReader,
+        columns: list[sa.ColumnElement[t.Any]],
+        types: list[t.Any],
+    ) -> Iterator[pa.RecordBatch]:
+        """Yield batches under the reflected column names, with their texts parsed.
 
-# unixODBC answers IM002 ("Data source name not found and no default driver
-# specified") for an unknown Driver= name, 01000 "Can't open lib" for a library
-# path that does not load; iODBC on macOS uses the same SQLSTATEs.
-_MISSING_DRIVER_MARKERS = (
-    "IM002",
-    "Can't open lib",
-    "can't open lib",
-    "no default driver",
-)
+        A value without a counterpart in the column's Arrow type fails the read, here
+        or in adbcBridge, whose message names the column.
+        """
+        try:
+            for batch in reader:
+                arrays, fields = [], []
+                for column, sql_type, array, field in zip(
+                    columns, types, batch.columns, batch.schema
+                ):
+                    try:
+                        array = _parsed(array, sql_type)
+                    except pa.ArrowInvalid as exc:
+                        raise ValidationError(
+                            self._unreadable(f"column '{column.name}': {exc}")
+                        ) from exc
+                    arrays.append(array)
+                    fields.append(
+                        field.with_name(str(column.name)).with_type(array.type)
+                    )
+                yield pa.RecordBatch.from_arrays(arrays, schema=pa.schema(fields))
+        except OSError as exc:
+            if "Could not parse" not in str(exc):
+                raise
+            raise ValidationError(self._unreadable(str(exc))) from exc
+
+    def _unreadable(self, problem: str) -> str:
+        """Say what the backend cannot read, and what reads it whatever its type."""
+        table = self.engine.dialect.identifier_preparer.format_table(self.table)
+        query = f"SELECT ..., <column>::text AS <column> FROM {table}"  # noqa: S608
+        return (
+            f"The '{BACKEND_NAME}' SQL backend cannot read a value of table "
+            f"'{self.table.name}': {problem}. Select that column as text in a query, "
+            f"which the 'sqlalchemy' backend reads: --source-table 'query:{query}'."
+        )
 
 
-def _looks_like_missing_driver(exc: BaseException) -> bool:
-    text = str(exc)
-    return any(marker in text for marker in _MISSING_DRIVER_MARKERS)
+def _is_unsized_number(sql_type: t.Any) -> bool:
+    """Whether a type is a ``numeric`` that declares no precision."""
+    declared = declared_type(sql_type)
+    return is_exact_number(declared) and declared.precision is None
+
+
+def _selected(
+    column: sa.ColumnElement[t.Any], sql_type: t.Any
+) -> sa.ColumnElement[t.Any]:
+    """Select a column in a form that reaches Arrow with its value intact.
+
+    The alias is an anonymous one. Under the name of the column, an `ORDER BY` on that
+    name would sort the text, and a limited read would return the wrong rows.
+    """
+    text = as_text(sa.type_coerce(column, sql_type))
+    if text is None and _is_unsized_number(sql_type):
+        text = sa.cast(column, sa.String())
+    return column if text is None else text.label(None)
+
+
+def _parsed(array: pa.Array, sql_type: t.Any) -> pa.Array:
+    """Give a PostgreSQL column that was selected as text its own type.
+
+    A timestamp has the unit adbcBridge gives its declared precision. A numeric without
+    a declared precision has the one dlt gives it.
+    """
+    sql_type = declared_type(sql_type)
+    if isinstance(sql_type, sa.Date):
+        return parse_date(array, sql_type)
+    if isinstance(sql_type, sa.DateTime):
+        precision = getattr(sql_type, "precision", None)
+        unit = (
+            "us" if precision is None or precision > 3 else "ms" if precision else "s"
+        )
+        array = parse_date(array, sql_type)
+        # Only an infinite one has more digits than the column declares.
+        return array.cast(pa.timestamp(unit, array.type.tz), safe=False)
+    if _is_unsized_number(sql_type):
+        return _parse_unsized_number(array)
+    if pa.types.is_uint32(array.type):
+        # An OID or an `xid`, which a destination may take as signed.
+        return array.cast(pa.int64())
+    return array
+
+
+def _parse_unsized_number(array: pa.Array) -> pa.Array:
+    """Parse a numeric that declares no precision, with the one dlt gives it.
+
+    Arrow's cast of text wraps a number with too many digits, which can then fit the
+    type as another number. So the digits are counted before.
+    """
+    scale = DEFAULT_NUMERIC_SCALE
+    whole = DEFAULT_NUMERIC_PRECISION - scale
+    fits = fits_decimal(array, DEFAULT_NUMERIC_PRECISION, scale)
+    if pc.all(fits).as_py() is False:  # ty: ignore[missing-attribute]
+        misfit = array.filter(pc.invert(fits))[0].as_py()  # ty: ignore[missing-attribute]
+        raise pa.ArrowInvalid(
+            f"'{misfit[:50]}' does not fit a decimal with {whole} digits before the "
+            f"point and {scale} after it"
+        )
+    return without_extra_zeros(array, scale).cast(
+        pa.decimal128(DEFAULT_NUMERIC_PRECISION, scale)
+    )

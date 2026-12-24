@@ -2,7 +2,13 @@
 
 # Incremental loading
 
-omniload supports incremental loading: an `incremental_key` filters the source table to rows that changed since the previous run, so you do not have to ingest the entire table every time. Independently of that filter, the write strategy controls how each run updates the destination table with the selected rows.
+Incremental loading uses `--incremental-key` to read only the source rows that
+changed since the previous run, so you do not have to ingest the entire table
+every time. Independently of that filter, the write strategy controls how each
+run updates the destination table with the selected rows. See
+{ref}`Loading strategies <loading-strategies>` for how incremental loading
+compares with {ref}`change data capture (CDC) <change-data-capture>`, which
+reads the whole source on every run.
 
 Before you use incremental loading, you should understand three important settings:
 - `primary_key`: the column or columns that uniquely identify a row in the table, if you give a primary key for an ingestion the resulting rows will be deduplicated based on the primary key, which means there will only be one row for each primary key in the destination.
@@ -16,9 +22,20 @@ Before you use incremental loading, you should understand three important settin
   - `delete+insert`: delete the existing rows in the destination table that match the incremental key and then insert the new rows.
   - `scd2`: retire the existing row and open a new one when a row changes, keeping the history of both.
   - `upsert`: insert the new rows and update the changed ones, matched on the primary key, without deleting any.
-  - `cdc`: make the destination equal to the source on every run, deleting the rows the source no longer holds.
 
+(incremental-loading-text-key)=
 
+:::{caution}
+A text column works as the `incremental_key` of a SQL source only if its values sort by code point, as omniload compares them. Most collations sort otherwise: in SQL Server's default one and in PostgreSQL's `en-x-icu`, `C` follows `a`, while by code point it precedes it. After a run that stored `a`, a new row with `C` is skipped without an error.
+
+Use a column with a binary collation, such as `C` in PostgreSQL or `Latin1_General_100_BIN2` in SQL Server, or values that sort alike in both orders, such as ISO 8601 dates. A SQL Server `uniqueidentifier`, a PostgreSQL enum and a `citext` column can skip rows in the same way. The `arrow_odbc` SQL backend refuses these three as the key; the other backends accept them.
+:::
+
+:::{note}
+Change data capture (`--incremental-strategy cdc`) is a separate loading mode
+that uses the same strategy flag; see {ref}`Change data capture
+<change-data-capture>`.
+:::
 
 ## Replace
 Replace is the default strategy for ordinary sources, and it simply replaces the entire destination table with the source table. Filesystem-family sources default to `append`, and sources that manage their own incrementality keep their own per-resource write disposition.
@@ -116,6 +133,10 @@ Here's how the merge strategy works:
 - If the row with the `primary_key` doesn't exist in the destination table, it will be inserted into the destination table.
 - If the row with the `primary_key` exists in the destination table but not in the source table, it will remain in the destination table.
 - If the row with the `primary_key` doesn't exist in the destination table but exists in the source table, it will be inserted into the destination table.
+
+The destination needs a merge strategy for the table. The bucket destinations (`s3://`, `gs://`, `az://`, `abfss://`, `adls://`) write plain files and have none, so omniload refuses `merge` there before loading, `--dry-run` included. Use `append` to add rows, `replace` or `--full-refresh` to load the table again in full, or a Delta Lake destination such as `s3+delta://` to merge in object storage. The local `file://` and `csv://` destinations accept `merge`, but rewrite their output file with the rows of the current run. Sources that manage their own incrementality, such as Stripe or InfluxDB, ignore the option, so omniload does not refuse them: a table they merge on a primary key is appended to the bucket on each run.
+
+Some sources declare a `merge_key` on their own resources, for example to replace all rows of a day. The destination's merge strategy must use that key. Where dlt selects `upsert` instead, such as on Delta Lake, or the destination has no merge strategy for the table, such as a bucket destination or MongoDB, it ignores the key; omniload refuses the run before loading, `--dry-run` included. A `merge_key` equal to the `primary_key` is allowed on Delta Lake and MongoDB, because they replace rows by primary key. Use a destination or table format that supports the `delete-insert` merge strategy, or `--full-refresh` to drop and reload the table where the destination supports dropping tables. MongoDB does not, so `--full-refresh` does not lift the refusal there. The local single-file `file://` and `csv://` destinations rewrite their output file on each run and are allowed.
 
 ### Example
 
@@ -300,7 +321,7 @@ SCD2 compares the row values it receives, so anything that rewrites a value diff
 :::
 
 :::{note}
-SCD2 compares rows by a hash that dlt computes only for row-oriented data, so it does not work on data read as Arrow tables. For SCD2, SQL sources are read with the `sqlalchemy` backend, which omniload selects for you. Passing `--sql-backend pyarrow`, `--sql-backend connectorx` or `--sql-backend adbcbridge` alongside `scd2` is rejected, except for a `query:` table, which is read with `sqlalchemy` whichever backend you name.
+SCD2 compares rows by a hash that dlt computes only for row-oriented data, so it does not work on data read as Arrow tables. For SCD2, SQL sources are read with the `sqlalchemy` backend, which omniload selects for you. Passing `--sql-backend pyarrow`, `--sql-backend connectorx`, `--sql-backend adbcbridge` or `--sql-backend arrow_odbc` alongside `scd2` is rejected, except for a `query:` table, which is read with `sqlalchemy` whichever backend you name.
 :::
 
 (incremental-loading-upsert)=
@@ -311,7 +332,7 @@ Upsert inserts the source rows the destination does not have yet and updates the
 
 Upsert needs a primary key. A SQL table that declares one is used as it is; for any other table, name the key columns with `--primary-key` on every run. A run without either is rejected before the load; `--dry-run` does not check the key.
 
-Sources that manage their own incrementality, such as most SaaS and streaming sources, keep their own write dispositions and ignore `upsert`, as they ignore `merge` and `delete+insert`. They reject `scd2` and `cdc`, which are for SQL database sources only.
+Sources that manage their own incrementality, such as most SaaS and streaming sources, keep their own write dispositions and ignore `upsert`, as they ignore `merge` and `delete+insert`. They reject `scd2` and {ref}`cdc <change-data-capture>`, which are for SQL database sources only.
 
 As it deletes nothing, `upsert` can be combined with `--incremental-key` to read only the rows that changed since the previous run.
 
@@ -328,36 +349,16 @@ omniload ingest \
 
 (incremental-loading-cdc)=
 
-## CDC
+## Change data capture
 
-CDC (change data capture) makes the destination table equal to the source table on every run. Rows new to the source are inserted, changed rows are updated, and rows the source no longer holds are deleted, all matched on the primary key. It keeps a replica in sync without the whole-table rewrite of `replace`.
+Change data capture (`--incremental-strategy cdc`) is a separate loading mode
+that uses the same strategy flag. It reads a SQL database table in full on
+every run and makes the destination equal to the source, deleting rows the
+source no longer holds. See {ref}`Change data capture <change-data-capture>`
+for requirements, destination support, an example, and caveats.
 
-CDC deletes every row a run does not read, so every run must read the table in full. Like `scd2`, `cdc` therefore rejects `--incremental-key`, `--sql-limit`, `--yield-limit`, and `--interval-start` / `--interval-end` on a `query:` table that uses the `:interval_start` / `:interval_end` placeholders. A `query:` table must return all of its rows on every run: one carrying its own limit deletes the rows it leaves out.
-
-`cdc` is accepted for SQL database sources only. Other sources can narrow what they read by themselves, for example to a default date window, in a way omniload cannot see before reading, so `cdc` is rejected for them. That includes the filesystem family and the sources that manage their own incrementality.
-
-CDC needs a primary key, as upsert does.
-
-The following example keeps the `my_schema.some_data` table in DuckDB in sync with Postgres.
-
-```bash
-omniload ingest \
-    --source-uri 'postgresql://admin:admin@localhost:8837/web?sslmode=disable' \
-    --source-table 'my_schema.some_data' \
-    --dest-uri 'duckdb:///warehouse.duckdb' \
-    --incremental-strategy cdc \
-    --primary-key id
-```
-
-:::{caution}
-- An empty source table is handled according to the SQL backend. With `sqlalchemy` and `pyarrow`, which is the default, a run that reads no rows loads nothing and deletes nothing, so the destination keeps the rows it had. With `connectorx`, the same run deletes every row in the destination. A `query:` table is always read with `sqlalchemy`, and `adbcbridge` is not verified.
-- A destination table loaded earlier with `delete+insert` keeps its incremental key as a merge key, and a later `cdc` run then deletes only among the values of that key it has read. Add `--full-refresh` to the first `cdc` run into such a table.
-- Masking a primary-key column with `--mask` changes the key rows are matched on. A mask that draws a fresh value per run deletes and inserts every row again on every run, and a mask that maps two keys to one value merges those rows.
-:::
-
-:::{note}
-Which destinations support `upsert` and `cdc` is up to dlt. With dlt 1.31, both work on BigQuery, Databricks, DuckDB 1.4 or later, MotherDuck, Microsoft SQL Server, Postgres, Snowflake, Athena with Iceberg tables, and Delta Lake (`file+delta://`, `s3+delta://` and the other `+delta` destinations). ClickHouse, CrateDB, Redshift, Synapse, Turso, MongoDB, the bucket destinations (`s3://`, `gs://`, `az://` and the like), and the destinations written through SQLAlchemy, such as MySQL and SQLite, support neither. omniload rejects either strategy before loading, `--dry-run` included, on a destination that has no such strategy for the table.
-:::
+Which destinations support `upsert` and `cdc` is up to dlt; see
+{ref}`Destination support for upsert and CDC <loading-strategies-destinations>`.
 
 (incremental-loading-filesystem)=
 
@@ -476,6 +477,8 @@ Incremental loading is a powerful feature that allows you to ingest only the new
 - If you want to keep the latest version of your data in the destination table and your table has a natural primary key, such as a user ID, use the `merge` strategy, as it will update the existing rows in the destination table with the new values from the source table.
 - If you want to keep the destination table clean and you want to backfill the data, use the `delete+insert` strategy, as it will delete the existing rows in the destination table that match the `incremental_key` and then insert the new rows from the source table.
 - If you want to know what a row looked like at a past point in time, and not just its latest version, use the `scd2` strategy, as it retires the old record and opens a new one instead of overwriting it.
+- If you want to update and insert rows by primary key without deleting any, use `upsert`.
+- If you want the destination table to match the source table exactly, including deletions, use {ref}`CDC <change-data-capture>`.
 
 :::{tip}
 Even though the document tries to explain, there's no better learning than trying it yourself. You can use the {ref}`Quickstart <quickstart>` to try the incremental loading strategies yourself.
