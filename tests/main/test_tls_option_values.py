@@ -202,9 +202,11 @@ def test_a_destination_password_cut_by_a_question_mark_is_not_shown(clients):
         run_ingest(
             source_uri="csv:///does/not/exist.csv",
             source_table="people",
-            dest_uri="elasticsearch://elastic:12?secure=s3cret@localhost:9200",
+            # Not a number, so reading it as the port first would show it.
+            dest_uri="elasticsearch://elastic:pa55?secure=s3cret@localhost:9200",
             dest_table="people",
         )
 
     assert clients == []
     assert "s3cret" not in str(excinfo.value)
+    assert "pa55" not in str(excinfo.value)

@@ -24,6 +24,7 @@ URI parameters:
 
 `secure` and `verify_certs` accept `true`, `1` or `yes`, and `false`, `0` or `no`, in upper or lower case.
 omniload refuses any other value, `on`, `off` and an empty one included, before it connects.
+A destination does not read `verify_certs`, so it does not check its value either.
 
 The same URI structure can be used both for sources and destinations.
 

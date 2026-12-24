@@ -13,7 +13,8 @@ def boolean_option(uri: str, name: str, *, default: bool, side: str) -> bool:
 
     Without the option, return ``default``. For options that turn TLS on or off:
     reading an unknown value as either one could connect without TLS, so a blank or
-    unknown value, a repeated option, and a name in another case are all refused.
+    unknown value, a repeated option, and a name in another case or with spaces are
+    all refused.
 
     ``side`` is ``source`` or ``destination``, for the message, which must not show
     any part of a password.
@@ -21,7 +22,7 @@ def boolean_option(uri: str, name: str, *, default: bool, side: str) -> bool:
     given = [
         (key, value)
         for key, value in parse_qsl(urlsplit(uri).query, keep_blank_values=True)
-        if key.lower() == name
+        if key.strip().lower() == name
     ]
     if not given:
         return default
@@ -34,9 +35,7 @@ def boolean_option(uri: str, name: str, *, default: bool, side: str) -> bool:
         )
     key, value = given[0]
     if key != name:
-        raise ValidationError(
-            f"The {side} URI's {key!r} must be written '{name}', in lower case."
-        )
+        raise ValidationError(f"The {side} URI's {key!r} must be written '{name}'.")
     if value.lower() in TRUE_VALUES:
         return True
     if value.lower() in FALSE_VALUES:

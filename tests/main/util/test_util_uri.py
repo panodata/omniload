@@ -84,9 +84,13 @@ def test_a_repeated_option_is_refused(query):
         )
 
 
-def test_a_name_in_another_case_is_refused():
-    with pytest.raises(ValidationError, match="'SSL' must be written 'ssl'"):
-        boolean_option("db://h?SSL=true", "ssl", default=False, side="source")
+@pytest.mark.parametrize(
+    ("query", "shown"),
+    [("SSL=true", "'SSL'"), ("%20ssl=true", "' ssl'"), ("ssl%20=true", "'ssl '")],
+)
+def test_a_name_in_another_case_or_with_spaces_is_refused(query, shown):
+    with pytest.raises(ValidationError, match=f"{shown} must be written 'ssl'"):
+        boolean_option(f"db://h?{query}", "ssl", default=False, side="source")
 
 
 @pytest.mark.parametrize(
