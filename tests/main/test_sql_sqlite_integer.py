@@ -106,7 +106,6 @@ def test_an_integer_in_a_decimal_column_loads_exactly(
 @both_backends
 @pytest.mark.parametrize("level", ["minimal", "full", "full_with_precision"])
 def test_any_other_number_loads_as_before(insert, load, monkeypatch, backend, level):
-    """With the same decimals, which `scd2` and an incremental load compare."""
     options = {
         "sql_backend": backend,
         "sql_reflection_level": level,
@@ -172,6 +171,7 @@ def test_two_large_keys_stay_two_rows(insert, load, backend):
     [
         ("sqlite", "main.input"),
         ("sqlite+turso", "main.input"),
+        # A query has no decimal column, and was exact before.
         ("sqlite", "query:SELECT * FROM input"),
         (
             "sqlite",
@@ -272,7 +272,10 @@ def test_a_bound_number_is_an_integer_only_if_it_has_to_be(value, bound):
 
 @pytest.mark.parametrize("value", [True, False, 5, 0.1, float("nan"), None])
 def test_a_small_number_is_read_as_sqlalchemy_reads_it(value):
-    """No driver returns a boolean today."""
+    """With the same decimals, which `scd2` and an incremental load compare.
+
+    No driver returns a boolean today.
+    """
     dialect = sa.create_engine("sqlite://").dialect
     ours, theirs = (
         sql_type(38, 2).result_processor(dialect, None)
