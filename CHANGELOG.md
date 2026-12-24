@@ -46,7 +46,9 @@
   `1234567890123456789` as `1234567890123456768`, with the `pyarrow` and `sqlalchemy`
   backends. Rows with such a number as their key could replace each other. To correct
   rows loaded before, load them into an empty table, for example with `--full-refresh`,
-  which drops the existing one. SQLite and Turso destinations still round such numbers.
+  which drops the existing one. Without it, incremental loads can add rows a second time,
+  and can leave out new rows if the `--incremental-key` is such a column. SQLite and Turso
+  destinations still round such numbers.
 
 ## 2026/12/22 v0.28.0
 
