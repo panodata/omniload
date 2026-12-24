@@ -44,11 +44,11 @@
 - **Elasticsearch, Couchbase:** Fixed `secure`, `verify_certs`, and `ssl` in a URI turning
   TLS or its certificate check off for a value they did not know, such as `secure=on` or
   `ssl=tru`, which could send the password unencrypted. They now accept `true`, `1`, `yes`,
-  `false`, `0`, and `no`, and refuse anything else, an empty value or a repeated option
-  included. On an Elasticsearch source, `secure=1` and `secure=yes` now use HTTPS, and
-  `verify_certs=1` and `verify_certs=yes` check the certificate. For a server without
-  HTTPS, write `secure=false`; for one with a self-signed certificate,
-  `verify_certs=false`.
+  `false`, `0`, and `no`, and refuse anything else, including an empty value, a repeated
+  option, and a name in upper case or with spaces, such as `SSL=true`. On an
+  Elasticsearch source, `secure=1` and `secure=yes` now use HTTPS, and `verify_certs=1`
+  and `verify_certs=yes` check the certificate. For a server without HTTPS, write
+  `secure=false`; for one with a self-signed certificate, `verify_certs=false`.
 
 ## 2026/12/22 v0.28.0
 
