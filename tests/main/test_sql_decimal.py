@@ -6,6 +6,7 @@ import time
 from decimal import Decimal
 from enum import Enum
 from typing import Any
+from uuid import uuid4
 
 import dlt
 import duckdb
@@ -253,11 +254,29 @@ def test_a_float_that_is_no_number_stays_null_without_whole_digits(load_rows, lo
     assert others == [None, None]
 
 
-def test_a_float_makes_a_column_of_floats(load_rows, loaded):
-    """dlt takes the type of a new column from its first value."""
-    values = [5e-48, Decimal("1.5")]
+@pytest.mark.parametrize(
+    "first, long",
+    [("n/a", LONG), (5e-48, str(float(LONG))), (True, "true"), (uuid4(), LONG)],
+)
+def test_the_first_value_makes_the_type_of_a_column(load_rows, loaded, first, long):
+    """dlt converts the decimals that follow to one of these types."""
+    values = [first, Decimal(LONG)]
     load_rows([[{"id": id, "amount": value} for id, value in enumerate(values)]])
-    assert loaded() == ["5e-48", "1.5"]
+    assert loaded() == [str(first).lower(), long]
+
+
+@pytest.mark.parametrize("columns", [None, {"amount": {"data_type": "bigint"}}])
+def test_a_decimal_that_gets_a_column_of_its_own_is_checked(
+    load_rows, tmp_path, columns
+):
+    """dlt puts it next to a column of integers, here one from an earlier run."""
+    load_rows([[{"id": 1, "amount": 1}]], columns=columns)
+    load_rows([[{"id": 2, "amount": Decimal(f"1.5{'0' * 60}")}]], columns=columns)
+    with pytest.raises(PipelineStepFailed, match="Column 'amount' holds a number"):
+        load_rows([[{"id": 3, "amount": Decimal(LONG)}]], columns=columns)
+    with duckdb.connect(f"{tmp_path}/dest.db") as conn:
+        rows = conn.execute("SELECT amount, amount__v_decimal FROM output ORDER BY id")
+        assert rows.fetchall() == [(1, None), (None, Decimal("1.5"))]
 
 
 @pytest.mark.parametrize("pages", [1, 2])
@@ -274,8 +293,12 @@ def test_a_decimal_makes_a_column_of_decimals(load_rows, loaded, pages):
 
 @pytest.mark.parametrize("value", ["5e-48", 5e-48])
 @pytest.mark.parametrize("pages", [1, 2])
-def test_a_value_that_does_not_fit_a_column_of_decimals_fails(load_rows, value, pages):
-    rows = [{"id": 1, "amount": Decimal("1.5")}, {"id": 2, "amount": value}]
+@pytest.mark.parametrize("null", [None, float("inf"), float("nan")])
+def test_a_value_that_does_not_fit_a_column_of_decimals_fails(
+    load_rows, value, pages, null
+):
+    """The first value is one that dlt writes as null."""
+    rows = [{"amount": null}, {"amount": Decimal("1.5")}, {"amount": value}]
     with pytest.raises(PipelineStepFailed, match="Column 'amount' holds a number"):
         load_rows([rows] if pages == 1 else [rows[:1], rows[1:]])
 
@@ -288,6 +311,12 @@ def test_an_enum_is_checked_by_its_value(load_rows, loaded):
     assert loaded() == ["0.500000000"]
     with pytest.raises(PipelineStepFailed, match="Column 'amount' holds a number"):
         load_rows([[{"id": 2, "amount": number.TINY}]], columns=columns)
+
+
+def test_an_enum_makes_the_type_of_a_column_by_its_value(load_rows):
+    number = Enum("number", {"HALF": Decimal("0.5")})
+    with pytest.raises(PipelineStepFailed, match="Column 'amount' holds a number"):
+        load_rows([[{"amount": number.HALF}, {"amount": "5e-48"}]])
 
 
 @pytest.mark.parametrize("odd, tries", [("n/a", 0), (f"1.5{'0' * 60}", 2)])

@@ -1,5 +1,6 @@
 """Table loading for the SQL source, on top of dlt's table loaders."""
 
+import math
 import re
 from collections import deque
 from dataclasses import dataclass
@@ -255,8 +256,8 @@ class ExactDecimalRows(ItemTransform[Any, Dict[str, Any]]):
     def __init__(self) -> None:
         # Not that of `ItemTransform`, which takes a function to call.
         BaseItemTransform.__init__(self)
-        self._types: Dict[str, Optional[Any]] = {}
-        self._starts_with_decimal: Dict[str, bool] = {}
+        self._types: Dict[str, Any] = {}
+        self._first_types: Dict[str, str] = {}
 
     def __call__(self, item: Any, meta: Any = None) -> Any:
         """Return the page with its numbers written as their types need it, or fail."""
@@ -267,17 +268,18 @@ class ExactDecimalRows(ItemTransform[Any, Dict[str, Any]]):
         return item
 
     def _fit(self, name: str, rows: List[Dict[str, Any]]) -> None:
-        if name not in self._types:
-            self._types[name] = self._arrow_type(name)
-        arrow_type = self._types[name]
-        if arrow_type is None:
-            return
         values = list(map(itemgetter(name), rows))
-        is_decimal = self._is_decimal(name, values)
-        # In a column of another type, dlt can give a decimal a column of its own.
+        data_type = self._data_type(name, values)
+        # dlt converts a decimal to these types.
+        if data_type in (None, "text", "double", "bool"):
+            return
+        is_decimal = data_type in ("decimal", "wei")
+        # For any other type, such as an integer, it puts a decimal into a second column.
         if not is_decimal and Decimal not in set(map(type, values)):
             return
-        column = DecimalColumn(name, name, arrow_type)
+        if name not in self._types:
+            self._types[name] = self._arrow_type(name, is_decimal)
+        column = DecimalColumn(name, name, self._types[name])
         if column.all_fit(values):
             return
         numbers = [
@@ -301,16 +303,28 @@ class ExactDecimalRows(ItemTransform[Any, Dict[str, Any]]):
             if not column.loads_exactly([number]):
                 row[name] = exact
 
-    def _is_decimal(self, name: str, values: List[Any]) -> bool:
-        """Whether dlt loads the column as a decimal: by its type, or by its first value."""
-        if "data_type" in self._hint(name):
-            return True
-        if name not in self._starts_with_decimal:
-            first = next((value for value in values if value is not None), None)
-            if first is None:
-                return False
-            self._starts_with_decimal[name] = isinstance(first, Decimal)
-        return self._starts_with_decimal[name]
+    def _data_type(self, name: str, values: List[Any]) -> Optional[str]:
+        """The type that dlt gives the column: its own, or that of its first value."""
+        if data_type := self._hint(name).get("data_type"):
+            return data_type
+        if name not in self._first_types:
+            for value in values:
+                if isinstance(value, Enum):
+                    value = value.value
+                # dlt writes infinity and NaN as null.
+                if (
+                    value is None
+                    or isinstance(value, float)
+                    and not math.isfinite(value)
+                ):
+                    continue
+                try:
+                    self._first_types[name] = py_type_to_sc_type(type(value))
+                except TypeError:
+                    # Such as a UUID, which dlt writes as text.
+                    self._first_types[name] = "text"
+                break
+        return self._first_types.get(name)
 
     @staticmethod
     def _as_written_by_dlt(value: Any) -> Optional[Decimal]:
@@ -335,13 +349,13 @@ class ExactDecimalRows(ItemTransform[Any, Dict[str, Any]]):
         column = normalize_identifier(schema, schema.naming, name)
         return table["columns"].get(column, {})
 
-    def _arrow_type(self, name: str) -> Optional[Any]:
-        """The type of a column in the Parquet file, or None if it is no decimal."""
+    def _arrow_type(self, name: str, is_decimal: bool) -> Any:
+        """The type that the decimals of a column have in the Parquet file."""
         from dlt.common.libs.pyarrow import get_py_arrow_datatype
 
-        hint: Any = {"data_type": "decimal", **self._hint(name)}
-        if hint["data_type"] not in ("decimal", "wei"):
-            return None
+        hint: Any = {"data_type": "decimal"}
+        if is_decimal:
+            hint.update(self._hint(name))
         return get_py_arrow_datatype(hint, self._capabilities, "UTC")
 
     @cached_property
