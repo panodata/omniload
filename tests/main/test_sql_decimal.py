@@ -265,6 +265,30 @@ def test_the_first_value_makes_the_type_of_a_column(load_rows, loaded, first, lo
     assert loaded() == [str(first).lower(), long]
 
 
+def test_a_column_of_its_own_can_have_another_type(load_rows, tmp_path):
+    """The number fits this type, and not the `DECIMAL(38, 9)` that dlt chooses."""
+    number = Decimal("6722340452780759740568693517716367.5")
+    columns = {
+        "Total Amount": {"data_type": "bigint"},
+        "Total Amount__v_decimal": {
+            "data_type": "decimal",
+            "precision": 38,
+            "scale": 1,
+        },
+    }
+    load_rows([[{"Total Amount": number}]], columns=columns)
+    with duckdb.connect(f"{tmp_path}/dest.db") as conn:
+        rows = conn.execute("SELECT total_amount__v_decimal FROM output").fetchall()
+    assert rows == [(number,)]
+
+
+def test_a_text_that_dlt_reads_as_a_time_makes_no_column_of_texts(load_rows):
+    """dlt puts the decimal into a column of its own."""
+    rows = [{"amount": "2026-12-24T00:00:00Z"}, {"amount": Decimal(LONG)}]
+    with pytest.raises(PipelineStepFailed, match="Column 'amount' holds a number"):
+        load_rows([rows])
+
+
 @pytest.mark.parametrize("columns", [None, {"amount": {"data_type": "bigint"}}])
 def test_a_decimal_that_gets_a_column_of_its_own_is_checked(
     load_rows, tmp_path, columns

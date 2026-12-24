@@ -24,6 +24,7 @@ from dlt.common.data_types import coerce_value, py_type_to_sc_type
 from dlt.common.destination import DestinationCapabilitiesContext
 from dlt.common.normalizers.json.helpers import normalize_identifier
 from dlt.common.schema import Schema, TTableSchemaColumns
+from dlt.common.schema.utils import autodetect_sc_type
 from dlt.extract.items_transform import BaseItemTransform, ItemTransform
 from dlt.sources.sql_database.helpers import (
     BaseTableLoader,
@@ -271,7 +272,7 @@ class ExactDecimalRows(ItemTransform[Any, Dict[str, Any]]):
         values = list(map(itemgetter(name), rows))
         data_type = self._data_type(name, values)
         # dlt converts a decimal to these types.
-        if data_type in (None, "text", "double", "bool"):
+        if data_type in ("text", "double", "bool"):
             return
         is_decimal = data_type in ("decimal", "wei")
         # For any other type, such as an integer, it puts a decimal into a second column.
@@ -308,6 +309,7 @@ class ExactDecimalRows(ItemTransform[Any, Dict[str, Any]]):
         if data_type := self._hint(name).get("data_type"):
             return data_type
         if name not in self._first_types:
+            detections = self._target[0].settings.get("detections") or []
             for value in values:
                 if isinstance(value, Enum):
                     value = value.value
@@ -319,7 +321,9 @@ class ExactDecimalRows(ItemTransform[Any, Dict[str, Any]]):
                 ):
                     continue
                 try:
-                    self._first_types[name] = py_type_to_sc_type(type(value))
+                    self._first_types[name] = autodetect_sc_type(
+                        detections, type(value), value
+                    ) or py_type_to_sc_type(type(value))
                 except TypeError:
                     # Such as a UUID, which dlt writes as text.
                     self._first_types[name] = "text"
@@ -353,9 +357,9 @@ class ExactDecimalRows(ItemTransform[Any, Dict[str, Any]]):
         """The type that the decimals of a column have in the Parquet file."""
         from dlt.common.libs.pyarrow import get_py_arrow_datatype
 
-        hint: Any = {"data_type": "decimal"}
-        if is_decimal:
-            hint.update(self._hint(name))
+        # The second one is how dlt names the column that it adds.
+        column = name if is_decimal else f"{name}__v_decimal"
+        hint: Any = {"data_type": "decimal", **self._hint(column)}
         return get_py_arrow_datatype(hint, self._capabilities, "UTC")
 
     @cached_property
