@@ -43,8 +43,8 @@
   leave out new rows if the `--incremental-key` is such a column.
 - **SQL:** Fixed numbers with many decimals loading as other numbers with
   `--sql-backend sqlalchemy` and from `query:` sources, for destinations that load from
-  Parquet files. A number that needs more digits than its type has now fails the read,
-  naming the column and how to load it as text, as with `pyarrow`.
+  Parquet files. Such a number now fails the read, naming the column and how to load it
+  as text, as with `pyarrow`.
 
 ## 2026/12/22 v0.28.0
 
