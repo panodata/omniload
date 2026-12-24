@@ -33,6 +33,10 @@
   digits than its type has now fails the read, naming the column and how to load it
   as text, as with `pyarrow`. A `NUMERIC` with more than 38 declared decimals, loaded
   as `text` or `double`, no longer gets another value.
+- **SQL:** Fixed numbers with many decimals loading as other numbers with
+  `--sql-backend sqlalchemy` and from `query:` sources, for destinations that load from
+  Parquet files. Such a number now fails the read, naming the column and how to load it
+  as text, as with `pyarrow`. One whose extra decimals are all zeros loads exactly.
 
 ### Fixed
 
@@ -41,10 +45,14 @@
   `0.100000000000000006`. To repair a table loaded incrementally before, run once with
   `--full-refresh`. Without it, incremental loads can add rows a second time, and can
   leave out new rows if the `--incremental-key` is such a column.
-- **SQL:** Fixed numbers with many decimals loading as other numbers with
-  `--sql-backend sqlalchemy` and from `query:` sources, for destinations that load from
-  Parquet files. Such a number now fails the read, naming the column and how to load it
-  as text, as with `pyarrow`. One whose extra decimals are all zeros loads exactly.
+- **SQLite:** Fixed integers above 9007199254740992 loading as other numbers from a
+  `DECIMAL` or `NUMERIC` column of a SQLite or Turso table, such as
+  `1234567890123456789` as `1234567890123456768`, with the `pyarrow` and `sqlalchemy`
+  backends. Rows with such a number as their key could replace each other. To correct
+  rows loaded before, load them into an empty table, for example with `--full-refresh`,
+  which drops the existing one. Without it, incremental loads can add rows a second time,
+  and can leave out new rows if the `--incremental-key` is such a column. SQLite and Turso
+  destinations still round such numbers.
 
 ## 2026/12/22 v0.28.0
 
