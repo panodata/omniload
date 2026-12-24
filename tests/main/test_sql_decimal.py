@@ -280,11 +280,14 @@ def test_a_value_that_does_not_fit_a_column_of_decimals_fails(load_rows, value, 
         load_rows([rows] if pages == 1 else [rows[:1], rows[1:]])
 
 
-def test_an_enum_is_left_to_dlt(load_rows, loaded):
-    number = Enum("number", {"HALF": "0.5"})
-    hint = {"data_type": "decimal"}
-    load_rows([[{"id": 1, "amount": number.HALF}]], columns={"amount": hint})
+def test_an_enum_is_checked_by_its_value(load_rows, loaded):
+    """A function that reshapes the rows can return one."""
+    number = Enum("number", {"HALF": "0.5", "TINY": "5e-48"})
+    columns = {"amount": {"data_type": "decimal"}}
+    load_rows([[{"id": 1, "amount": number.HALF}]], columns=columns)
     assert loaded() == ["0.500000000"]
+    with pytest.raises(PipelineStepFailed, match="Column 'amount' holds a number"):
+        load_rows([[{"id": 2, "amount": number.TINY}]], columns=columns)
 
 
 @pytest.mark.parametrize("odd, tries", [("n/a", 0), (f"1.5{'0' * 60}", 2)])

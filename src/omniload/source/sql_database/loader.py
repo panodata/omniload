@@ -12,6 +12,7 @@ from decimal import (
     Overflow,
     Rounded,
 )
+from enum import Enum
 from functools import cached_property
 from operator import itemgetter
 from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple, Type
@@ -318,6 +319,8 @@ class ExactDecimalRows(ItemTransform[Any, Dict[str, Any]]):
         It converts floats, and texts that Arrow does not read, such as `1_000` or `0x10`.
         Any other text goes into a column of its own.
         """
+        if isinstance(value, Enum):
+            value = value.value
         if not isinstance(value, (str, int, float, Decimal)):
             return None
         try:
