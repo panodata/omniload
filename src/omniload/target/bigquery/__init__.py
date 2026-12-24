@@ -65,11 +65,6 @@ class BigQueryDestination(GenericSqlDestination):
                 raise ValueError("Only one location is allowed")
             location = loc_params[0]
 
-        # Following dlt's pattern (like google_analytics), we let dlt's credential resolution
-        # handle defaults automatically. When credentials_path or credentials_base64 are not
-        # provided, dlt will use Application Default Credentials via GcpServiceAccountCredentials.
-        credentials = _credentials_from_uri(uri)
-
         dest_table = kwargs.get("dest_table")
         parsed_table = self.parse_table(uri, dest_table) if dest_table else None
         project_id = (
@@ -84,6 +79,11 @@ class BigQueryDestination(GenericSqlDestination):
             credentials = emulator_credentials(project_id)
             # The emulator does not support sessions or multi-statement transactions.
             kwargs.setdefault("use_transactions_for_sql_jobs", False)
+        else:
+            # Following dlt's pattern (like google_analytics), we let dlt's credential resolution
+            # handle defaults automatically. When credentials_path or credentials_base64 are not
+            # provided, dlt will use Application Default Credentials via GcpServiceAccountCredentials.
+            credentials = _credentials_from_uri(uri)
 
         return dlt.destinations.bigquery(
             credentials=credentials,  # type: ignore

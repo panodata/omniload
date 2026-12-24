@@ -69,6 +69,27 @@ class BigQueryDestinationTest(unittest.TestCase):
                 credentials.to_native_credentials(), AnonymousCredentials
             )
 
+    def test_emulator_ignores_unusable_uri_credentials(self):
+        from google.auth.credentials import AnonymousCredentials
+
+        missing_path = str(get_etc_path() / "does-not-exist.json")
+        queries = (
+            f"credentials_path={missing_path}",
+            "credentials_base64=not-json",
+        )
+        with patch.dict(
+            "os.environ", {"BIGQUERY_EMULATOR_HOST": "http://0.0.0.0:9050"}
+        ):
+            for query in queries:
+                with self.subTest(query=query):
+                    result = self.destination.dlt_dest(
+                        f"bigquery://emulator-project?{query}"
+                    )
+                    credentials = result.config_params["credentials"]
+                    self.assertIsInstance(
+                        credentials.to_native_credentials(), AnonymousCredentials
+                    )
+
     def test_table_project_overrides_uri_project(self):
         uri = f"bigquery://uri-project?credentials_path={self.abs_path_to_credentials}"
 
