@@ -26,6 +26,7 @@ class BigQueryEmulatorContainer(DockerContainer):
     """
 
     def __init__(self, image: str, *, project: str = "test", **kwargs) -> None:
+        """Initialize the container with a host-visible REST port and readiness probe."""
         super().__init__(image=image, **kwargs)
         self.service_port = _free_port()
         self.project = project
@@ -44,6 +45,7 @@ class BigQueryEmulatorContainer(DockerContainer):
 
 
 def _bigquery_endpoint(container: Any) -> str:
+    """Return the REST endpoint for the running emulator container."""
     return container.get_endpoint_url()
 
 
@@ -51,6 +53,7 @@ class BigQueryEmulatorService(DockerService):
     """Expose the emulator as a BigQuery URI and configure the client env var."""
 
     def __init__(self, image: str) -> None:
+        """Register the BigQuery emulator service under the ``bigquery`` id."""
         super().__init__(
             "bigquery",
             lambda: BigQueryEmulatorContainer(image),
@@ -58,6 +61,7 @@ class BigQueryEmulatorService(DockerService):
         )
 
     def start(self) -> str:
+        """Start the emulator, set ``BIGQUERY_EMULATOR_HOST``, and return a BigQuery URI."""
         endpoint = super().start()
         os.environ["BIGQUERY_EMULATOR_HOST"] = endpoint
         from omniload.util.bigquery import ensure_emulator_compatibility
@@ -66,4 +70,5 @@ class BigQueryEmulatorService(DockerService):
         return "bigquery://test"
 
     def endpoint(self) -> str:
+        """Return the running emulator's REST endpoint without changing its environment."""
         return super().start()

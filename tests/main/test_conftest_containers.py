@@ -98,6 +98,7 @@ def test_filesystem_tests_among_other_targets_boot_the_matrix():
 
 
 def test_bigquery_module_alone_boots_only_the_emulator():
+    """Targeting only the BigQuery module boots only its emulator container."""
     for args in (
         [BIGQUERY],
         [f"{BIGQUERY}::test_destination_create_replace"],
@@ -107,6 +108,7 @@ def test_bigquery_module_alone_boots_only_the_emulator():
 
 
 def test_bigquery_emulator_boots_with_the_matrix():
+    """Broader test selections boot the BigQuery emulator alongside the matrix."""
     for args in ([BIGQUERY, "tests/warehouse/db/test_mysql.py"], ["."], []):
         assert registry.bigquery in conftest._managed_containers(config(*args)), args
 
