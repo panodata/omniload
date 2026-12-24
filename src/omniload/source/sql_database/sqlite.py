@@ -27,8 +27,7 @@ class ExactNumeric(sa.Numeric):
         decimals = format(convert(0), "f")[1:]
 
         def process(value):
-            # Not a boolean, which is an `int` for `isinstance`.
-            if type(value) is int:
+            if isinstance(value, int) and not isinstance(value, bool):
                 return Decimal(f"{value}{decimals}")
             return convert(value)
 
