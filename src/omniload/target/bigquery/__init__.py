@@ -8,10 +8,10 @@ import dlt
 from omniload.core.tablename import three_level
 from omniload.target.model import GenericSqlDestination
 from omniload.util.bigquery import (
-    configure_emulator_destination,
     emulator_credentials,
     emulator_enabled,
     ensure_emulator_compatibility,
+    mark_emulator_destination,
 )
 
 
@@ -73,9 +73,9 @@ class BigQueryDestination(GenericSqlDestination):
             else source_fields.hostname
         )
 
-        if emulator_enabled():
+        is_emulator = emulator_enabled()
+        if is_emulator:
             ensure_emulator_compatibility()
-            configure_emulator_destination(True)
             credentials = emulator_credentials(project_id)
             # The emulator does not support sessions or multi-statement transactions.
             kwargs.setdefault("use_transactions_for_sql_jobs", False)
@@ -85,12 +85,15 @@ class BigQueryDestination(GenericSqlDestination):
             # provided, dlt will use Application Default Credentials via GcpServiceAccountCredentials.
             credentials = _credentials_from_uri(uri)
 
-        return dlt.destinations.bigquery(
+        destination = dlt.destinations.bigquery(
             credentials=credentials,  # type: ignore
             location=location,  # type: ignore
             project_id=project_id,
             **kwargs,
         )
+        if is_emulator:
+            mark_emulator_destination(destination)
+        return destination
 
     def dlt_run_params(self, uri: str, table: str, **kwargs) -> dict:
         res = super().dlt_run_params(uri, table, **kwargs)

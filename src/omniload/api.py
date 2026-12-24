@@ -38,7 +38,7 @@ from omniload.model import (
     SqlBackend,
     SqlReflectionLevel,
 )
-from omniload.util.bigquery import configure_emulator_destination, emulator_enabled
+from omniload.util.bigquery import emulator_enabled
 
 if TYPE_CHECKING:
     from dlt.common.pipeline import LoadInfo
@@ -673,7 +673,6 @@ def _assemble_and_run(
         raise
     except (NotImplementedError, ValueError) as exc:
         raise ValidationError(str(exc)) from exc
-    configure_emulator_destination(factory.destination_scheme == "bigquery")
     on_destination(destination)
 
     if dest_table_was_defaulted and getattr(

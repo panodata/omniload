@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import tempfile
 import unittest
 from abc import abstractmethod
 from typing import Any, Type
@@ -70,6 +71,7 @@ class BigQueryDestinationTest(unittest.TestCase):
             )
 
     def test_emulator_normalizes_host_set_after_configuration(self):
+        """Setup must normalize a changed emulator host after shims are configured."""
         from omniload.util.bigquery import ensure_emulator_compatibility
 
         with patch.dict("os.environ", {"BIGQUERY_EMULATOR_HOST": "localhost:9050"}):
@@ -82,6 +84,32 @@ class BigQueryDestinationTest(unittest.TestCase):
             self.assertEqual(
                 os.environ["BIGQUERY_EMULATOR_HOST"], "http://localhost:9051"
             )
+
+    def test_emulator_compression_is_scoped_to_destination_capabilities(self):
+        """Only writers running under emulator destination capabilities skip compression."""
+        from dlt.common.configuration.container import Container
+        from dlt.common.data_writers import DataWriter
+        from dlt.common.data_writers.buffered import BufferedDataWriter
+        from dlt.common.destination import DestinationCapabilitiesContext
+
+        from omniload.util.bigquery import ensure_emulator_compatibility
+
+        with patch.dict(
+            "os.environ", {"BIGQUERY_EMULATOR_HOST": "http://0.0.0.0:9050"}
+        ):
+            ensure_emulator_compatibility()
+            emulator_caps = self.destination.dlt_dest(
+                "bigquery://emulator-project"
+            ).capabilities()
+            normal_caps = DestinationCapabilitiesContext.generic_capabilities()
+            spec = DataWriter.writer_spec_from_file_format("jsonl", "object")
+            with tempfile.TemporaryDirectory() as tmp:
+                with Container().injectable_context(emulator_caps):
+                    emulator_writer = BufferedDataWriter(spec, f"{tmp}/emulator-%s")
+                with Container().injectable_context(normal_caps):
+                    normal_writer = BufferedDataWriter(spec, f"{tmp}/normal-%s")
+            self.assertFalse(emulator_writer.should_compress)
+            self.assertTrue(normal_writer.should_compress)
 
     def test_emulator_ignores_unusable_uri_credentials(self):
         from google.auth.credentials import AnonymousCredentials

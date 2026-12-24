@@ -25,9 +25,9 @@ if TYPE_CHECKING:
 EMULATOR_HOST_ENV = "BIGQUERY_EMULATOR_HOST"
 _DEFAULT_PROJECT = "test"
 _EMULATOR_CREDENTIAL_PLACEHOLDER = "emulator"  # noqa: S105
+_EMULATOR_CAPABILITIES_ATTR = "_omniload_bigquery_emulator"
 _configured = False
 _configure_lock = threading.Lock()
-_emulator_destination = False
 
 
 def emulator_enabled() -> bool:
@@ -35,10 +35,17 @@ def emulator_enabled() -> bool:
     return bool(os.environ.get(EMULATOR_HOST_ENV))
 
 
-def configure_emulator_destination(enabled: bool) -> None:
-    """Set whether this run writes to the emulator, for destination-only shims."""
-    global _emulator_destination
-    _emulator_destination = enabled and emulator_enabled()
+def mark_emulator_destination(destination: Any) -> Any:
+    """Mark destination capabilities so emulator writer settings follow this run."""
+    original_capabilities = destination.capabilities
+
+    def capabilities(*args: Any, **kwargs: Any) -> Any:
+        caps = original_capabilities(*args, **kwargs)
+        setattr(caps, _EMULATOR_CAPABILITIES_ATTR, True)
+        return caps
+
+    destination.capabilities = capabilities
+    return destination
 
 
 def emulator_endpoint() -> str:
@@ -248,8 +255,10 @@ def _patch_sqlalchemy_bigquery() -> None:
 
 
 def _patch_dlt_compression() -> None:
-    """Disable gzip compression, which the emulator cannot load from local files."""
+    """Disable gzip compression for the emulator destination's writers."""
+    from dlt.common.configuration.container import Container
     from dlt.common.data_writers.buffered import BufferedDataWriter
+    from dlt.common.destination import DestinationCapabilitiesContext
 
     original_init = BufferedDataWriter.__init__
 
@@ -259,7 +268,8 @@ def _patch_dlt_compression() -> None:
         file_name_template: str,
         **kwargs: Any,
     ) -> None:
-        if emulator_enabled() and _emulator_destination:
+        caps = Container().get(DestinationCapabilitiesContext)
+        if emulator_enabled() and getattr(caps, _EMULATOR_CAPABILITIES_ATTR, False):
             kwargs["disable_compression"] = True
         original_init(self, writer_spec, file_name_template, **kwargs)
 
