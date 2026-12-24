@@ -48,6 +48,19 @@ poe test 'tests/main/test_api.py::test_run_ingest_sqlite_to_duckdb' -n0 --no-cov
 Integration tests start databases and emulators with `testcontainers`, so
 Docker must be running for `poe test`.
 
+By default, `poe test` loads every source database into every destination
+database. Pull requests run a reduced matrix on CI: every source into DuckDB, and
+DuckDB into every destination. Tests that read from files, streams, or services
+load into DuckDB only, except the few listed as `EVERY_DESTINATION`. All other CI
+runs, such as the nightly one, use the full matrix.
+Select the reduced matrix locally with an environment variable:
+
+```shell
+OMNILOAD_TEST_MATRIX=reduced poe test
+```
+
+The databases and the exceptions are defined in `tests/warehouse/settings.py`.
+
 ## Documentation
 
 The documentation uses MyST Markdown and Sphinx. Build it locally with
