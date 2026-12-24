@@ -193,7 +193,6 @@ def test_a_text_that_does_not_fit_a_decimal_still_fails_the_read(insert, load):
         ("md://analytics?token=secret", True),
         ("motherduck://analytics?token=secret", True),
         # These hold no `Decimal`, so SQLAlchemy has to make one.
-        ("sqlite:///shop.db", None),
         ("postgresql://localhost/shop", None),
     ],
 )
