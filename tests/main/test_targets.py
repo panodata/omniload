@@ -195,6 +195,24 @@ class BigQueryDestinationTest(unittest.TestCase):
                 staging_bucket="s3://loads",
             )
 
+    def test_bq_staging_is_refused_with_emulator(self):
+        """The emulator mode must not construct cloud GCS staging."""
+        with patch.dict(
+            "os.environ", {"BIGQUERY_EMULATOR_HOST": "http://0.0.0.0:9050"}
+        ):
+            with pytest.raises(ValueError, match="does not support GCS staging"):
+                self.destination.dlt_run_params(
+                    "bigquery://my-project",
+                    "dataset.sometable",
+                    staging_bucket="gs://loads",
+                )
+            with pytest.raises(ValueError, match="does not support GCS staging"):
+                self.destination.dlt_dest(
+                    "bigquery://my-project",
+                    dest_table="dataset.sometable",
+                    staging_bucket="gs://loads",
+                )
+
 
 class GenericSqlDestinationFixture:
     destination: Any

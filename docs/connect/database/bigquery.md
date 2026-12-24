@@ -74,7 +74,8 @@ omniload ingest \
 
 When this variable is set, omniload connects with anonymous credentials, uses
 JSONL loader files, and does not require `credentials_path` or
-`credentials_base64`. Other loader file formats are refused.
+`credentials_base64`. Other loader file formats and GCS staging buckets are
+refused.
 
 The emulator's `DELETE ... WHERE EXISTS` deletes every row, so the `merge` and
 `delete+insert` incremental strategies can lose rows there. Use `append` or

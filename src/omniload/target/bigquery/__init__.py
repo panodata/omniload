@@ -32,6 +32,11 @@ def _credentials_from_uri(uri: str):
 def _validate_staging_bucket(staging_bucket: str) -> None:
     if not staging_bucket.startswith("gs://"):
         raise ValueError("Staging bucket must start with gs://")
+    if emulator_enabled():
+        raise ValueError(
+            "The BigQuery emulator does not support GCS staging buckets; omit "
+            "'--staging-bucket' or unset BIGQUERY_EMULATOR_HOST."
+        )
 
 
 def _staging_destination(uri: str, staging_bucket: str):
