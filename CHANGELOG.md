@@ -41,6 +41,14 @@
   `0.100000000000000006`. To repair a table loaded incrementally before, run once with
   `--full-refresh`. Without it, incremental loads can add rows a second time, and can
   leave out new rows if the `--incremental-key` is such a column.
+- **SQLite:** Fixed integers above 9007199254740992 loading as other numbers from a
+  `DECIMAL` or `NUMERIC` column of a SQLite or Turso table, such as
+  `1234567890123456789` as `1234567890123456768`, with the `pyarrow` and `sqlalchemy`
+  backends. Rows with such a number as their key could replace each other. To correct
+  rows loaded before, load them into an empty table, for example with `--full-refresh`,
+  which drops the existing one. Without it, incremental loads can add rows a second time,
+  and can leave out new rows if the `--incremental-key` is such a column. SQLite and Turso
+  destinations still round such numbers.
 - **Elasticsearch, Couchbase:** Fixed `secure`, `verify_certs`, and `ssl` in a URI turning
   TLS or its certificate check off for a value they did not know, such as `secure=on` or
   `ssl=tru`, which could send the password unencrypted. They now accept `true`, `1`, `yes`,
