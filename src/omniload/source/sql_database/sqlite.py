@@ -1,5 +1,6 @@
 """Exact integers for the SQL source, from SQLite and what reads its files."""
 
+import math
 from decimal import Decimal
 from typing import Any
 
@@ -26,7 +27,8 @@ class ExactNumeric(sa.Numeric):
         decimals = format(convert(0), "f")[1:]
 
         def process(value):
-            if isinstance(value, int):
+            # Not a boolean, which is an `int` for `isinstance`.
+            if type(value) is int:
                 return Decimal(f"{value}{decimals}")
             return convert(value)
 
@@ -41,6 +43,7 @@ class ExactNumeric(sa.Numeric):
             if (
                 isinstance(value, (int, Decimal))
                 and number != value
+                and math.isfinite(number)
                 and SMALLEST_INTEGER <= value <= LARGEST_INTEGER
                 and int(value) == value
             ):

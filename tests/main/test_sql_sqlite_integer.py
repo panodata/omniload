@@ -257,13 +257,28 @@ def test_a_full_refresh_repairs_a_table_loaded_before(insert, load, monkeypatch)
         (Decimal("9007199254740993.5"), 9007199254740994.0),
         # SQLite has no such integer.
         (Decimal(2**63 + 1), 2.0**63),
+        (Decimal("1E+400"), float("inf")),
+        (Decimal("-Infinity"), float("-inf")),
+        (Decimal("NaN"), float("nan")),
+        (True, 1.0),
         (None, None),
     ],
 )
 def test_a_bound_number_is_an_integer_only_if_it_has_to_be(value, bound):
     process = ExactNumeric().bind_processor(sa.create_engine("sqlite://").dialect)
-    result = process(value)
-    assert (type(result), result) == (type(bound), bound)
+    # As text, which tells `7` from `7.0`, and finds `nan` equal.
+    assert repr(process(value)) == repr(bound)
+
+
+@pytest.mark.parametrize("value", [True, False, 5, 0.1, float("nan"), None])
+def test_a_small_number_is_read_as_sqlalchemy_reads_it(value):
+    """No driver returns a boolean today."""
+    dialect = sa.create_engine("sqlite://").dialect
+    ours, theirs = (
+        sql_type(38, 2).result_processor(dialect, None)
+        for sql_type in (ExactNumeric, sa.Numeric)
+    )
+    assert repr(ours(value)) == repr(theirs(value))
 
 
 @pytest.mark.parametrize(
