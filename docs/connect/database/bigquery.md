@@ -58,7 +58,7 @@ omniload ingest
 Start a [goccy/bigquery-emulator](https://github.com/goccy/bigquery-emulator) server with `docker run`:
 
 ```bash
-docker run -d --rm -p 9050:9050 ghcr.io/goccy/bigquery-emulator:0.8.1 --project=test
+docker run -d --rm -p 127.0.0.1:9050:9050 ghcr.io/goccy/bigquery-emulator:0.8.1 --project=test
 ```
 
 For local testing, set `BIGQUERY_EMULATOR_HOST` to the REST endpoint:
