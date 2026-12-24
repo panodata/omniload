@@ -14,6 +14,17 @@
   with `OMNILOAD_TEST_MATRIX=reduced` and used on pull requests. It pairs every
   database with DuckDB only.
 
+### Fixed
+
+- **Core:** Fixed a second load keeping old values at the newest date or time already
+  loaded, in Google Ads reports with a merging strategy such as `merge` or
+  `delete+insert`, ISOC Pulse, Frankfurter `exchange_rates`, and InfluxDB with
+  `--primary-key`. To repair earlier rows, load them again with `--interval-start` and
+  `--interval-end`; InfluxDB excludes the end. In plain files in a bucket, with
+  `append`, or with `--yield-limit`, changed values can still be left out. The first
+  Google Ads load with `append` into a table loaded with a merging strategy adds the
+  newest day a second time.
+
 ## 2026/12/22 v0.28.0
 
 ### Added
