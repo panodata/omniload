@@ -255,6 +255,7 @@ class ExactDecimalRows(ItemTransform[Any, Dict[str, Any]]):
         # Not that of `ItemTransform`, which takes a function to call.
         BaseItemTransform.__init__(self)
         self._types: Dict[str, Optional[Any]] = {}
+        self._starts_with_decimal: Dict[str, bool] = {}
 
     def __call__(self, item: Any, meta: Any = None) -> Any:
         """Return the page with its numbers written as their types need it, or fail."""
@@ -270,17 +271,19 @@ class ExactDecimalRows(ItemTransform[Any, Dict[str, Any]]):
         arrow_type = self._types[name]
         if arrow_type is None:
             return
-        typed = "data_type" in self._hint(name)
-        # dlt makes a column without a type a decimal if it finds one there.
-        if not typed and Decimal not in set(map(type, map(itemgetter(name), rows))):
+        values = list(map(itemgetter(name), rows))
+        is_decimal = self._is_decimal(name, values)
+        # In a column of another type, dlt can give a decimal a column of its own.
+        if not is_decimal and Decimal not in set(map(type, values)):
             return
         column = DecimalColumn(name, name, arrow_type)
-        if column.fits(rows):
+        if column.all_fit(values):
             return
         numbers = [
-            # Without a type, a float can make it a column of floats.
-            self._as_written_by_dlt(value) if typed or type(value) is Decimal else None
-            for value in map(itemgetter(name), rows)
+            self._as_written_by_dlt(value)
+            if is_decimal or type(value) is Decimal
+            else None
+            for value in values
         ]
         if column.all_fit(numbers):
             return
@@ -297,6 +300,17 @@ class ExactDecimalRows(ItemTransform[Any, Dict[str, Any]]):
             if not column.loads_exactly([number]):
                 row[name] = exact
 
+    def _is_decimal(self, name: str, values: List[Any]) -> bool:
+        """Whether dlt loads the column as a decimal: by its type, or by its first value."""
+        if "data_type" in self._hint(name):
+            return True
+        if name not in self._starts_with_decimal:
+            first = next((value for value in values if value is not None), None)
+            if first is None:
+                return False
+            self._starts_with_decimal[name] = isinstance(first, Decimal)
+        return self._starts_with_decimal[name]
+
     @staticmethod
     def _as_written_by_dlt(value: Any) -> Optional[Decimal]:
         """The number that dlt makes of a value in a decimal column, if it makes one.
@@ -304,9 +318,11 @@ class ExactDecimalRows(ItemTransform[Any, Dict[str, Any]]):
         It converts floats, and texts that Arrow does not read, such as `1_000` or `0x10`.
         Any other text goes into a column of its own.
         """
+        if not isinstance(value, (str, int, float, Decimal)):
+            return None
         try:
             number = coerce_value("decimal", py_type_to_sc_type(type(value)), value)
-        except (TypeError, ValueError):
+        except ValueError:
             return None
         return number if number.is_finite() else None
 

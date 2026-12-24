@@ -4,6 +4,7 @@ import re
 import sqlite3
 import time
 from decimal import Decimal
+from enum import Enum
 from typing import Any
 
 import dlt
@@ -257,6 +258,33 @@ def test_a_float_makes_a_column_of_floats(load_rows, loaded):
     values = [5e-48, Decimal("1.5")]
     load_rows([[{"id": id, "amount": value} for id, value in enumerate(values)]])
     assert loaded() == ["5e-48", "1.5"]
+
+
+@pytest.mark.parametrize("pages", [1, 2])
+def test_a_decimal_makes_a_column_of_decimals(load_rows, loaded, pages):
+    """dlt then makes decimals of the texts and floats as well, also on later pages."""
+
+    def split(*values):
+        rows = [{"id": id, "amount": value} for id, value in enumerate(values)]
+        return [rows] if pages == 1 else [rows[:2], rows[2:]]
+
+    load_rows(split(None, Decimal("1.5"), f"2.5{'0' * 60}", 0.5))
+    assert loaded() == [None, "1.500000000", "2.500000000", "0.500000000"]
+
+
+@pytest.mark.parametrize("value", ["5e-48", 5e-48])
+@pytest.mark.parametrize("pages", [1, 2])
+def test_a_value_that_does_not_fit_a_column_of_decimals_fails(load_rows, value, pages):
+    rows = [{"id": 1, "amount": Decimal("1.5")}, {"id": 2, "amount": value}]
+    with pytest.raises(PipelineStepFailed, match="Column 'amount' holds a number"):
+        load_rows([rows] if pages == 1 else [rows[:1], rows[1:]])
+
+
+def test_an_enum_is_left_to_dlt(load_rows, loaded):
+    number = Enum("number", {"HALF": "0.5"})
+    hint = {"data_type": "decimal"}
+    load_rows([[{"id": 1, "amount": number.HALF}]], columns={"amount": hint})
+    assert loaded() == ["0.500000000"]
 
 
 @pytest.mark.parametrize("odd, tries", [("n/a", 0), (f"1.5{'0' * 60}", 2)])
