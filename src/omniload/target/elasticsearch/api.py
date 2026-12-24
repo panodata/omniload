@@ -13,7 +13,7 @@ class ElasticsearchDestination:
 
         # The sink reads this option only when it loads. Check it here too, so that a
         # bad value fails before the source is read, and under `--dry-run`.
-        boolean_option(parsed_uri.query, "secure", default=True, side="destination")
+        boolean_option(uri, "secure", default=True, side="destination")
 
         # Extract connection details from URI
         scheme = parsed_uri.scheme or "http"

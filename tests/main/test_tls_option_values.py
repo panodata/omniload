@@ -172,3 +172,39 @@ def test_the_elasticsearch_sink_refuses_any_other_value_itself(clients, value):
         destination.config_params["destination_callable"]([], {"name": "people"}, uri)
 
     assert clients == []
+
+
+@pytest.mark.parametrize(
+    ("scheme", "option", "message"),
+    [
+        ("elasticsearch", "secure", "source URI's 'secure'"),
+        # Without an `@` before the `?`, there is no username to connect with.
+        ("couchbase", "ssl", "Username and password must be provided"),
+    ],
+)
+def test_a_source_password_cut_by_a_question_mark_is_not_shown(
+    tmp_path, clients, scheme, option, message
+):
+    with pytest.raises(ValidationError, match=message) as excinfo:
+        run_ingest(
+            source_uri=f"{scheme}://elastic:12?{option}=s3cret@localhost",
+            source_table="bucket.scope.collection",
+            dest_uri=f"duckdb:///{tmp_path / 'out.duckdb'}",
+            dest_table="main.people",
+        )
+
+    assert clients == []
+    assert "s3cret" not in str(excinfo.value)
+
+
+def test_a_destination_password_cut_by_a_question_mark_is_not_shown(clients):
+    with pytest.raises(ValidationError, match="destination URI's 'secure'") as excinfo:
+        run_ingest(
+            source_uri="csv:///does/not/exist.csv",
+            source_table="people",
+            dest_uri="elasticsearch://elastic:12?secure=s3cret@localhost:9200",
+            dest_table="people",
+        )
+
+    assert clients == []
+    assert "s3cret" not in str(excinfo.value)

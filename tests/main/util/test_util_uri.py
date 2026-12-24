@@ -25,13 +25,23 @@ from omniload.util.uri import boolean_option
 )
 def test_known_values_do_not_depend_on_the_default(value, expected, default):
     query = f"network=external&ssl={value}"
-    assert boolean_option(query, "ssl", default=default, side="source") is expected
+    assert (
+        boolean_option(
+            f"db://u:s3cret@h?{query}", "ssl", default=default, side="source"
+        )
+        is expected
+    )
 
 
 @pytest.mark.parametrize("default", [True, False])
 @pytest.mark.parametrize("query", ["", "network=external", "ssl_mode=maybe"])
 def test_an_absent_option_takes_the_default(query, default):
-    assert boolean_option(query, "ssl", default=default, side="source") is default
+    assert (
+        boolean_option(
+            f"db://u:s3cret@h?{query}", "ssl", default=default, side="source"
+        )
+        is default
+    )
 
 
 @pytest.mark.parametrize("default", [True, False])
@@ -52,7 +62,9 @@ def test_an_absent_option_takes_the_default(query, default):
 )
 def test_any_other_value_is_refused(query, shown, default):
     with pytest.raises(ValidationError) as excinfo:
-        boolean_option(query, "ssl", default=default, side="source")
+        boolean_option(
+            f"db://u:s3cret@h?{query}", "ssl", default=default, side="source"
+        )
 
     assert str(excinfo.value) == (
         f"The source URI's 'ssl' is {shown}, "
@@ -67,9 +79,29 @@ def test_a_repeated_option_is_refused(query):
     with pytest.raises(
         ValidationError, match="gives 'ssl' more than once.* true, 1, yes, false, 0, no"
     ):
-        boolean_option(query, "ssl", default=False, side="destination")
+        boolean_option(
+            f"db://u:s3cret@h?{query}", "ssl", default=False, side="destination"
+        )
 
 
 def test_a_name_in_another_case_is_refused():
     with pytest.raises(ValidationError, match="'SSL' must be written 'ssl'"):
-        boolean_option("SSL=true", "ssl", default=False, side="source")
+        boolean_option("db://h?SSL=true", "ssl", default=False, side="source")
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "db://user:12?ssl=s3cret@localhost",
+        "db://user:12?ssl=s3&cret@localhost",
+        "db://user:12?ssl=s3#cret@localhost",
+        "db://user:1/2?ssl=s3cret@localhost/bucket",
+    ],
+)
+def test_an_unescaped_question_mark_in_a_password_shows_no_part_of_it(uri):
+    with pytest.raises(ValidationError) as excinfo:
+        boolean_option(uri, "ssl", default=False, side="source")
+
+    assert str(excinfo.value) == (
+        "The source URI's 'ssl' is not one of true, 1, yes, false, 0, no."
+    )

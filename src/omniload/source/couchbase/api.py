@@ -107,7 +107,7 @@ class CouchbaseSource:
 
         # Check if SSL is requested via URI query parameter (?ssl=true). The
         # couchbases:// scheme stays on SSL, also with ?ssl=false.
-        use_ssl = boolean_option(parsed.query, "ssl", default=False, side="source")
+        use_ssl = boolean_option(uri, "ssl", default=False, side="source")
         if use_ssl and scheme == "couchbase":
             scheme = "couchbases"
 

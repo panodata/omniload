@@ -33,10 +33,8 @@ class ElasticsearchSource:
                 "Table name must be provided which is the index name in elasticsearch"
             )
 
-        secure = boolean_option(parsed.query, "secure", default=True, side="source")
-        verify_certs = boolean_option(
-            parsed.query, "verify_certs", default=True, side="source"
-        )
+        secure = boolean_option(uri, "secure", default=True, side="source")
+        verify_certs = boolean_option(uri, "verify_certs", default=True, side="source")
 
         scheme = "https" if secure else "http"
         netloc = parsed.netloc

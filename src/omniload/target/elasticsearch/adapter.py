@@ -97,12 +97,9 @@ def elasticsearch_insert(
     if connection_string.startswith("elasticsearch://"):
         actual_url = connection_string.replace("elasticsearch://", "")
 
-        # Parse to check for query parameters
-        temp_parsed = urlparse("http://" + actual_url)
-
         # Check ?secure parameter (defaults to true)
         secure = boolean_option(
-            temp_parsed.query, "secure", default=True, side="destination"
+            connection_string, "secure", default=True, side="destination"
         )
 
         # Remove query params from URL for ES client
