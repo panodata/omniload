@@ -30,7 +30,11 @@ class BigQueryEmulatorContainer(DockerContainer):
         super().__init__(image=image, **kwargs)
         self.service_port = _free_port()
         self.project = project
-        self.with_bind_ports(self.service_port, self.service_port)
+        # Docker's SDK accepts (host_ip, host_port) here; testcontainers types only int.
+        self.ports[f"{self.service_port}/tcp"] = (  # ty: ignore[invalid-assignment]
+            "127.0.0.1",
+            self.service_port,
+        )
         self.with_command([f"--project={project}", f"--port={self.service_port}"])
         self.waiting_for(
             HttpWaitStrategy(
@@ -40,8 +44,8 @@ class BigQueryEmulatorContainer(DockerContainer):
         )
 
     def get_endpoint_url(self) -> str:
-        """Return the REST endpoint the emulator advertises to upload clients."""
-        return f"http://0.0.0.0:{self.service_port}"
+        """Return the local REST endpoint for the emulator."""
+        return f"http://127.0.0.1:{self.service_port}"
 
 
 def _bigquery_endpoint(container: Any) -> str:
