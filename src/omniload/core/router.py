@@ -118,6 +118,24 @@ def _naive_utc(value):
     return value
 
 
+def _sqlite_engine_adapter(engine):
+    """Have SQLAlchemy keep the digits of an integer in a decimal column of SQLite.
+
+    The types have to be set before the first statement, as SQLAlchemy keeps the
+    converters. `Float` is a `Numeric` for SQLAlchemy, and stays as it is.
+    """
+    from sqlalchemy import Float, Numeric
+
+    from omniload.source.sql_database.sqlite import ExactNumeric
+
+    engine.dialect.colspecs = {
+        **engine.dialect.colspecs,
+        Numeric: ExactNumeric,
+        Float: Float,
+    }
+    return engine
+
+
 class SqlSourceRouter:
     """Adapt SQLAlchemy-compatible source URIs into dlt SQL table resources."""
 
@@ -191,6 +209,8 @@ class SqlSourceRouter:
         engine_adapter_callback = None
         if is_exasol:
             engine_adapter_callback = _exasol_engine_adapter
+        if is_sqlite:
+            engine_adapter_callback = _sqlite_engine_adapter
 
         if uri.startswith("md://") or uri.startswith("motherduck://"):
             parsed_uri = urlparse(uri)
