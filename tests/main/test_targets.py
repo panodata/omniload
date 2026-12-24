@@ -69,6 +69,20 @@ class BigQueryDestinationTest(unittest.TestCase):
                 credentials.to_native_credentials(), AnonymousCredentials
             )
 
+    def test_emulator_normalizes_host_set_after_configuration(self):
+        from omniload.util.bigquery import ensure_emulator_compatibility
+
+        with patch.dict("os.environ", {"BIGQUERY_EMULATOR_HOST": "localhost:9050"}):
+            ensure_emulator_compatibility()
+            self.assertEqual(
+                os.environ["BIGQUERY_EMULATOR_HOST"], "http://localhost:9050"
+            )
+            os.environ["BIGQUERY_EMULATOR_HOST"] = "localhost:9051"
+            ensure_emulator_compatibility()
+            self.assertEqual(
+                os.environ["BIGQUERY_EMULATOR_HOST"], "http://localhost:9051"
+            )
+
     def test_emulator_ignores_unusable_uri_credentials(self):
         from google.auth.credentials import AnonymousCredentials
 

@@ -71,15 +71,18 @@ def emulator_credentials(project_id: str | None) -> "GcpOAuthCredentials":
 
 
 def ensure_emulator_compatibility() -> None:
-    """Install the emulator compatibility shims once per process."""
+    """Install emulator compatibility shims and normalize the configured endpoint."""
     global _configured
-    if not emulator_enabled() or _configured:
+    if not emulator_enabled():
+        return
+    # The Google client reads the host verbatim and needs an explicit scheme.
+    # Normalize on every call so a value set later in the process remains valid.
+    os.environ[EMULATOR_HOST_ENV] = emulator_endpoint()
+    if _configured:
         return
     with _configure_lock:
         if _configured:
             return
-        # The Google client reads the host verbatim and needs an explicit scheme.
-        os.environ[EMULATOR_HOST_ENV] = emulator_endpoint()
 
         _patch_google_retry()
         _patch_google_load_job()
