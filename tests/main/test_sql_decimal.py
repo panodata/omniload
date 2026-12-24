@@ -282,6 +282,14 @@ def test_a_column_of_its_own_can_have_another_type(load_rows, tmp_path, hint):
         assert rows.fetchall() == [(str(number),)]
 
 
+@pytest.mark.parametrize("value", ["5e-48", 5e-48])
+def test_only_the_decimals_next_to_integers_are_checked(load_rows, value):
+    """dlt puts the other values into columns of their own as well."""
+    load_rows(
+        [[{"amount": 1}, {"amount": value}, {"amount": Decimal(f"1.5{'0' * 60}")}]]
+    )
+
+
 def test_a_text_that_dlt_reads_as_a_time_makes_no_column_of_texts(load_rows):
     """dlt puts the decimal into a column of its own."""
     rows = [{"amount": "2026-12-24T00:00:00Z"}, {"amount": Decimal(LONG)}]
