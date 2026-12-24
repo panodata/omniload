@@ -199,6 +199,85 @@ def test_a_text_that_only_python_reads_as_a_number_is_checked_as_well(
     assert "holds a number with 29 digits" in str(result.exception)
 
 
+def test_a_hexadecimal_text_is_checked_as_well(load, loaded):
+    """dlt reads one that starts with `0x`, and puts any other into a column of its own."""
+    result = load(["0x10", " 0xFF ", "0X10", "-0x10"], sql_backend="sqlalchemy")
+    assert result.exit_code == 0, result.exception
+    assert loaded() == ["16.000000000", "255.000000000", None, None]
+    result = load([f"0x{'f' * 32}"], sql_backend="sqlalchemy")
+    assert "holds a number with 39 digits" in str(result.exception)
+
+
+@pytest.mark.parametrize("table", ["main.input", QUERY])
+@pytest.mark.parametrize("value", [5e-48, -1e-48])
+def test_a_float_that_does_not_fit_a_decimal_fails_the_read(load, loaded, table, value):
+    """dlt makes a decimal of its shortest text, which Arrow would load as 0."""
+    rows = {"table": table, "sql_type": "REAL", "sql_backend": "sqlalchemy"}
+    result = load([0.5, value], **rows)
+    assert "0 digits before the decimal point and 48 after" in str(result.exception)
+    result = load([value], **rows, columns="amount:text")
+    assert result.exit_code == 0, result.exception
+    assert loaded() == [str(value)]
+
+
+def test_floats_that_fit_a_decimal_load_as_before(load, loaded):
+    """dlt writes infinity as null."""
+    values = [0.1, -0.0, 5e-9, 1e22, 123456789012345.67, float("inf"), None]
+    result = load(values, sql_type="REAL", sql_backend="sqlalchemy")
+    assert result.exit_code == 0, result.exception
+    assert loaded() == [
+        "0.100000000",
+        "0.000000000",
+        "0.000000005",
+        "10000000000000000000000.000000000",
+        "123456789012345.670000000",
+        None,
+        None,
+    ]
+
+
+def test_a_float_with_a_few_decimals_too_many_still_fails_in_arrow(load):
+    result = load([0.1 + 0.2], sql_type="REAL", sql_backend="sqlalchemy")
+    assert "would cause data loss" in str(result.exception)
+
+
+def test_a_float_that_is_no_number_stays_null_without_whole_digits(load_rows, loaded):
+    """Each number is looked at more closely in a column of this type."""
+    hint = {"data_type": "decimal", "precision": 5, "scale": 5}
+    values = [0.5, float("inf"), float("nan")]
+    rows = [{"id": id, "amount": value} for id, value in enumerate(values)]
+    load_rows([rows], columns={"amount": hint})
+    number, *others = loaded()
+    assert Decimal(number) == Decimal("0.5")
+    assert others == [None, None]
+
+
+def test_a_float_makes_a_column_of_floats(load_rows, loaded):
+    """dlt takes the type of a new column from its first value."""
+    values = [0.1 + 0.2, Decimal("1.5")]
+    load_rows([[{"id": id, "amount": value} for id, value in enumerate(values)]])
+    assert loaded() == ["0.30000000000000004", "1.5"]
+
+
+@pytest.mark.parametrize("odd, tries", [("n/a", 0), (f"1.5{'0' * 60}", 2)])
+def test_one_odd_value_does_not_slow_down_the_others(
+    load, loaded, monkeypatch, odd, tries
+):
+    """A conversion by Arrow for each number of the page takes seconds."""
+    tried = []
+    loads_exactly = DecimalColumn.loads_exactly
+
+    def count(self, values):
+        tried.append(values)
+        return loads_exactly(self, values)
+
+    monkeypatch.setattr(DecimalColumn, "loads_exactly", count)
+    result = load(["0.5"] * 100 + [odd], sql_backend="sqlalchemy")
+    assert result.exit_code == 0, result.exception
+    assert loaded()[:100] == ["0.500000000"] * 100
+    assert len(tried) == tries
+
+
 @pytest.mark.parametrize("table", ["main.input", QUERY])
 def test_the_message_names_a_way_to_load_the_rows(load, loaded, table):
     result = load([LONG], table=table, sql_backend="sqlalchemy")

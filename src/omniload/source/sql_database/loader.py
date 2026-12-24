@@ -14,10 +14,11 @@ from decimal import (
 )
 from functools import cached_property
 from operator import itemgetter
-from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple, Type
+from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple, Type
 
 import dlt
 from dlt.common.configuration.container import Container
+from dlt.common.data_types import coerce_value, py_type_to_sc_type
 from dlt.common.destination import DestinationCapabilitiesContext
 from dlt.common.normalizers.json.helpers import normalize_identifier
 from dlt.common.schema import Schema, TTableSchemaColumns
@@ -77,7 +78,11 @@ class DecimalColumn:
         return self.arrow_type.precision - self.arrow_type.scale
 
     def fits(self, rows: Sequence[Any]) -> bool:
-        """Whether Arrow converts the numbers of the column, or notices that it cannot.
+        """Whether Arrow converts the numbers of the column, or notices that it cannot."""
+        return self.all_fit(map(itemgetter(self.index), rows))
+
+    def all_fit(self, values: Iterable[Any]) -> bool:
+        """Whether Arrow converts the values, or notices that it cannot.
 
         That goes for numbers with no more digits than the type has, no more of them
         before the decimal point, and fewer decimals than the type has digits. Every row
@@ -93,10 +98,9 @@ class DecimalColumn:
             Emin=0,
             traps=[InvalidOperation, Overflow, Rounded],
         )
-        # Drops nulls, and zeros, which are the same number at any scale.
-        values = filter(None, map(itemgetter(self.index), rows))
         try:
-            deque(map(context.create_decimal, values), maxlen=0)
+            # Drops nulls, and zeros, which are the same number at any scale.
+            deque(map(context.create_decimal, filter(None, values)), maxlen=0)
         except (DecimalException, TypeError, ValueError):
             # The last two are for a value that is no number.
             return False
@@ -266,31 +270,45 @@ class ExactDecimalRows(ItemTransform[Any, Dict[str, Any]]):
         arrow_type = self._types[name]
         if arrow_type is None:
             return
+        typed = "data_type" in self._hint(name)
         # dlt makes a column without a type a decimal if it finds one there.
-        if "data_type" not in self._hint(name) and Decimal not in set(
-            map(type, map(itemgetter(name), rows))
-        ):
+        if not typed and Decimal not in set(map(type, map(itemgetter(name), rows))):
             return
         column = DecimalColumn(name, name, arrow_type)
         if column.fits(rows):
             return
-        numbers = [self._as_read_by_dlt(row[name]) for row in rows]
-        # Refuses a number before Arrow gets it, which can crash on one like `1e-100000000`.
-        fitted = [column.fit(number) for number in numbers]
-        if column.loads_exactly(numbers):
+        numbers = [
+            # Without a type, a float can make it a column of floats.
+            self._as_written_by_dlt(value) if typed or type(value) is Decimal else None
+            for value in map(itemgetter(name), rows)
+        ]
+        if column.all_fit(numbers):
             return
-        for row, number, exact in zip(rows, numbers, fitted):
+        # Refuses a number before Arrow gets it, which can crash on one like `1e-100000000`.
+        fitted = [
+            (row, number, column.fit(number))
+            for row, number in zip(rows, numbers)
+            if not column.all_fit([number])
+        ]
+        if column.loads_exactly([number for _, number, _ in fitted]):
+            return
+        for row, number, exact in fitted:
             # A number that loads exactly stays as it is written, which `scd2` compares.
-            if isinstance(number, Decimal) and not column.loads_exactly([number]):
+            if not column.loads_exactly([number]):
                 row[name] = exact
 
     @staticmethod
-    def _as_read_by_dlt(value: Any) -> Any:
-        """The number in a text. dlt reads more than Arrow does, such as `1_000`."""
+    def _as_written_by_dlt(value: Any) -> Optional[Decimal]:
+        """The number that dlt makes of a value in a decimal column, if it makes one.
+
+        It converts floats, and texts that Arrow does not read, such as `1_000` or `0x10`.
+        Any other text goes into a column of its own.
+        """
         try:
-            return Decimal(value) if isinstance(value, str) else value
-        except InvalidOperation:
-            return value
+            number = coerce_value("decimal", py_type_to_sc_type(type(value)), value)
+        except (TypeError, ValueError):
+            return None
+        return number if number.is_finite() else None
 
     def _hint(self, name: str) -> Any:
         schema, table = self._target
