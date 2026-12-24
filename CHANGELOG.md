@@ -41,6 +41,14 @@
   `0.100000000000000006`. To repair a table loaded incrementally before, run once with
   `--full-refresh`. Without it, incremental loads can add rows a second time, and can
   leave out new rows if the `--incremental-key` is such a column.
+- **Elasticsearch, Couchbase:** Fixed `secure`, `verify_certs`, and `ssl` in a URI turning
+  TLS or its certificate check off for a value they did not know, such as `secure=on` or
+  `ssl=tru`, which could send the password unencrypted. They now accept `true`, `1`, `yes`,
+  `false`, `0`, and `no`, and refuse anything else, an empty value or a repeated option
+  included. On an Elasticsearch source, `secure=1` and `secure=yes` now use HTTPS, and
+  `verify_certs=1` and `verify_certs=yes` check the certificate. For a server without
+  HTTPS, write `secure=false`; for one with a self-signed certificate,
+  `verify_certs=false`.
 
 ## 2026/12/22 v0.28.0
 

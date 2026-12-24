@@ -2,6 +2,7 @@ from typing import Callable
 from urllib.parse import urlparse
 
 from omniload.core.tablename import Defaults, three_level
+from omniload.util.uri import boolean_option
 
 COUCHBASE_TABLE_CAPABILITY = three_level(
     "couchbase",
@@ -104,14 +105,11 @@ class CouchbaseSource:
 
         query_params = parse_qs(parsed.query)
 
-        # Check if SSL is requested via URI query parameter (?ssl=true)
-        if "ssl" in query_params:
-            ssl_value = query_params["ssl"][0].lower()
-            use_ssl = ssl_value in ("true", "1", "yes")
-
-            # Apply SSL scheme based on parameter
-            if use_ssl and scheme == "couchbase":
-                scheme = "couchbases"
+        # Check if SSL is requested via URI query parameter (?ssl=true). The
+        # couchbases:// scheme stays on SSL, also with ?ssl=false.
+        use_ssl = boolean_option(parsed.query, "ssl", default=False, side="source")
+        if use_ssl and scheme == "couchbase":
+            scheme = "couchbases"
 
         connection_string = f"{scheme}://{netloc}"
         connection_query = urlencode(

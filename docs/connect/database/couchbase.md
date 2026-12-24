@@ -32,6 +32,8 @@ URI parameters:
 - `ssl`: SSL/TLS connection parameter
   - `ssl=true`: Required for Couchbase Capella (cloud) deployments
   - `ssl=false` or omitted: Use for Couchbase Server (self-hosted/on-premises) deployments
+  - Accepts `true`, `1` or `yes`, and `false`, `0` or `no`, in upper or lower case. omniload refuses
+    any other value, `on`, `off` and an empty one included, before it connects.
 
 :::{note}
 **SSL Parameter Usage:**
