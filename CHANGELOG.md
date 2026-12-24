@@ -34,6 +34,14 @@
   as text, as with `pyarrow`. A `NUMERIC` with more than 38 declared decimals, loaded
   as `text` or `double`, no longer gets another value.
 
+### Fixed
+
+- **DuckDB:** Fixed decimals of more than about 15 digits loading as other numbers from
+  a DuckDB or MotherDuck table, such as `0.1` in a `DECIMAL(38, 18)` as
+  `0.100000000000000006`. To repair a table loaded incrementally before, run once with
+  `--full-refresh`. Without it, incremental loads can add rows a second time, and can
+  leave out new rows if the `--incremental-key` is such a column.
+
 ## 2026/12/22 v0.28.0
 
 ### Added
