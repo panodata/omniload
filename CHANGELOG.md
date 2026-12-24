@@ -25,6 +25,15 @@
   Google Ads load with `append` into a table loaded with a merging strategy adds the
   newest day a second time.
 
+### Fixed
+
+- **SQL:** Fixed large and long numbers loading as other numbers with
+  `--sql-backend arrow_odbc`, from columns without a declared precision, such as a
+  PostgreSQL `NUMERIC`, and from text loaded as `decimal`. A number that needs more
+  digits than its type has now fails the read, naming the column and how to load it
+  as text, as with `pyarrow`. A `NUMERIC` with more than 38 declared decimals, loaded
+  as `text` or `double`, no longer gets another value.
+
 ## 2026/12/22 v0.28.0
 
 ### Added

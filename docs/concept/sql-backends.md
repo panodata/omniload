@@ -28,10 +28,11 @@ DuckDB and PostgreSQL among them, that is `DECIMAL(38, 9)`: 29 digits before the
 point and 9 after it. The same goes for a text column loaded with
 `--columns "amount:decimal"`.
 
-With the `pyarrow` backend, a number that needs more digits on either side fails the
-read. Zeros at the end of its decimals do not count. The `sqlalchemy` backend fails on
-more digits before the point as well, but one with more decimals can load as another
-number. Load such a column as text to keep every digit:
+With the `pyarrow` and `arrow_odbc` backends, a number that needs more digits on either
+side fails the read. Zeros at the end of its decimals do not count. `adbcbridge` does the
+same for a PostgreSQL `NUMERIC`. The `sqlalchemy` backend fails on more digits before the
+point as well, but one with more decimals can load as another number. Load such a column
+as text to keep every digit, with `sqlalchemy` or `arrow_odbc`:
 
 ```shell
 omniload ingest \
@@ -178,23 +179,24 @@ is reached with `--sql-odbc-uri`, or with a `mysql://` URI, and is untested; see
 - In CrateDB, a `GEO_POINT` is text (`(1.0,2.0)`), a `GEO_SHAPE` is JSON text, a
   `BYTE` is text, and a `BIT` lacks its `B'...'` wrapper. A `NUMERIC` with more
   digits than a float holds is exact, where `pyarrow` loads it rounded. CrateDB
-  reflects a `NUMERIC(p, s)` without its scale, so dlt gives it 9 decimals, and a
-  value with more fails the read. Arrays, of objects too, and `FLOAT_VECTOR` columns
+  reflects a `NUMERIC(p, s)` without its precision and scale, so it loads as
+  `DECIMAL(38, 9)`, and a value with more digits on either side fails the read. Arrays, of objects too, and `FLOAT_VECTOR` columns
   are refused.
 - Dates before the year 1 or after 9999 fail the read. So does a `NaN` in a `numeric`
   column, except under `--sql-reflection-level minimal` in one without a declared
-  precision or with more than 38 digits, where it loads as the text `NaN`.
+  precision or with more than 38 digits or decimals, where it loads as the text `NaN`.
 - With `--sql-reflection-level minimal`, most columns keep the type the ODBC driver
   gives them: an integer may have 32 bits, a PostgreSQL `boolean` is the text `1` or
   `0`, and JSON, an array, a `numeric` without a declared precision or with more than
-  38 digits, and a time with an offset are text. An unsigned integer of up to 32 bits,
+  38 digits or decimals, and a time with an offset are text. An unsigned integer of up to 32 bits,
   such as SQL Server's `tinyint`, takes the next wider signed type; a 64-bit one keeps
   its type.
 - A column that loads as text but sorts another way is refused as the
   `--incremental-key`, since later runs would skip rows: as text, `9` comes after
   `100`. Among them are a SQL Server `uniqueidentifier`, a PostgreSQL enum, `citext`,
   `interval`, `money` and a `numeric` over a domain, and under
-  `--sql-reflection-level minimal` a `numeric` without a declared precision. A
+  `--sql-reflection-level minimal` a `numeric` without a declared precision or with
+  more than 38 digits or decimals. A
   PostgreSQL `uuid` or bit string sorts as its text does, and is accepted.
 - A binary column, such as a SQL Server `rowversion` or a PostgreSQL `bytea`, is
   refused as the `--incremental-key`, since the backend cannot pass the stored position
