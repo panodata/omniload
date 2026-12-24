@@ -2,15 +2,12 @@
 
 import pytest
 
-pytest.importorskip("elasticsearch")
-pytest.importorskip("couchbase")
-
-import omniload.source.couchbase.adapter as couchbase_adapter  # noqa: E402
-import omniload.source.elasticsearch.adapter as source_adapter  # noqa: E402
-import omniload.target.elasticsearch.adapter as target_adapter  # noqa: E402
-from omniload import ValidationError, run_ingest  # noqa: E402
-from omniload.source.couchbase.api import CouchbaseSource  # noqa: E402
-from omniload.source.elasticsearch.api import ElasticsearchSource  # noqa: E402
+import omniload.source.couchbase.adapter as couchbase_adapter
+import omniload.source.elasticsearch.adapter as source_adapter
+import omniload.target.elasticsearch.adapter as target_adapter
+from omniload import ValidationError, run_ingest
+from omniload.source.couchbase.api import CouchbaseSource
+from omniload.source.elasticsearch.api import ElasticsearchSource
 
 TRUE_VALUES = ["true", "TRUE", "1", "yes"]
 FALSE_VALUES = ["false", "False", "0", "no"]
