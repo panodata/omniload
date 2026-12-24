@@ -44,7 +44,7 @@
 - **SQL:** Fixed numbers with many decimals loading as other numbers with
   `--sql-backend sqlalchemy` and from `query:` sources, for destinations that load from
   Parquet files. Such a number now fails the read, naming the column and how to load it
-  as text, as with `pyarrow`.
+  as text, as with `pyarrow`. One whose extra decimals are all zeros loads exactly.
 
 ## 2026/12/22 v0.28.0
 
