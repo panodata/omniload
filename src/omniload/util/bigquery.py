@@ -35,6 +35,16 @@ def emulator_enabled() -> bool:
     return bool(os.environ.get(EMULATOR_HOST_ENV))
 
 
+def _emulator_file_format_selector(
+    preferred: Any,
+    supported: Any,
+    table_schema: Any = None,
+) -> tuple[Any, Any]:
+    """Install emulator shims in normalize workers and keep format selection."""
+    ensure_emulator_compatibility()
+    return preferred, supported
+
+
 def mark_emulator_destination(destination: Any) -> Any:
     """Mark destination capabilities so emulator writer settings follow this run."""
     original_capabilities = destination.capabilities
@@ -42,6 +52,8 @@ def mark_emulator_destination(destination: Any) -> Any:
     def capabilities(*args: Any, **kwargs: Any) -> Any:
         caps = original_capabilities(*args, **kwargs)
         setattr(caps, _EMULATOR_CAPABILITIES_ATTR, True)
+        if caps.loader_file_format_selector is None:
+            caps.loader_file_format_selector = _emulator_file_format_selector
         return caps
 
     destination.capabilities = capabilities
