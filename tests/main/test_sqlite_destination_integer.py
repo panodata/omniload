@@ -164,6 +164,26 @@ def test_a_merge_tells_large_keys_apart(tmp_path, insert, load, backend):
     assert rows == [(1, LARGE - 1), (5, LARGE)]
 
 
+def test_a_history_holds_the_exact_numbers(tmp_path, insert, load):
+    """One floating-point number stands for the old and the new value."""
+    options = {
+        "sql_backend": "sqlalchemy",
+        "incremental_strategy": "scd2",
+        "primary_key": ["id"],
+    }
+    insert([LARGE, 7])
+    load(**options)
+    assert load(**options) == [LARGE, 7]
+    with closing(sqlite3.connect(tmp_path / "source.db")) as conn, conn:
+        conn.execute("UPDATE input SET c0 = ? WHERE id = 0", [LARGE - 1])
+    load(**options)
+    rows = query(
+        tmp_path / "dest.db",
+        "SELECT id, c0, _dlt_valid_to IS NULL FROM output ORDER BY id, c0",
+    )
+    assert rows == [(0, LARGE - 1, 1), (0, LARGE, 0), (1, 7, 1)]
+
+
 @pytest.mark.parametrize(
     "scheme, options, expected",
     [
