@@ -18,8 +18,13 @@ URI parameters:
 - `host`: The host address of the Elasticsearch server. Bracket an IPv6 literal,
   for example `elasticsearch://[2001:db8::1]:9200?secure=false`.
 - `port`: The port number used by the Elasticsearch server (default: 9200).
-- `secure`: Enables HTTPS when set to true. By default, it is true. Set to false for HTTP connections.
+- `secure`: Enables HTTPS when set to true. By default, it is true. Set to false for HTTP connections,
+  which send the username and password unencrypted.
 - `verify_certs`: Verifies TLS certificates when set to true. By default, it is true. Only used for sources.
+
+`secure` and `verify_certs` accept `true`, `1` or `yes`, and `false`, `0` or `no`, in upper or lower case.
+omniload refuses any other value, `on`, `off` and an empty one included, before it connects.
+A destination does not read `verify_certs`, so it does not check its value either.
 
 The same URI structure can be used both for sources and destinations.
 
