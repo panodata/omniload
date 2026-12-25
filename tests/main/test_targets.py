@@ -13,6 +13,7 @@ from dlt.common.destination import Destination
 
 from omniload.target.athena import AthenaDestination
 from omniload.target.bigquery import BigQueryDestination
+from omniload.target.bigquery.emulator import BigQueryEmulatorDestination
 from omniload.target.clickhouse import ClickhouseDestination
 from omniload.target.cratedb import CrateDBDestination
 from omniload.target.csv import CsvDestination
@@ -34,6 +35,7 @@ from tests.util.common import get_etc_path
 
 class BigQueryDestinationTest(unittest.TestCase):
     destination = BigQueryDestination()
+    emulator_destination = BigQueryEmulatorDestination()
     abs_path_to_credentials = str(get_etc_path() / "fakebqcredentials.json")
     actual_credentials: dict = {}
 
@@ -63,7 +65,7 @@ class BigQueryDestinationTest(unittest.TestCase):
         with patch.dict(
             "os.environ", {"BIGQUERY_EMULATOR_HOST": "http://0.0.0.0:9050"}
         ):
-            result = self.destination.dlt_dest("bigquery://emulator-project")
+            result = self.emulator_destination.dlt_dest("bigquery://emulator-project")
             credentials = result.config_params["credentials"]
             self.assertEqual(credentials.project_id, "emulator-project")
             self.assertIsInstance(
@@ -98,7 +100,7 @@ class BigQueryDestinationTest(unittest.TestCase):
             "os.environ", {"BIGQUERY_EMULATOR_HOST": "http://0.0.0.0:9050"}
         ):
             ensure_emulator_compatibility()
-            emulator_caps = self.destination.dlt_dest(
+            emulator_caps = self.emulator_destination.dlt_dest(
                 "bigquery://emulator-project"
             ).capabilities()
             normal_caps = DestinationCapabilitiesContext.generic_capabilities()
@@ -124,7 +126,7 @@ class BigQueryDestinationTest(unittest.TestCase):
         ):
             for query in queries:
                 with self.subTest(query=query):
-                    result = self.destination.dlt_dest(
+                    result = self.emulator_destination.dlt_dest(
                         f"bigquery://emulator-project?{query}"
                     )
                     credentials = result.config_params["credentials"]
@@ -196,22 +198,36 @@ class BigQueryDestinationTest(unittest.TestCase):
             )
 
     def test_bq_staging_is_refused_with_emulator(self):
-        """The emulator mode must not construct cloud GCS staging."""
+        """The emulator destination must not construct cloud GCS staging."""
+        with pytest.raises(ValueError, match="does not support GCS staging"):
+            self.emulator_destination.dlt_run_params(
+                "bigquery://my-project",
+                "dataset.sometable",
+                staging_bucket="gs://loads",
+            )
+        with pytest.raises(ValueError, match="does not support GCS staging"):
+            self.emulator_destination.dlt_dest(
+                "bigquery://my-project",
+                dest_table="dataset.sometable",
+                staging_bucket="gs://loads",
+            )
+
+    def test_factory_selects_emulator_destination_only_in_emulator_mode(self):
+        from omniload.core.factory import SourceDestinationFactory
+
+        uri = "bigquery://test"
+        source_uri = "sqlite:///unused.db"
+        with patch.dict("os.environ", {}, clear=False):
+            os.environ.pop("BIGQUERY_EMULATOR_HOST", None)
+            destination = SourceDestinationFactory(source_uri, uri).get_destination()
+            self.assertIs(type(destination), BigQueryDestination)
         with patch.dict(
             "os.environ", {"BIGQUERY_EMULATOR_HOST": "http://0.0.0.0:9050"}
         ):
-            with pytest.raises(ValueError, match="does not support GCS staging"):
-                self.destination.dlt_run_params(
-                    "bigquery://my-project",
-                    "dataset.sometable",
-                    staging_bucket="gs://loads",
-                )
-            with pytest.raises(ValueError, match="does not support GCS staging"):
-                self.destination.dlt_dest(
-                    "bigquery://my-project",
-                    dest_table="dataset.sometable",
-                    staging_bucket="gs://loads",
-                )
+            destination = SourceDestinationFactory(source_uri, uri).get_destination()
+            self.assertIsInstance(destination, BigQueryEmulatorDestination)
+            assert isinstance(destination, BigQueryEmulatorDestination)
+            self.assertFalse(destination.supports_merge())
 
 
 class GenericSqlDestinationFixture:

@@ -28,7 +28,6 @@ from dlt.sources.sql_database import BaseTableLoader
 from omniload.core.registry import SOURCE_CAPABILITIES
 from omniload.core.tablename import Defaults, TableName
 from omniload.error import ValidationError
-from omniload.util.bigquery import emulator_enabled, ensure_emulator_compatibility
 from omniload.util.network import host_for_url
 
 EXASOL_SESSION_SETUP = "ALTER SESSION SET TIME_ZONE = 'UTC'"
@@ -580,9 +579,6 @@ class SqlSourceRouter:
 
             # override the query adapters, the only one we want is the one here in the case of custom queries
             query_adapters = [custom_query_variable_subsitution(query_value, kwargs)]
-
-        if scheme == "bigquery" and emulator_enabled():
-            ensure_emulator_compatibility()
 
         credentials = ConnectionStringCredentials(uri)
         if uri.startswith("mssql://"):

@@ -223,6 +223,51 @@ def test_bigquery_emulator_accepts_jsonl(source_db, monkeypatch, loader_file_for
     )
 
 
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_bigquery_emulator_refuses_merge_dispositions(source_db, monkeypatch, dry_run):
+    monkeypatch.setenv("BIGQUERY_EMULATOR_HOST", "http://127.0.0.1:9")
+    with pytest.raises(
+        ValidationError, match="cannot load with a merge write disposition"
+    ):
+        _ingest(
+            source_db,
+            "bigquery://test",
+            dest_table="dataset.people",
+            incremental_strategy="merge",
+            primary_key="id",
+            dry_run=dry_run,
+        )
+
+
+def test_bigquery_emulator_refuses_source_declared_merge(source_db, monkeypatch):
+    import dlt
+
+    monkeypatch.setenv("BIGQUERY_EMULATOR_HOST", "http://127.0.0.1:9")
+
+    @dlt.resource(name="people", write_disposition="merge", primary_key="id")
+    def people():
+        yield [{"id": 1}]
+
+    class StubSource:
+        def handles_incrementality(self):
+            return True
+
+        def dlt_source(self, uri, table, **kwargs):
+            return people()
+
+    monkeypatch.setattr(
+        SourceDestinationFactory, "get_source", lambda self: StubSource()
+    )
+    with pytest.raises(
+        ValidationError, match="cannot load with a merge write disposition"
+    ):
+        _ingest(
+            source_db,
+            "bigquery://test",
+            dest_table="dataset.people",
+        )
+
+
 def test_direct_loading_does_not_use_staging_formats(source_db, tmp_path, monkeypatch):
     _capabilities(monkeypatch, supported_staging_file_formats=["insert_values"])
     with pytest.raises(ValidationError) as exc:

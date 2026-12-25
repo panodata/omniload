@@ -77,10 +77,10 @@ JSONL loader files, and does not require `credentials_path` or
 `credentials_base64`. Other loader file formats and GCS staging buckets are
 refused.
 
-The emulator's `DELETE ... WHERE EXISTS` deletes every row, so the `merge` and
-`delete+insert` incremental strategies can lose rows there. Sources that always
-merge, such as App Store, lose rows on the emulator with any strategy. The
-emulator restores source incremental cursors, but accepts
-`ALTER TABLE ... ADD COLUMN` without changing the table, so `append` and
-`replace` lose a newly added column on an existing table. Load into a new table
-instead. Real BigQuery is not affected.
+The emulator's `DELETE ... WHERE EXISTS` deletes every row, so the `merge` write
+disposition is refused before loading; this includes the `merge`, `delete+insert`,
+`upsert`, `scd2`, and `cdc` incremental strategies. Sources that always merge,
+such as App Store, are refused for the same reason. The emulator restores source
+incremental cursors, but accepts `ALTER TABLE ... ADD COLUMN` without changing
+the table, so `append` and `replace` lose a newly added column on an existing
+table. Load into a new table instead. Real BigQuery is not affected.
