@@ -24,8 +24,8 @@ The same URI structure can be used both for sources and destinations. See the
 
 :::{note}
 As a destination, SQLite stores a decimal with a fraction as a floating-point number of
-about 15 digits. To keep all digits, load the column as text, for example with
-`--columns "amount:text"`.
+about 15 digits. To keep all digits, load the column as text into a new table, for
+example with `--columns "amount:text"`. If the table exists, add `--full-refresh`.
 :::
 
 ## Remote source files
