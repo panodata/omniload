@@ -57,7 +57,8 @@
   `1234567890123456768`, from any source. With `merge` into SQLite, rows with such a
   number as their key could replace each other. Rows loaded before keep their numbers. To
   correct them, load them again into a new table, or into SQLite with `--full-refresh`,
-  which drops the existing one.
+  which drops the existing one. Integers beyond 64 bits are still rounded; load them as
+  text.
 - **Elasticsearch, Couchbase:** Fixed `secure`, `verify_certs`, and `ssl` in a URI turning
   TLS or its certificate check off for a value they did not know, such as `secure=on` or
   `ssl=tru`, which could send the password unencrypted. They now accept `true`, `1`, `yes`,
