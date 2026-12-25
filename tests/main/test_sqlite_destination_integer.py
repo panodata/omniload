@@ -241,10 +241,11 @@ def test_a_nested_table_is_stored_exactly(tmp_path, disposition):
     assert rows == [(LARGE - 1,), (LARGE,)]
 
 
-def column_type(mapper, data_type):
+def column_type(mapper, data_type, **hints):
     """Return the type that a type mapper declares for a column."""
-    column = {"name": "c0", "data_type": data_type, "precision": 20, "scale": 2}
-    return mapper.to_destination_type(column, {})
+    return mapper.to_destination_type(
+        {"name": "c0", "data_type": data_type, **hints}, {}
+    )
 
 
 @pytest.mark.parametrize(
@@ -260,14 +261,15 @@ def test_only_sqlite_and_turso_get_the_exact_type(connector, uri, exact):
     if connector is TursoDestination:
         pytest.importorskip("turso")
     capabilities = connector().dlt_dest(uri).capabilities()
-    mapper = capabilities.get_type_mapper()
+    mapper, stock = capabilities.get_type_mapper(), SqlalchemyTypeMapper(capabilities)
     dialect = sa.create_engine("sqlite://").dialect
     for data_type in ("decimal", "wei"):
         db_type = column_type(mapper, data_type)
         assert isinstance(db_type, sa.Numeric)
         assert isinstance(db_type, ExactNumeric) is exact
-        stock = column_type(SqlalchemyTypeMapper(capabilities), data_type)
-        assert db_type.compile(dialect) == stock.compile(dialect)
+        for hints in ({}, {"precision": 20, "scale": 2}):
+            declared = column_type(mapper, data_type, **hints).compile(dialect)
+            assert declared == column_type(stock, data_type, **hints).compile(dialect)
     assert not isinstance(column_type(mapper, "double"), ExactNumeric)
     # Other engines of the process stay as they are.
     assert not isinstance(sa.Numeric().dialect_impl(dialect), ExactNumeric)
