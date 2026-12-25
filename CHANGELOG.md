@@ -33,6 +33,10 @@
   digits than its type has now fails the read, naming the column and how to load it
   as text, as with `pyarrow`. A `NUMERIC` with more than 38 declared decimals, loaded
   as `text` or `double`, no longer gets another value.
+- **SQL:** Fixed numbers with many decimals loading as other numbers with
+  `--sql-backend sqlalchemy` and from `query:` sources, for destinations that load from
+  Parquet files. Such a number now fails the read, naming the column and how to load it
+  as text, as with `pyarrow`. One whose extra decimals are all zeros loads exactly.
 
 ### Fixed
 
@@ -54,6 +58,14 @@
   number as their key could replace each other. Rows loaded before keep their numbers. To
   correct them, load them again into a new table, or into SQLite with `--full-refresh`,
   which drops the existing one.
+- **Elasticsearch, Couchbase:** Fixed `secure`, `verify_certs`, and `ssl` in a URI turning
+  TLS or its certificate check off for a value they did not know, such as `secure=on` or
+  `ssl=tru`, which could send the password unencrypted. They now accept `true`, `1`, `yes`,
+  `false`, `0`, and `no`, and refuse anything else, including an empty value, a repeated
+  option, and a name in upper case or with spaces, such as `SSL=true`. On an
+  Elasticsearch source, `secure=1` and `secure=yes` now use HTTPS, and `verify_certs=1`
+  and `verify_certs=yes` check the certificate. For a server without HTTPS, write
+  `secure=false`; for one with a self-signed certificate, `verify_certs=false`.
 
 ## 2026/12/22 v0.28.0
 

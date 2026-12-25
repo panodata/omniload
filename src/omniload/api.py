@@ -1422,6 +1422,11 @@ def _assemble_and_run(
     # reach it as text. This runs after masking, which hashes the original value.
     resource.for_each(dlt_source, lambda x: x.add_map(cast_timedelta))
 
+    if factory.source_scheme in SQL_SOURCE_SCHEMES:
+        from omniload.source.sql_database.loader import ExactDecimalRows
+
+        resource.for_each(dlt_source, lambda x: x.add_step(ExactDecimalRows()))
+
     if jr.yield_limit:
         resource.for_each(dlt_source, lambda x: x.add_limit(jr.yield_limit))
 
