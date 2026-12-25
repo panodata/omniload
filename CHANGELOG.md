@@ -61,6 +61,15 @@
   Elasticsearch source, `secure=1` and `secure=yes` now use HTTPS, and `verify_certs=1`
   and `verify_certs=yes` check the certificate. For a server without HTTPS, write
   `secure=false`; for one with a self-signed certificate, `verify_certs=false`.
+- **MongoDB:** Fixed `tls` and `ssl` in a URI connecting without TLS for a value other than
+  `true` in lower case, such as `tls=True`, `tls=1`, or `tls=yes`, on sources and
+  destinations. Documents were sent unencrypted, and with some login methods the password
+  too. If a URI of yours has such a value, consider changing the password. The options now
+  accept `true`, `1`, `yes`, `false`, `0`, and `no`, and refuse anything else, including an
+  empty value and a repeated option. With `mongodb+srv://`, where TLS stayed on, only
+  `false` in lower case turns it off. `tlsInsecure`, `tlsAllowInvalidCertificates`,
+  `tlsAllowInvalidHostnames`, and `tlsDisableOCSPEndpointCheck` now refuse anything but
+  `true` and `false` in lower case, instead of ignoring it.
 
 ## 2026/12/22 v0.28.0
 

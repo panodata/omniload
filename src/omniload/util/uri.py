@@ -27,8 +27,8 @@ def boolean_option(uri: str, name: str, *, default: bool, side: str) -> bool:
     if not given:
         return default
 
-    accepted = ", ".join(TRUE_VALUES + FALSE_VALUES)
     if len(given) > 1:
+        accepted = ", ".join(TRUE_VALUES + FALSE_VALUES)
         raise ValidationError(
             f"The {side} URI gives '{name}' more than once. "
             f"Give it once, as one of {accepted}."
@@ -38,14 +38,30 @@ def boolean_option(uri: str, name: str, *, default: bool, side: str) -> bool:
         raise ValidationError(
             f"The {side} URI must write '{name}' in lower case and without spaces."
         )
+    return boolean_value(uri, name, value, side=side)
+
+
+def boolean_value(uri: str, name: str, value: str, *, side: str) -> bool:
+    """Read ``value``, which ``uri`` gives for its yes-or-no option ``name``.
+
+    Refuse a blank or unknown value. See ``boolean_option`` for ``side``.
+    """
     if value.lower() in TRUE_VALUES:
         return True
     if value.lower() in FALSE_VALUES:
         return False
+    raise unknown_value(uri, name, value, TRUE_VALUES + FALSE_VALUES, side=side)
+
+
+def unknown_value(
+    uri: str, name: str, value: str, accepted: tuple[str, ...], *, side: str
+) -> ValidationError:
+    """Return the error for a ``value`` that is not ``accepted``."""
+    choices = ", ".join(accepted)
     if "@" in uri.partition("?")[2]:
         # A `?` that is not escaped in a password starts the query early, so the value
         # can be the rest of the password.
-        raise ValidationError(f"The {side} URI's '{name}' is not one of {accepted}.")
-    raise ValidationError(
-        f"The {side} URI's '{name}' is {value!r}, which is not one of {accepted}."
+        return ValidationError(f"The {side} URI's '{name}' is not one of {choices}.")
+    return ValidationError(
+        f"The {side} URI's '{name}' is {value!r}, which is not one of {choices}."
     )
