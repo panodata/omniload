@@ -9,6 +9,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 import sqlalchemy as sa
+from dlt.destinations.impl.sqlalchemy.type_mapper import SqlalchemyTypeMapper
 
 from omniload import run_ingest
 from omniload.source.sql_database.sqlite import ExactNumeric
@@ -240,9 +241,8 @@ def test_a_nested_table_is_stored_exactly(tmp_path, disposition):
     assert rows == [(LARGE - 1,), (LARGE,)]
 
 
-def column_type(destination, data_type):
-    """Return the type that a destination declares for a column."""
-    mapper = destination.capabilities().get_type_mapper()
+def column_type(mapper, data_type):
+    """Return the type that a type mapper declares for a column."""
     column = {"name": "c0", "data_type": data_type, "precision": 20, "scale": 2}
     return mapper.to_destination_type(column, {})
 
@@ -259,14 +259,15 @@ def column_type(destination, data_type):
 def test_only_sqlite_and_turso_get_the_exact_type(connector, uri, exact):
     if connector is TursoDestination:
         pytest.importorskip("turso")
-    destination = connector().dlt_dest(uri)
+    capabilities = connector().dlt_dest(uri).capabilities()
+    mapper = capabilities.get_type_mapper()
+    dialect = sa.create_engine("sqlite://").dialect
     for data_type in ("decimal", "wei"):
-        db_type = column_type(destination, data_type)
+        db_type = column_type(mapper, data_type)
         assert isinstance(db_type, sa.Numeric)
         assert isinstance(db_type, ExactNumeric) is exact
-    assert not isinstance(column_type(destination, "double"), ExactNumeric)
-    dialect = sa.create_engine("sqlite://").dialect
-    declared = column_type(destination, "decimal").compile(dialect)
-    assert declared == "NUMERIC(20, 2)"
+        stock = column_type(SqlalchemyTypeMapper(capabilities), data_type)
+        assert db_type.compile(dialect) == stock.compile(dialect)
+    assert not isinstance(column_type(mapper, "double"), ExactNumeric)
     # Other engines of the process stay as they are.
     assert not isinstance(sa.Numeric().dialect_impl(dialect), ExactNumeric)
