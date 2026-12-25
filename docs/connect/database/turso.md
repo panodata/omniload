@@ -103,6 +103,9 @@ default temporary pipelines directory, each run restores it from the server.
   destination table: the pipeline, and with it any incremental cursor, is keyed on
   the destination table as spelled, so a new one starts without state. The two
   spellings of one table, `people` and `main.people`, keep separate cursors.
+- **Decimals**: as a destination, Turso stores a decimal with a fraction as a
+  floating-point number of about 15 digits. To keep all digits, load the column as text,
+  for example with `--columns "amount:text"`.
 - **Load jobs**: they run one at a time, because Turso refuses a second concurrent
   writer instead of waiting for it. A load that writes many tables takes longer for
   it.
