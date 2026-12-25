@@ -11,6 +11,7 @@ import sys
 import duckdb
 import pytest
 
+from omniload import ValidationError, run_ingest
 from omniload.source.mqbridge.adapter import endpoint_from_uri, ensure_plugin
 
 
@@ -148,6 +149,41 @@ def test_endpoint_from_uri_dotted_keys_expand_into_nested_tls_block():
         "ca_file": "/p/ca.pem",
         "accept_invalid_certs": False,
     }
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        *((value, True) for value in ("true", "TRUE", "1", "yes", "on")),
+        *((value, False) for value in ("false", "False", "0", "no", "off")),
+    ],
+)
+def test_endpoint_from_uri_reads_tls_required(value, expected):
+    _, config = endpoint_from_uri(f"mqtt+mqb://b:8883?tls.required={value}", "t")
+    assert config["mqtt"]["tls"] == {"required": expected}
+
+
+@pytest.mark.parametrize(
+    ("query", "message"),
+    [
+        ("tls.required=tru", "is 'tru', which is not one of true, 1, yes, on, false"),
+        ("tls.required=", "is '', which is not one of"),
+        ("tls.required", "is '', which is not one of"),
+        ("tls.required=true&tls.required=false", "more than once"),
+    ],
+)
+def test_an_unclear_tls_required_is_refused_before_connecting(tmp_path, query, message):
+    # Read as false, each of these sent the password unencrypted.
+    with pytest.raises(ValidationError, match=message) as excinfo:
+        run_ingest(
+            source_uri=f"mqtt+mqb://localhost:1?username=user&password=s3cret&{query}",
+            source_table="topic",
+            dest_uri=f"duckdb:///{tmp_path / 'out.duckdb'}",
+            dest_table="main.messages",
+        )
+
+    assert "source URI" in str(excinfo.value)
+    assert "s3cret" not in str(excinfo.value)
 
 
 def test_endpoint_from_uri_dotted_key_conflict_raises():

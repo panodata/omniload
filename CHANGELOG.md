@@ -70,6 +70,10 @@
   `false` in lower case turns it off. `tlsInsecure`, `tlsAllowInvalidCertificates`,
   `tlsAllowInvalidHostnames`, and `tlsDisableOCSPEndpointCheck` now refuse anything but
   `true` and `false` in lower case, instead of ignoring it.
+- **mq-bridge:** Fixed `tls.required` in a URI counting as `false` for a value it did not
+  know, such as `tls.required=tru`, and being ignored when empty, which could send the
+  password unencrypted. Such a value and a repeated option are now refused. `true`, `1`,
+  `yes`, `on`, `false`, `0`, `no`, and `off` go on as before.
 
 ## 2026/12/22 v0.28.0
 

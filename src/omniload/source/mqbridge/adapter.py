@@ -5,6 +5,8 @@ from urllib.parse import ParseResult, parse_qs, urlparse
 import dlt
 from dlt.common.typing import TDataItem
 
+from omniload.util.uri import boolean_option
+
 # mq-bridge takes an endpoint config {<transport>: {...}}; see mq_bridge.config. We address it
 # via compound <transport>+mqb schemes, e.g. kafka+mqb://localhost:9092?group_id=g or
 # memory+mqb://?topic=orders. --source-table supplies the topic/subject/queue.
@@ -257,6 +259,10 @@ def endpoint_from_uri(uri: str, table: str) -> Tuple[str, Dict[str, Dict[str, An
                 "connector documentation for kafka+mqb:// equivalents; use "
                 "kafka:// for the event layouts and Kafka key or timestamp."
             )
+    # `_coerce` reads an unknown boolean as false, and `parse_qs` drops an empty one. For
+    # this option, either would connect without TLS.
+    boolean_option(uri, "tls.required", default=False, side="source", on_off=True)
+
     config: Dict[str, Any] = {}
     for key, values in params.items():
         if key in RESOURCE_PARAMS or not values:

@@ -8,7 +8,9 @@ TRUE_VALUES = ("true", "1", "yes")
 FALSE_VALUES = ("false", "0", "no")
 
 
-def boolean_option(uri: str, name: str, *, default: bool, side: str) -> bool:
+def boolean_option(
+    uri: str, name: str, *, default: bool, side: str, on_off: bool = False
+) -> bool:
     """Return the yes-or-no option ``name`` of a connector ``uri``.
 
     Without the option, return ``default``. For options that turn TLS on or off:
@@ -17,7 +19,7 @@ def boolean_option(uri: str, name: str, *, default: bool, side: str) -> bool:
     all refused.
 
     ``side`` is ``source`` or ``destination``, for the message, which must not show
-    any part of a password.
+    any part of a password. ``on_off`` accepts the values ``on`` and ``off`` as well.
     """
     given = [
         (key, value)
@@ -28,7 +30,7 @@ def boolean_option(uri: str, name: str, *, default: bool, side: str) -> bool:
         return default
 
     if len(given) > 1:
-        accepted = ", ".join(TRUE_VALUES + FALSE_VALUES)
+        accepted = ", ".join(_accepted_values(on_off))
         raise ValidationError(
             f"The {side} URI gives '{name}' more than once. "
             f"Give it once, as one of {accepted}."
@@ -38,19 +40,22 @@ def boolean_option(uri: str, name: str, *, default: bool, side: str) -> bool:
         raise ValidationError(
             f"The {side} URI must write '{name}' in lower case and without spaces."
         )
-    return boolean_value(uri, name, value, side=side)
+    return boolean_value(uri, name, value, side=side, on_off=on_off)
 
 
-def boolean_value(uri: str, name: str, value: str, *, side: str) -> bool:
+def boolean_value(
+    uri: str, name: str, value: str, *, side: str, on_off: bool = False
+) -> bool:
     """Read ``value``, which ``uri`` gives for its yes-or-no option ``name``.
 
-    Refuse a blank or unknown value. See ``boolean_option`` for ``side``.
+    Refuse a blank or unknown value. See ``boolean_option`` for ``side`` and ``on_off``.
     """
-    if value.lower() in TRUE_VALUES:
+    lowered = value.lower()
+    if lowered in TRUE_VALUES or (on_off and lowered == "on"):
         return True
-    if value.lower() in FALSE_VALUES:
+    if lowered in FALSE_VALUES or (on_off and lowered == "off"):
         return False
-    raise unknown_value(uri, name, value, TRUE_VALUES + FALSE_VALUES, side=side)
+    raise unknown_value(uri, name, value, _accepted_values(on_off), side=side)
 
 
 def unknown_value(
@@ -65,3 +70,9 @@ def unknown_value(
     return ValidationError(
         f"The {side} URI's '{name}' is {value!r}, which is not one of {choices}."
     )
+
+
+def _accepted_values(on_off: bool) -> tuple[str, ...]:
+    if on_off:
+        return (*TRUE_VALUES, "on", *FALSE_VALUES, "off")
+    return TRUE_VALUES + FALSE_VALUES
