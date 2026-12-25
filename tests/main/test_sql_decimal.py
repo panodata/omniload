@@ -544,6 +544,30 @@ def test_a_decimal_that_loads_as_another_type_is_not_checked(
     assert loaded() == [loaded_value] * 2
 
 
+@pytest.mark.parametrize("value", ["{'amount': n}", "[{'amount': n}]"])
+@pytest.mark.parametrize("table", ["main.input", "query:SELECT * FROM main.input"])
+def test_a_nested_decimal_keeps_its_digits_as_json(tmp_path, table, value):
+    """The step does not look into nested values, as SQL sources do not flatten them."""
+    number = "123456789012345678901234567890123.12345"
+    with duckdb.connect(f"{tmp_path}/source.db") as conn:
+        conn.execute(
+            f"CREATE TABLE input AS SELECT 1 AS id, {value} AS payload "
+            f"FROM (SELECT '{number}'::DECIMAL(38, 5) AS n)"
+        )
+    result = invoke_ingest_command(
+        f"duckdb:///{tmp_path}/source.db",
+        table,
+        f"duckdb:///{tmp_path}/dest.db",
+        "main.output",
+        sql_backend="sqlalchemy",
+        print_output=False,
+    )
+    assert result.exit_code == 0
+    with duckdb.connect(f"{tmp_path}/dest.db") as conn:
+        [(payload,)] = conn.execute("SELECT payload::VARCHAR FROM output").fetchall()
+    assert f'"amount":"{number}"' in payload
+
+
 @pytest.mark.parametrize(
     "requested, preferred, supported, expected",
     [
