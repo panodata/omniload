@@ -33,6 +33,10 @@
   digits than its type has now fails the read, naming the column and how to load it
   as text, as with `pyarrow`. A `NUMERIC` with more than 38 declared decimals, loaded
   as `text` or `double`, no longer gets another value.
+- **SQL:** Fixed numbers with many decimals loading as other numbers with
+  `--sql-backend sqlalchemy` and from `query:` sources, for destinations that load from
+  Parquet files. Such a number now fails the read, naming the column and how to load it
+  as text, as with `pyarrow`. One whose extra decimals are all zeros loads exactly.
 
 ### Fixed
 
