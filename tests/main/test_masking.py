@@ -2189,6 +2189,9 @@ def test_noise_gives_a_decimal_with_the_scale_of_the_value(value):
         assert result.as_tuple().exponent == -scale
         assert 0 < abs(result - number) <= limit
     assert len(set(results)) > 1
+    if abs(number) > 10 * last:
+        # More than the one unit up or down that replaces rounded noise.
+        assert len(set(results)) > 2
 
 
 @pytest.mark.parametrize("value", ["1", "-4", "0.04", "0.01"])
