@@ -13,9 +13,9 @@
   its first character. Also fixed `round` and `range` calculating with rounded
   numbers above 9007199254740992 or of more than about 15 digits: `round:1` loaded
   `9007199254740993` as `9007199254740992`. `noise` on a decimal now gives a decimal with
-  as many decimals as the value, where it failed the load with
-  `--sql-backend sqlalchemy` and loaded as `double` from files. The load fails if the
-  result needs more digits than the column has.
+  as many decimals as the value, changed by at least one unit of the last one, where it
+  failed the load with `--sql-backend sqlalchemy` and loaded as `double` from files. The
+  load fails if the result needs more digits than the column has.
 
 ## 2026/12/26 v0.29.0
 
