@@ -234,7 +234,8 @@ Adds random noise to numeric values.
 
 A decimal keeps its number of decimals, and changes by at least one unit of the last
 one, even where that is more than the given share: `noise:0.05` turns the decimal `5`
-into `4` or `6`. A zero stays zero, and `noise:0` changes nothing. If the result needs more digits than the column has, the load fails.
+into `4` or `6`. A zero stays zero, and `noise:0` changes nothing. If the result needs
+more digits than the column has, the load fails.
 
 ### Date Masking
 
