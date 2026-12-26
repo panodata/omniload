@@ -75,10 +75,11 @@
   destinations. Documents were sent unencrypted, and with some login methods the password
   too. If a URI of yours has such a value, consider changing the password. The options now
   accept `true`, `1`, `yes`, `false`, `0`, and `no`, and refuse anything else, including an
-  empty value and a repeated option. With `mongodb+srv://`, where TLS stayed on, only
-  `false` in lower case turns it off. `tlsInsecure`, `tlsAllowInvalidCertificates`,
-  `tlsAllowInvalidHostnames`, and `tlsDisableOCSPEndpointCheck` now refuse anything but
-  `true` and `false` in lower case, instead of ignoring it.
+  empty value, a repeated option, and one after a second `?`, as in `??tls=true`. With
+  `mongodb+srv://`, where TLS stayed on, only `false` in lower case turns it off.
+  `tlsInsecure`, `tlsAllowInvalidCertificates`, `tlsAllowInvalidHostnames`, and
+  `tlsDisableOCSPEndpointCheck` now refuse anything but `true` and `false` in lower case,
+  instead of ignoring it.
 - **mq-bridge:** Fixed `tls.required` in a URI counting as `false` for a value it did not
   know, such as `tls.required=tru`, and being ignored when empty, which could send the
   password unencrypted. Such a value and a repeated option are now refused. `true`, `1`,
