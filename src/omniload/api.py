@@ -857,6 +857,12 @@ def _assemble_and_run(
     )
     validate_loader_file_format(pipeline, loader_file_format)
 
+    resolve_loader_file_format = getattr(
+        destination, "resolve_loader_file_format", None
+    )
+    if resolve_loader_file_format is not None:
+        loader_file_format = resolve_loader_file_format(loader_file_format)
+
     if jr.filesystem_incremental and is_pipelines_dir_temp:
         from dlt.common.destination.client import WithStateSync
 

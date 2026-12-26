@@ -12,7 +12,7 @@ import sqlalchemy
 
 from omniload.target.clickhouse import ClickhouseDestination
 from tests.util.common import get_testdata_path
-from tests.warehouse.manager import get_remote_filesystem_services
+from tests.warehouse.manager import get_remote_filesystem_services, registry
 from tests.warehouse.settings import (
     DESTINATIONS,
     MATRICES,
@@ -84,6 +84,17 @@ def _only_managed_runtime_tests(config) -> bool:
     )
 
 
+def _only_bigquery_tests(config) -> bool:
+    """Return whether every explicit pytest target is the BigQuery emulator module."""
+    bigquery_tests = (
+        Path(config.rootpath) / "tests/warehouse/db/test_bigquery.py"
+    ).resolve()
+    targets = _explicit_test_targets(config)
+    if not targets:
+        return False
+    return all(target == bigquery_tests for target in targets)
+
+
 def _remote_filesystem_tests_selected(config) -> bool:
     """Return whether the invocation can collect the remote emulator test module."""
     if hasattr(config, "workerinput"):
@@ -102,10 +113,31 @@ def _remote_filesystem_tests_selected(config) -> bool:
     )
 
 
+def _bigquery_emulator_selected(config) -> bool:
+    """Return whether the invocation should boot the BigQuery emulator."""
+    if hasattr(config, "workerinput"):
+        return config.workerinput["bigquery_emulator_selected"]
+    if _integration_deselected(config):
+        return False
+    bigquery_tests = (
+        Path(config.rootpath) / "tests/warehouse/db/test_bigquery.py"
+    ).resolve()
+    targets = _explicit_test_targets(config)
+    # No targets, or one that cannot be placed, may collect the module.
+    if not targets:
+        return True
+    return any(
+        target == bigquery_tests or target in bigquery_tests.parents
+        for target in targets
+    )
+
+
 def _all_managed_containers(config):
     containers = set(SOURCES.values()) | set(DESTINATIONS.values())
     if _remote_filesystem_tests_selected(config):
         containers |= set(get_remote_filesystem_services().values())
+    if _bigquery_emulator_selected(config):
+        containers.add(registry.bigquery)
     return containers
 
 
@@ -114,11 +146,14 @@ def _managed_containers(config):
     if not (
         _only_main_filesystem_tests(config)
         or _only_exasol_tests(config)
+        or _only_bigquery_tests(config)
         or _only_managed_runtime_tests(config)
     ):
         containers |= set(SOURCES.values()) | set(DESTINATIONS.values())
     if _remote_filesystem_tests_selected(config):
         containers |= set(get_remote_filesystem_services().values())
+    if _bigquery_emulator_selected(config):
+        containers.add(registry.bigquery)
     return containers
 
 
@@ -147,6 +182,9 @@ def pytest_configure_node(node):
     node.workerinput["shared_directory"] = node.config.shared_directory
     node.workerinput["remote_filesystem_tests_selected"] = (
         _remote_filesystem_tests_selected(node.config)
+    )
+    node.workerinput["bigquery_emulator_selected"] = _bigquery_emulator_selected(
+        node.config
     )
 
 
@@ -241,6 +279,17 @@ def is_master(config):
 def testdata_path() -> Path:
     """Path to the test data directory, as pytest fixture."""
     return get_testdata_path()
+
+
+@pytest.fixture(autouse=True)
+def restore_bigquery_emulator_env():
+    """Keep a test's BigQuery emulator env var from leaking into later tests."""
+    previous = os.environ.get("BIGQUERY_EMULATOR_HOST")
+    yield
+    if previous is None:
+        os.environ.pop("BIGQUERY_EMULATOR_HOST", None)
+    else:
+        os.environ["BIGQUERY_EMULATOR_HOST"] = previous
 
 
 @pytest.fixture(scope="session", autouse=True)

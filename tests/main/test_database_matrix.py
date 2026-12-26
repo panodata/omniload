@@ -19,8 +19,14 @@ ROOT = Path(conftest.__file__).resolve().parent.parent
 # SQL Server is a source on Linux only, where its ODBC driver is available.
 SQLSERVER = {"sqlserver"} if sys.platform == "linux" else set()
 
-ALL_SOURCES = {"postgres", "duckdb", "mysql8"} | SQLSERVER
-ALL_DESTINATIONS = {"postgres", "duckdb", "clickhouse+native", "cratedb"}
+ALL_SOURCES = {"postgres", "duckdb", "mysql8", "bigquery"} | SQLSERVER
+ALL_DESTINATIONS = {
+    "postgres",
+    "duckdb",
+    "clickhouse+native",
+    "cratedb",
+    "bigquery",
+}
 ALL_PAIRS = {(source, dest) for source in ALL_SOURCES for dest in ALL_DESTINATIONS}
 REDUCED_PAIRS = {(source, "duckdb") for source in ALL_SOURCES} | {
     ("duckdb", dest) for dest in ALL_DESTINATIONS

@@ -58,6 +58,8 @@ def test_mqbridge_kafka_to_db(kafka, dest, topic):
     """Consume real Kafka messages through mq-bridge into every destination, exactly once."""
     with ThreadPoolExecutor() as executor:
         dest_uri = executor.submit(dest.start).result()
+    if dest_uri.startswith("bigquery://"):
+        pytest.skip("BigQuery emulator does not support MERGE semantics")
 
     _produce(kafka, topic, ROWS)
 

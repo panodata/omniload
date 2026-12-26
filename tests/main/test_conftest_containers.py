@@ -4,11 +4,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from tests import conftest
-from tests.warehouse.manager import get_remote_filesystem_services
+from tests.warehouse.manager import get_remote_filesystem_services, registry
 from tests.warehouse.settings import DESTINATIONS, SOURCES
 
 ROOT = Path(conftest.__file__).resolve().parent.parent
 EXASOL = "tests/warehouse/db/test_exasol.py"
+BIGQUERY = "tests/warehouse/db/test_bigquery.py"
 MATRIX = set(SOURCES.values()) | set(DESTINATIONS.values())
 
 
@@ -94,6 +95,22 @@ def test_filesystem_tests_among_other_targets_boot_the_matrix():
         [FILESYSTEM, "tests/warehouse"],
     ):
         assert MATRIX <= conftest._managed_containers(config(*args)), args
+
+
+def test_bigquery_module_alone_boots_only_the_emulator():
+    """Targeting only the BigQuery module boots only its emulator container."""
+    for args in (
+        [BIGQUERY],
+        [f"{BIGQUERY}::test_destination_create_replace"],
+        [str(ROOT / BIGQUERY)],
+    ):
+        assert conftest._managed_containers(config(*args)) == {registry.bigquery}, args
+
+
+def test_bigquery_emulator_boots_with_the_matrix():
+    """Broader test selections boot the BigQuery emulator alongside the matrix."""
+    for args in ([BIGQUERY, "tests/warehouse/db/test_mysql.py"], ["."], []):
+        assert registry.bigquery in conftest._managed_containers(config(*args)), args
 
 
 def test_remote_emulators_boot_when_the_remote_module_can_be_collected():

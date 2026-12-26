@@ -4,6 +4,9 @@
 
 ### Added
 
+- **BigQuery:** Added support for the goccy BigQuery emulator when
+  `BIGQUERY_EMULATOR_HOST` is set, using anonymous credentials and JSONL loader
+  files, and added integration tests against the emulator.
 - **Development:** Added a Development Containers configuration under
   `.devcontainer/` with the Python toolchain, ODBC drivers, `tursodb`, and
   Docker-in-Docker, plus a workflow that builds and tests it on GitHub Actions.
