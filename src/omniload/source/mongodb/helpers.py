@@ -48,6 +48,8 @@ from pymongo.helpers_shared import _fields_list_to_dict
 
 from omniload.util.time import ensure_datetime_utc
 
+from .uri import readable_tls_options
+
 if TYPE_CHECKING:
     TMongoClient = MongoClient[Any]
     TCollection = Collection[Any]
@@ -946,7 +948,9 @@ def convert_arrow_columns(table: Any) -> Any:
 
 def client_from_credentials(connection_url: str) -> TMongoClient:
     client: TMongoClient = MongoClient(
-        connection_url, uuidRepresentation="standard", tz_aware=True
+        readable_tls_options(connection_url, side="source"),
+        uuidRepresentation="standard",
+        tz_aware=True,
     )
     return client
 

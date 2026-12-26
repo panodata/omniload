@@ -27,6 +27,7 @@ from .helpers import (
     collection_documents,
     process_file_items,
 )
+from .uri import readable_tls_options
 
 
 @dlt.source(max_table_nesting=0)
@@ -195,6 +196,10 @@ def mongodb_insert(uri: str, database: str | None = None):
         dlt.destination: A DLT destination object configured for MongoDB.
     """
     from urllib.parse import urlparse
+
+    # Here and not in the sink, so that a bad value fails before the source is read,
+    # and under `--dry-run`.
+    uri = readable_tls_options(uri, side="destination")
 
     if database is None:
         parsed_uri = urlparse(uri)

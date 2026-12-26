@@ -110,9 +110,11 @@ def test_a_name_in_another_case_or_with_spaces_is_refused(uri):
         "db://user:12?ssl=s3&cret@localhost",
         "db://user:12?ssl=s3#cret@localhost",
         "db://user:1/2?ssl=s3cret@localhost/bucket",
+        # The wrong separator, so the value holds the next option.
+        "db://localhost?ssl=true;password=s3cret",
     ],
 )
-def test_an_unescaped_question_mark_in_a_password_shows_no_part_of_it(uri):
+def test_a_password_in_the_value_is_not_shown(uri):
     with pytest.raises(ValidationError) as excinfo:
         boolean_option(uri, "ssl", default=False, side="source")
 
