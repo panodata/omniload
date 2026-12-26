@@ -54,8 +54,14 @@
   backends. Rows with such a number as their key could replace each other. To correct
   rows loaded before, load them into an empty table, for example with `--full-refresh`,
   which drops the existing one. Without it, incremental loads can add rows a second time,
-  and can leave out new rows if the `--incremental-key` is such a column. SQLite and Turso
-  destinations still round such numbers.
+  and can leave out new rows if the `--incremental-key` is such a column.
+- **SQLite:** Fixed SQLite and Turso destinations storing integers above 9007199254740992
+  in a decimal column as other numbers, such as `1234567890123456789` as
+  `1234567890123456768`, from any source. With `merge` into SQLite, rows with such a
+  number as their key could replace each other. Rows loaded before keep their numbers. To
+  correct them, load them again into a new table, or into SQLite with `--full-refresh`,
+  which drops the existing one. Integers beyond 64 bits are still rounded; load them as
+  text.
 - **Elasticsearch, Couchbase:** Fixed `secure`, `verify_certs`, and `ssl` in a URI turning
   TLS or its certificate check off for a value they did not know, such as `secure=on` or
   `ssl=tru`, which could send the password unencrypted. They now accept `true`, `1`, `yes`,

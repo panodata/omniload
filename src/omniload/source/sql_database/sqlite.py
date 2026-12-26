@@ -1,4 +1,4 @@
-"""Exact integers for the SQL source, from SQLite and what reads its files."""
+"""Exact integers for SQLite and what reads its files, as a source and a destination."""
 
 import math
 from decimal import Decimal

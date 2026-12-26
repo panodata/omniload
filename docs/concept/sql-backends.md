@@ -35,9 +35,10 @@ sources, such a number fails the load if the destination loads from Parquet file
 is the default for Athena, BigQuery, Databricks, DuckDB, S3 and Snowflake, among others.
 ClickHouse and PostgreSQL load from another format. They get all digits, and cut or round
 the decimals themselves. With `--loader-file-format insert_values`, DuckDB reads one of
-more than 38 digits as a floating-point number. SQLite and Turso store any decimal as one,
-from every backend, which keeps about 15 digits, also if the number fits its type. Load
-such a column as text to keep every digit, with `sqlalchemy` or `arrow_odbc`:
+more than 38 digits as a floating-point number. SQLite and Turso store a decimal with a
+fraction, or an integer beyond 64 bits, as one, from every backend, which keeps about 15
+digits, also if the number fits its type. Load such a column as text to keep every digit,
+with `sqlalchemy` or `arrow_odbc`:
 
 ```shell
 omniload ingest \
