@@ -10,6 +10,7 @@ from decimal import Decimal
 from types import ModuleType
 
 import duckdb
+import numpy as np
 import pyarrow as pa
 import pyarrow.parquet
 import pytest
@@ -2062,6 +2063,313 @@ def test_the_loader_of_every_backend_reads_masked_columns_as_reflected(
         "id": {"name": "id", "data_type": "bigint"},
         "day": {"name": "day", "data_type": "date"},
     }
+
+
+EXACT_NUMBERS = [
+    # (value, parameter, `round`, `range`), each wrong through a float.
+    (9007199254740993, 1, 9007199254740993, "9007199254740993-9007199254740994"),
+    (-9007199254740993, 1, -9007199254740993, "-9007199254740993--9007199254740992"),
+    (90071992547409935, 10, 90071992547409940, "90071992547409930-90071992547409940"),
+    (90071992547409925, 10, 90071992547409920, "90071992547409920-90071992547409930"),
+    (10**22 + 7, 5, 10**22 + 5, f"{10**22 + 5}-{10**22 + 10}"),
+    (Decimal("4.99999999999999999999"), 5, 5, "0-5"),
+    (Decimal("2.50000000000000000001"), 5, 5, "0-5"),
+    (Decimal("-0.00000000000000000001"), -7, 0, "0--7"),
+    (Decimal("90071992547409935.5"), -5, 90071992547409935, None),
+    ("9007199254740993", 1, 9007199254740993, "9007199254740993-9007199254740994"),
+    (" 9_007_199_254_740_993.0 ", 1, 9007199254740993, None),
+    (np.int64(9007199254740993), 1, 9007199254740993, None),
+]
+
+
+@pytest.mark.parametrize(("value", "parameter", "rounded", "bracket"), EXACT_NUMBERS)
+def test_round_and_range_keep_every_digit(value, parameter, rounded, bracket):
+    engine = MaskingEngine()
+
+    result = engine._round_number(value, parameter)
+    assert (type(result), result) == (int, rounded)
+    if bracket is not None:
+        assert engine._range_mask(value, parameter) == bracket
+
+
+@pytest.mark.parametrize("kind", [int, Decimal, str, float])
+def test_round_and_range_treat_small_numbers_of_every_kind_alike(kind):
+    # `round` of Python takes half to even, and a range starts at or below the number.
+    engine = MaskingEngine()
+    expected = {
+        25: (20, "20-30"),
+        35: (40, "30-40"),
+        -25: (-20, "-30--20"),
+        -35: (-40, "-40--30"),
+        -1: (0, "-10-0"),
+        0: (0, "0-10"),
+        10: (10, "10-20"),
+    }
+    for value, (rounded, bracket) in expected.items():
+        result = engine._round_number(kind(value), 10)
+        assert (type(result), result) == (int, rounded)
+        assert engine._range_mask(kind(value), 10) == bracket
+    if kind is not int:
+        assert engine._round_number(kind("2.5"), 1) == 2
+        assert engine._range_mask(kind("-2.5"), 1) == "-3--2"
+
+
+def test_round_and_range_calculate_a_float_as_a_float():
+    engine = MaskingEngine()
+
+    assert engine._round_number(9007199254740993.0, 1) == 9007199254740992
+    assert engine._round_number(1.1e22, 3) == round(1.1e22 / 3) * 3
+    assert (
+        engine._range_mask(1e22, 3) == f"{int(1e22 // 3) * 3}-{int(1e22 // 3) * 3 + 3}"
+    )
+
+
+@pytest.mark.parametrize("algorithm", ["round:10", "range:10", "noise:0.1"])
+@pytest.mark.parametrize(
+    ("value", "digits"),
+    [
+        ("secret-1234567", "1234567"),
+        ("12345678901234567890x", "12345678901234567890"),
+        (int("1234567" * 60), "1234567"),
+    ],
+    ids=["text", "digits-and-text", "too-large"],
+)
+def test_a_number_a_mask_cannot_read_fails_without_naming_it(algorithm, value, digits):
+    # An error that a mask raises itself and one that Python raises for it.
+    with pytest.raises(ValueError) as raised:
+        create_masking_mapper([f"v:{algorithm}"])({"v": value})
+
+    error: BaseException | None = raised.value
+    while error is not None:
+        assert digits not in str(error)
+        error = error.__cause__ or error.__context__
+
+
+def test_a_number_outside_the_range_of_a_float_is_not_written_out():
+    # Written out, each of these takes a gigabyte or more. The large ones failed the
+    # run as infinity does, and the small ones counted as zero.
+    engine = MaskingEngine()
+    for value in ("1e999999999", Decimal("1E+999999999"), Decimal("Infinity"), "inf"):
+        with pytest.raises(OverflowError):
+            engine._round_number(value, 10)
+        with pytest.raises(ValueError):
+            engine._range_mask(value, 10)
+    for value in ("1e-999999999", Decimal("1E-999999999"), Decimal("0E+999999999")):
+        assert engine._round_number(value, 10) == 0
+        assert engine._range_mask(value, 10) == "0-10"
+        if isinstance(value, Decimal):
+            assert engine._add_noise(value, 0.1) == value
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["100.50", "-7.00", "0.05", "7", "1E+3", "12345678901234567890123456789012345.678"],
+)
+def test_noise_gives_a_decimal_with_the_scale_of_the_value(value):
+    number = Decimal(value)
+    scale = max(-int(number.as_tuple().exponent), 0)
+    mask = MaskingEngine().get_masking_function("noise", "0.2")
+
+    results = [mask(number) for _ in range(200)]
+
+    # Half of the last decimal is the rounding to the scale.
+    limit = float(abs(number)) * 0.2 + 0.5 * 10**-scale
+    for result in results:
+        assert type(result) is Decimal
+        assert result.as_tuple().exponent == -scale
+        assert abs(float(result - number)) <= limit * (1 + 1e-9)
+    if limit > 10**-scale:
+        assert len(set(results)) > 1
+
+
+def test_noise_of_other_numbers_keeps_their_kind():
+    engine = MaskingEngine()
+
+    # Noise is a share of the number, so a zero has none.
+    for zero in (Decimal("0.00"), Decimal(0), 0, 0.0):
+        result = engine._add_noise(zero, 0.5)
+        assert (type(result), result) == (type(zero), 0)
+    assert type(engine._add_noise(np.int64(100), 0.1)) is int
+    assert type(engine._add_noise("12.5", 0.1)) is float
+    # As for a float: infinity without noise is no number.
+    assert math.isnan(engine._add_noise(Decimal("Infinity"), 0))
+    assert engine._add_noise(Decimal("NaN"), 0.1).is_nan()
+
+
+TEXT_MASKS = ["partial:1", "first_letter", "email", "phone", "credit_card", "ssn"]
+
+
+@pytest.mark.parametrize("algorithm", [*TEXT_MASKS, "stars"])
+def test_a_text_mask_masks_a_zero_and_false_like_any_other_value(algorithm):
+    mask = create_masking_mapper([f"v:{algorithm}"])
+    for zero, other in (
+        (0, 7),
+        (0.0, 7.5),
+        (-0.0, -7.5),
+        (Decimal("0.00"), Decimal("7.25")),
+        (Decimal(0), Decimal(7)),
+        (np.int64(0), np.int64(7)),
+        (False, "False"),
+    ):
+        masked, expected = mask({"v": zero})["v"], mask({"v": other})["v"]
+        # The digit that `first_letter` and `partial` show is the value's own.
+        assert masked == expected.replace("7", "0").replace("5", "0")
+        assert type(masked) is str
+        if algorithm != "first_letter":
+            assert masked != str(zero)
+
+
+@pytest.mark.parametrize("algorithm", TEXT_MASKS)
+def test_a_text_mask_hands_null_and_empty_values_back(algorithm):
+    mask = MaskingEngine().get_masking_function(*algorithm.split(":"))
+
+    for empty in (None, "", b"", [], {}):
+        assert mask(empty) is empty
+
+
+def test_stars_gives_an_empty_text_for_null_and_empty_values_only():
+    mask = MaskingEngine().get_masking_function("stars")
+
+    assert [mask(value) for value in (None, "", b"", [])] == [""] * 4
+    assert [mask(value) for value in (0, False, "ab")] == ["*", "*****", "**"]
+
+
+@SQL_BACKENDS
+def test_numeric_masks_load_exact_numbers_from_sql(tmp_path, sql_backend):
+    source, dest = tmp_path / "source.duckdb", tmp_path / "dest.duckdb"
+    large = 9007199254740993
+    _create_table(
+        source,
+        "id INT, n BIGINT, bracket BIGINT, d DECIMAL(38,0), f DECIMAL(38,18), t VARCHAR",
+        f"(1, {large}, {large}, {large}, 2.500000000000000001, '{large}'), "
+        f"(2, -{large}, -{large}, -{large}, -2.500000000000000001, NULL)",
+    )
+
+    masks = ["n:round:1", "bracket:range:1", "d:round:1", "f:round:1", "t:round:1"]
+    _load_table(source, dest, masks, sql_backend=sql_backend)
+
+    types, rows = _read_table(dest)
+    assert types["d"] == "DECIMAL(38,0)"
+    assert types["f"] == "DECIMAL(38,18)"
+    assert rows == [
+        {
+            "id": 1,
+            "n": large,
+            "bracket": f"{large}-{large + 1}",
+            "d": large,
+            "f": 3,
+            "t": str(large),
+        },
+        {
+            "id": 2,
+            "n": -large,
+            "bracket": f"-{large}--{large - 1}",
+            "d": -large,
+            "f": -3,
+            "t": None,
+        },
+    ]
+
+
+@SQL_BACKENDS
+def test_noise_loads_a_sql_decimal_column(tmp_path, sql_backend):
+    source, dest = tmp_path / "source.duckdb", tmp_path / "dest.duckdb"
+    amounts = ["1.10", "99999.99", "-1234567.89", "0.00", "NULL"]
+    rows = ", ".join(f"({i}, {value}, {value})" for i, value in enumerate(amounts))
+    _create_table(source, "id INT, amount DECIMAL(10,2), plain DECIMAL(10,2)", rows)
+
+    # One page with values, then one with a NULL.
+    _load_table(
+        source, dest, ["amount:noise:0.2"], sql_backend=sql_backend, page_size=4
+    )
+
+    types, loaded = _read_table(dest)
+    assert types["amount"] == "DECIMAL(10,2)"
+    *numbers, zero, null = loaded
+    for row in numbers:
+        distance = abs(row["amount"] - row["plain"])
+        assert distance <= abs(row["plain"]) * Decimal("0.2") + Decimal("0.005")
+    assert numbers[1]["amount"] != numbers[1]["plain"]
+    assert numbers[2]["amount"] != numbers[2]["plain"]
+    assert zero["amount"] == 0
+    assert null["amount"] is None
+
+
+@SQL_BACKENDS
+def test_noise_past_the_precision_of_a_sql_column_fails_the_run(tmp_path, sql_backend):
+    # No smaller number takes its place, and the message does not hold the value.
+    source, dest = tmp_path / "source.duckdb", tmp_path / "dest.duckdb"
+    _create_table(source, "id INT, v DECIMAL(3,2)", "(1, 9.97)")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("omniload.codec.masking.random.uniform", lambda low, high: high)
+        with pytest.raises(PipelineStepFailed) as raised:
+            _load_table(source, dest, ["v:noise:0.1"], sql_backend=sql_backend)
+
+    assert "9.97" not in str(raised.value)
+
+
+@SQL_BACKENDS
+@pytest.mark.parametrize("algorithm", [*TEXT_MASKS, "stars"])
+def test_a_text_mask_masks_the_zeros_of_a_sql_column(tmp_path, sql_backend, algorithm):
+    # Through `sqlalchemy` a zero loaded as it was, and beside other values it failed
+    # the load through `pyarrow`.
+    source, dest = tmp_path / "source.duckdb", tmp_path / "dest.duckdb"
+    _create_table(
+        source,
+        "id INT, n INT, amount DECIMAL(10,2), ratio DOUBLE, flag BOOLEAN, t VARCHAR",
+        "(1, 0, 0, 0, false, ''), (2, 7777, 777.77, 77.7, true, 'text'), "
+        "(3, NULL, NULL, NULL, NULL, NULL)",
+    )
+
+    columns = ("n", "amount", "ratio", "flag", "t")
+    masks = [f"{name}:{algorithm}" for name in columns]
+    _load_table(source, dest, masks, sql_backend=sql_backend)
+
+    types, (zeros, _, nulls) = _read_table(dest)
+    assert {types[name] for name in columns} == {"VARCHAR"}
+    mask = MaskingEngine().get_masking_function(*algorithm.split(":"))
+    assert zeros == {
+        "id": 1,
+        "n": mask("0"),
+        "amount": mask("0.00"),
+        "ratio": mask("0.0"),
+        "flag": mask("False"),
+        "t": "",
+    }
+    empty = "" if algorithm == "stars" else None
+    assert nulls == {"id": 3, **dict.fromkeys(columns, empty)}
+
+
+@pytest.mark.parametrize("reader", ["", "#use_pyarrow=true"], ids=["rows", "arrow"])
+def test_masks_read_the_numbers_of_a_parquet_file_exactly(tmp_path, reader):
+    source, dest = tmp_path / "source.parquet", tmp_path / "dest.duckdb"
+    amounts = [Decimal("9007199254740993.00"), Decimal("0.00"), None]
+    columns = {
+        name: pa.array(amounts, pa.decimal128(20, 2))
+        for name in ("rounded", "bracket", "noisy", "stars")
+    }
+    pa.parquet.write_table(pa.table({"id": [1, 2, 3], **columns}), source)
+
+    run_ingest(
+        source_uri=f"file://{source}{reader}",
+        source_table="rows",
+        dest_uri=f"duckdb:///{dest}",
+        dest_table="main.t",
+        mask=["rounded:round:1", "bracket:range:1", "noisy:noise:0.1", "stars:partial"],
+        progress="log",
+    )
+
+    types, (large, zero, null) = _read_table(dest)
+    assert types["rounded"] == "BIGINT"
+    assert types["noisy"].startswith("DECIMAL")
+    assert large["rounded"] == 9007199254740993
+    assert large["bracket"] == "9007199254740993-9007199254740994"
+    assert large["stars"] == "90***************00"
+    noise = zero.pop("noisy")
+    assert noise == 0
+    assert zero == {"id": 2, "rounded": 0, "bracket": "0-1", "stars": "****"}
+    assert set(null.values()) == {3, None}
 
 
 def test_the_declared_result_of_each_algorithm_is_what_it_returns():
