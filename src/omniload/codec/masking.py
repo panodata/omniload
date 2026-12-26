@@ -396,12 +396,12 @@ class MaskingEngine:
         if _loads_as_null(value):
             return value
         num = self._as_number(value, "noise")
-        noise = random.uniform(-noise_level, noise_level) * abs(num)
+        share = random.uniform(-noise_level, noise_level)
         if isinstance(value, Decimal) and math.isfinite(num):
             # As many decimals as the value has, so that a DECIMAL column holds them.
             scale = value if value.as_tuple().exponent < 0 else Decimal(1)
-            return _EXACT.quantize(_EXACT.add(value, Decimal(noise)), scale)
-        result = num + noise
+            return _EXACT.quantize(_EXACT.fma(value, Decimal(share), value), scale)
+        result = num + share * abs(num)
         if isinstance(value, Integral):
             return int(result)
         return result

@@ -2163,7 +2163,16 @@ def test_a_number_outside_the_range_of_a_float_is_not_written_out():
 
 @pytest.mark.parametrize(
     "value",
-    ["100.50", "-7.00", "0.05", "7", "1E+3", "12345678901234567890123456789012345.678"],
+    [
+        "100.50",
+        "-7.00",
+        "0.05",
+        "7",
+        "1E+3",
+        "12345678901234567890123456789012345.678",
+        # Below the smallest float.
+        "1.234567890123E-400",
+    ],
 )
 def test_noise_gives_a_decimal_with_the_scale_of_the_value(value):
     number = Decimal(value)
@@ -2173,12 +2182,13 @@ def test_noise_gives_a_decimal_with_the_scale_of_the_value(value):
     results = [mask(number) for _ in range(200)]
 
     # Half of the last decimal is the rounding to the scale.
-    limit = float(abs(number)) * 0.2 + 0.5 * 10**-scale
+    last = Decimal((0, (1,), -scale))
+    limit = abs(number) * Decimal("0.2000001") + last / 2
     for result in results:
         assert type(result) is Decimal
         assert result.as_tuple().exponent == -scale
-        assert abs(float(result - number)) <= limit * (1 + 1e-9)
-    if limit > 10**-scale:
+        assert abs(result - number) <= limit
+    if limit > last:
         assert len(set(results)) > 1
 
 
