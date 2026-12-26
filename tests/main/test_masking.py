@@ -2195,7 +2195,7 @@ def test_noise_gives_a_decimal_with_the_scale_of_the_value(value):
 def test_noise_moves_a_decimal_too_small_for_it(value):
     # A tenth of these rounds to nothing, which would load the value as it is.
     number = Decimal(value)
-    last = Decimal((0, (1,), number.as_tuple().exponent))
+    last = Decimal((0, (1,), int(number.as_tuple().exponent)))
     mask = MaskingEngine().get_masking_function("noise")
 
     assert {mask(number) for _ in range(200)} == {number - last, number + last}
