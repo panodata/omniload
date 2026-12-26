@@ -170,6 +170,9 @@ def test_endpoint_from_uri_reads_tls_required(value, expected):
         ("tls.required=", "is '', which is not one of"),
         ("tls.required", "is '', which is not one of"),
         ("tls.required=true&tls.required=false", "more than once"),
+        ("TLS.required=true", "in lower case"),
+        # The wrong separator, so the value holds the next option.
+        ("tls.required=true;password=s3cret", "is not one of"),
     ],
 )
 def test_an_unclear_tls_required_is_refused_before_connecting(tmp_path, query, message):

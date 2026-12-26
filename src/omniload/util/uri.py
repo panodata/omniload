@@ -63,9 +63,10 @@ def unknown_value(
 ) -> ValidationError:
     """Return the error for a ``value`` that is not ``accepted``."""
     choices = ", ".join(accepted)
-    if "@" in uri.partition("?")[2]:
+    if "@" in uri.partition("?")[2] or "=" in value:
         # A `?` that is not escaped in a password starts the query early, so the value
-        # can be the rest of the password.
+        # can be the rest of the password. After a wrong separator, as in
+        # `ssl=true;password=...`, the value holds the next option.
         return ValidationError(f"The {side} URI's '{name}' is not one of {choices}.")
     return ValidationError(
         f"The {side} URI's '{name}' is {value!r}, which is not one of {choices}."

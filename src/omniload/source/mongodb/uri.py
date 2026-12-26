@@ -34,10 +34,8 @@ def readable_tls_options(uri: str, *, side: str) -> str:
     seen = set()
     for index, option in enumerate(options):
         key, _, value = option.partition("=")
-        # After an unescaped `?` in a password, pymongo 4.6 and older start the options
-        # at the next one.
-        key = key.rpartition("?")[2]
-        name = _TLS_OPTIONS.get(unquote_plus(key).strip().lower())
+        # Find the name also after a second `?`, as in `??tls=true`, and refuse it below.
+        name = _TLS_OPTIONS.get(unquote_plus(key.rpartition("?")[2]).strip().lower())
         if name is None:
             continue
         if name in seen:
@@ -45,7 +43,8 @@ def readable_tls_options(uri: str, *, side: str) -> str:
         seen.add(name)
         if key.lower() != name.lower():
             raise ValidationError(
-                f"The {side} URI must write '{name}' without spaces or escapes."
+                f"The {side} URI must write '{name}' without spaces or escapes, "
+                "and without a second '?' before it."
             )
 
         decoded = unquote_plus(value)

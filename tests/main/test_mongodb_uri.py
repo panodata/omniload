@@ -35,6 +35,7 @@ def _refused(uri):
         "mongodb://h/?TLS=true",
         "mongodb://h/?tlsinsecure=true&tls=true",
         "mongodb://h/?tlsAllowInvalidCertificates=false",
+        "mongodb+srv://h/?tls=true",
         "mongodb+srv://h/?tls=false",
         "mongodb+srv://h/?ssl=false&retryWrites=true",
         # Not options: these are in the login, the database, and another value.
@@ -132,10 +133,13 @@ def test_a_repeated_option_is_refused(query):
     )
 
 
-@pytest.mark.parametrize("name", ["%20tls", "+tls", "tls+", "%74ls", " tls"])
+@pytest.mark.parametrize(
+    "name", ["%20tls", "+tls", "tls+", "%74ls", " tls", "?tls", "w=1&?tls", "w=1&/?tls"]
+)
 def test_a_name_that_pymongo_does_not_know_is_refused(name):
     assert _refused(f"mongodb://h/?{name}=true") == (
-        "The source URI must write 'tls' without spaces or escapes."
+        "The source URI must write 'tls' without spaces or escapes, "
+        "and without a second '?' before it."
     )
 
 
@@ -155,12 +159,22 @@ def test_only_false_turns_off_the_tls_of_an_srv_uri(name, value):
         "mongodb://user:12?tls=s3cret@h/",
         "mongodb://user:12?tls=s3&cret@h/",
         "mongodb://user:12?tlsInsecure=s3cret@h/",
-        "mongodb://user:s3?cret@h/?tls=tru",
+        # The wrong separator, so the value holds the next option.
+        "mongodb://h/?tls=true;tlsCertificateKeyFilePassword=s3cret&w=1",
+        "mongodb://h/?tlsInsecure=true,proxyPassword=s3cret",
     ],
 )
-def test_an_unescaped_question_mark_in_a_password_shows_no_part_of_it(uri):
+def test_a_password_in_the_value_is_not_shown(uri):
     message = _refused(uri)
 
     assert "is not one of true" in message
     for secret in ("user", "s3", "cret", "tru@", "'tru'"):
+        assert secret not in message
+
+
+def test_a_second_question_mark_shows_no_part_of_a_password():
+    message = _refused("mongodb://user:s3?cret@h/?tls=true")
+
+    assert "without a second '?' before it" in message
+    for secret in ("user", "s3", "cret"):
         assert secret not in message
