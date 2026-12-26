@@ -145,6 +145,11 @@ def dynamodb_tests() -> Iterable[Callable]:
 
     def incremental_test_factory(strategy):
         def incremental_test(dest_uri, dynamodb, schema: str):
+            if dest_uri.startswith("bigquery://") and strategy in (
+                "delete+insert",
+                "merge",
+            ):
+                pytest.skip("BigQuery emulator does not support MERGE semantics")
             dest_table = f"{schema}.dynamodb_{get_random_string(5)}"
 
             result = invoke_ingest_command(

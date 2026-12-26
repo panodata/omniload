@@ -66,6 +66,11 @@ class DestinationProtocol(Protocol):
     refuses a run whose effective disposition merges, before loading. An absent
     method means merge is supported.
 
+    A destination that only accepts a specific loader file format may define
+    ``resolve_loader_file_format(loader_file_format)`` and return the coerced
+    format or raise ``ValidationError``; absent means the requested format is
+    left unchanged.
+
     A destination that declares no merge strategies to dlt, but replaces rows by
     primary key in a merge, may define ``replaces_by_primary_key() -> bool`` and
     return ``True``. The ingest API then allows a source-declared merge key that

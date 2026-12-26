@@ -8,7 +8,11 @@ class SqliteDestination(GenericSqlDestination):
     table_capability = two_level("sqlite", min_components=1)
 
     def dlt_dest(self, uri: str, **kwargs):
-        return dlt.destinations.sqlalchemy(credentials=uri)
+        from omniload.target.sqlite.type_mapper import SqliteTypeMapper
+
+        return dlt.destinations.sqlalchemy(
+            credentials=uri, type_mapper=SqliteTypeMapper
+        )
 
     def table_defaults(self, uri: str) -> Defaults:
         # https://dlthub.com/docs/dlt-ecosystem/destinations/sqlalchemy#dataset-files
