@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2026/12/26 v0.29.0
+
 ### Added
 
 - **BigQuery:** Added support for the goccy BigQuery emulator when
@@ -27,9 +29,6 @@
   `append`, or with `--yield-limit`, changed values can still be left out. The first
   Google Ads load with `append` into a table loaded with a merging strategy adds the
   newest day a second time.
-
-### Fixed
-
 - **SQL:** Fixed large and long numbers loading as other numbers with
   `--sql-backend arrow_odbc`, from columns without a declared precision, such as a
   PostgreSQL `NUMERIC`, and from text loaded as `decimal`. A number that needs more
@@ -40,9 +39,6 @@
   `--sql-backend sqlalchemy` and from `query:` sources, for destinations that load from
   Parquet files. Such a number now fails the read, naming the column and how to load it
   as text, as with `pyarrow`. One whose extra decimals are all zeros loads exactly.
-
-### Fixed
-
 - **DuckDB:** Fixed decimals of more than about 15 digits loading as other numbers from
   a DuckDB or MotherDuck table, such as `0.1` in a `DECIMAL(38, 18)` as
   `0.100000000000000006`. To repair a table loaded incrementally before, run once with
