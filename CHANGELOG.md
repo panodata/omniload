@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2026/12/26 v0.29.0
+
 ### Added
 
 - **BigQuery:** Added support for the goccy BigQuery emulator when
