@@ -113,7 +113,7 @@ def test_a_retyped_or_masked_decimal_starts_from_the_exact_one(
 ):
     values = [LARGE, "1.5", None]
     if expected is None:
-        # The mask itself rounds with a floating-point number.
+        # The mask gives an integer, and Arrow data holds none as large as `LARGE`.
         values, expected = ["1.5", None], ["2.0000000000", None]
     insert(values)
     assert load(sql_backend=backend, **options) == expected

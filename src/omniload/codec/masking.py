@@ -400,7 +400,12 @@ class MaskingEngine:
         if isinstance(value, Decimal) and math.isfinite(num):
             # As many decimals as the value has, so that a DECIMAL column holds them.
             scale = value if value.as_tuple().exponent < 0 else Decimal(1)
-            return _EXACT.quantize(_EXACT.fma(value, Decimal(share), value), scale)
+            noisy = _EXACT.quantize(_EXACT.fma(value, Decimal(share), value), scale)
+            if noisy == value and value and share:
+                # Rounded away, the noise would leave a small number as it was.
+                last = Decimal((0, (1,), min(value.as_tuple().exponent, 0)))
+                return _EXACT.add(value, last.copy_sign(Decimal(share)))
+            return noisy
         result = num + share * abs(num)
         if isinstance(value, Integral):
             return int(result)

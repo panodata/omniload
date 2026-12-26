@@ -9,11 +9,13 @@
   boolean column. From Arrow data, such as with `--sql-backend pyarrow`, such a column
   often failed the load instead. `stars` loaded them as an empty text. Rows loaded before
   keep these values. To mask them, load them again, for example with `--full-refresh`,
-  which drops the existing table. Also fixed `round` and `range` calculating with rounded
+  which drops the existing table. `first_letter` still shows a zero as `0`, since that is
+  its first character. Also fixed `round` and `range` calculating with rounded
   numbers above 9007199254740992 or of more than about 15 digits: `round:1` loaded
   `9007199254740993` as `9007199254740992`. `noise` on a decimal now gives a decimal with
   as many decimals as the value, where it failed the load with
-  `--sql-backend sqlalchemy` and loaded as `double` from files.
+  `--sql-backend sqlalchemy` and loaded as `double` from files. The load fails if the
+  result needs more digits than the column has.
 
 ## 2026/12/26 v0.29.0
 

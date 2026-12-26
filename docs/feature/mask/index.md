@@ -232,6 +232,10 @@ Adds random noise to numeric values.
 # 98.6 → 97.2 (±5% random noise)
 ```
 
+A decimal keeps its number of decimals, and changes by at least one unit of the last
+one, even where that is more than the given share: `noise:0.05` turns the decimal `5`
+into `4` or `6`. A zero stays zero. If the result needs more digits than the column has, the load fails.
+
 ### Date Masking
 
 These algorithms transform date and datetime values.

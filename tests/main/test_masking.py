@@ -2158,7 +2158,7 @@ def test_a_number_outside_the_range_of_a_float_is_not_written_out():
         assert engine._round_number(value, 10) == 0
         assert engine._range_mask(value, 10) == "0-10"
         if isinstance(value, Decimal):
-            assert engine._add_noise(value, 0.1) == value
+            assert (engine._add_noise(value, 0.1) != value) is bool(value)
 
 
 @pytest.mark.parametrize(
@@ -2181,15 +2181,26 @@ def test_noise_gives_a_decimal_with_the_scale_of_the_value(value):
 
     results = [mask(number) for _ in range(200)]
 
-    # Half of the last decimal is the rounding to the scale.
+    # Noise smaller than the last decimal moves the value by one of it.
     last = Decimal((0, (1,), -scale))
-    limit = abs(number) * Decimal("0.2000001") + last / 2
+    limit = abs(number) * Decimal("0.2000001") + last
     for result in results:
         assert type(result) is Decimal
         assert result.as_tuple().exponent == -scale
-        assert abs(result - number) <= limit
-    if limit > last:
-        assert len(set(results)) > 1
+        assert 0 < abs(result - number) <= limit
+    assert len(set(results)) > 1
+
+
+@pytest.mark.parametrize("value", ["1", "-4", "0.04", "0.01"])
+def test_noise_moves_a_decimal_too_small_for_it(value):
+    # A tenth of these rounds to nothing, which would load the value as it is.
+    number = Decimal(value)
+    last = Decimal((0, (1,), number.as_tuple().exponent))
+    mask = MaskingEngine().get_masking_function("noise")
+
+    assert {mask(number) for _ in range(200)} == {number - last, number + last}
+    # Without noise there is nothing to add.
+    assert MaskingEngine()._add_noise(number, 0) == number
 
 
 def test_noise_of_other_numbers_keeps_their_kind():
@@ -2284,7 +2295,7 @@ def test_numeric_masks_load_exact_numbers_from_sql(tmp_path, sql_backend):
 @SQL_BACKENDS
 def test_noise_loads_a_sql_decimal_column(tmp_path, sql_backend):
     source, dest = tmp_path / "source.duckdb", tmp_path / "dest.duckdb"
-    amounts = ["1.10", "99999.99", "-1234567.89", "0.00", "NULL"]
+    amounts = ["0.02", "99999.99", "-1234567.89", "0.00", "NULL"]
     rows = ", ".join(f"({i}, {value}, {value})" for i, value in enumerate(amounts))
     _create_table(source, "id INT, amount DECIMAL(10,2), plain DECIMAL(10,2)", rows)
 
@@ -2298,9 +2309,7 @@ def test_noise_loads_a_sql_decimal_column(tmp_path, sql_backend):
     *numbers, zero, null = loaded
     for row in numbers:
         distance = abs(row["amount"] - row["plain"])
-        assert distance <= abs(row["plain"]) * Decimal("0.2") + Decimal("0.005")
-    assert numbers[1]["amount"] != numbers[1]["plain"]
-    assert numbers[2]["amount"] != numbers[2]["plain"]
+        assert 0 < distance <= abs(row["plain"]) * Decimal("0.2") + Decimal("0.01")
     assert zero["amount"] == 0
     assert null["amount"] is None
 
