@@ -42,6 +42,9 @@ def frankfurter_test_cases() -> Iterable[Callable]:
         assert "Interval-end cannot be before interval-start." in str(error)
 
     def interval_start_can_equal_interval_end(dest_uri):
+        if dest_uri.startswith("bigquery://"):
+            pytest.skip("BigQuery emulator does not support MERGE semantics")
+
         schema = f"testschema_frankfurter_{get_random_string(5)}"
         dest_table = f"{schema}.frankfurter_{get_random_string(5)}"
         result = invoke_ingest_command(
@@ -92,6 +95,9 @@ def frankfurter_test_cases() -> Iterable[Callable]:
         assert "Interval-end cannot be in the future." in str(error)
 
     def exchange_rate_on_specific_date(dest_uri):
+        if dest_uri.startswith("bigquery://"):
+            pytest.skip("BigQuery emulator does not support MERGE semantics")
+
         schema = f"testschema_frankfurter_{get_random_string(5)}"
         dest_table = f"{schema}.frankfurter_{get_random_string(5)}"
         start_date = "2025-01-03"
