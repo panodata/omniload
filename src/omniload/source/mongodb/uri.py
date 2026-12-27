@@ -1,5 +1,6 @@
 """Read the TLS options of a MongoDB URI."""
 
+import re
 from urllib.parse import unquote_plus
 
 from omniload.error import ValidationError
@@ -29,10 +30,13 @@ def readable_tls_options(uri: str, *, side: str) -> str:
     """
     # Split like pymongo does. `urlsplit` would hide what comes after a `#`.
     head, mark, query = uri.partition("?")
-    separator = "&" if "&" in query else ";"
-    options = query.split(separator)
+    # Without `&` and `;`, whitespace separates the options.
+    separator = "&" if "&" in query else ";" if ";" in query else r"\s+"
+    # Options at the even positions, and the separators between them, kept as given.
+    parts = re.split(f"({separator})", query)
     seen = set()
-    for index, option in enumerate(options):
+    for index in range(0, len(parts), 2):
+        option = parts[index]
         key, _, value = option.partition("=")
         # Find the name also after a second `?`, as in `??tls=true`, and refuse it below.
         name = _TLS_OPTIONS.get(unquote_plus(key.rpartition("?")[2]).strip().lower())
@@ -59,7 +63,7 @@ def readable_tls_options(uri: str, *, side: str) -> str:
                 f"The {side} URI must write '{name}=false' to turn off the TLS that "
                 "mongodb+srv:// uses by default."
             )
-        options[index] = option[: len(option) - len(value)] + (
+        parts[index] = option[: len(option) - len(value)] + (
             "true" if enabled else "false"
         )
-    return head + mark + separator.join(options)
+    return head + mark + "".join(parts)

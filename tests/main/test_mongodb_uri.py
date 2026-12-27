@@ -38,6 +38,10 @@ def _refused(uri):
         "mongodb+srv://h/?tls=true",
         "mongodb+srv://h/?tls=false",
         "mongodb+srv://h/?ssl=false&retryWrites=true",
+        # Without `&` and `;`, pymongo splits the options at whitespace.
+        "mongodb://h/? tls=true",
+        "mongodb://h/?tls=true\n",
+        "mongodb://h/?w=1 tls=true",
         # Not options: these are in the login, the database, and another value.
         "mongodb://u;tls=x:p&tls=y@h/?w=1",
         "mongodb://h/tls=x?appName=tls=x",
@@ -80,6 +84,18 @@ def test_the_rest_of_the_uri_keeps_every_character(separator):
     assert readable_tls_options(uri("tls=1"), side="source") == uri("tls=true")
 
 
+@pytest.mark.parametrize("space", [" ", "\t", "\n", "\r\n", "  ", "\xa0"])
+@pytest.mark.parametrize("option", ["tls=True", "tls=1", "tls=yes", "ssl=True"])
+def test_an_option_after_whitespace_is_read(space, option):
+    given = f"mongodb://h/?w=1{space}{option}{space}appName=a"
+
+    uri = readable_tls_options(given, side="source")
+
+    name = option.partition("=")[0]
+    assert uri == f"mongodb://h/?w=1{space}{name}=true{space}appName=a"
+    assert parse_uri(uri)["options"] == {"w": 1, "tls": True, "appname": "a"}
+
+
 def test_tls_and_ssl_are_both_read():
     uri = readable_tls_options("mongodb://h/?tls=1&w=1&ssl=yes", side="source")
 
@@ -99,7 +115,7 @@ def test_tls_and_ssl_are_both_read():
         ("=true%20", "'true '"),
         # `urlsplit` hides these from the query, and pymongo does not.
         ("=true#x", "'true#x'"),
-        ("=tr\nue", "'tr\\nue'"),
+        ("=tr\nue", "'tr'"),
     ],
 )
 def test_any_other_value_is_refused(scheme, name, option, shown):
@@ -109,7 +125,9 @@ def test_any_other_value_is_refused(scheme, name, option, shown):
     )
 
 
-@pytest.mark.parametrize("query", ["w=1;tls=tru", "w=1#&tls=tru", "w=1&TLS=tru"])
+@pytest.mark.parametrize(
+    "query", ["w=1;tls=tru", "w=1#&tls=tru", "w=1&TLS=tru", "w=1 tls=tru"]
+)
 def test_an_option_is_found_where_pymongo_finds_it(query):
     assert "'tls' is 'tru'" in _refused(f"mongodb://h/?{query}")
 
@@ -125,7 +143,13 @@ def test_an_option_of_the_certificate_check_takes_only_true_and_false(name, valu
 
 
 @pytest.mark.parametrize(
-    "query", ["tls=true&tls=false", "tls=true&tls=true", "tls=true&TLS=false"]
+    "query",
+    [
+        "tls=true&tls=false",
+        "tls=true&tls=true",
+        "tls=true&TLS=false",
+        "tls=true tls=false",
+    ],
 )
 def test_a_repeated_option_is_refused(query):
     assert _refused(f"mongodb://h/?{query}") == (
@@ -134,7 +158,18 @@ def test_a_repeated_option_is_refused(query):
 
 
 @pytest.mark.parametrize(
-    "name", ["%20tls", "+tls", "tls+", "%74ls", " tls", "?tls", "w=1&?tls", "w=1&/?tls"]
+    "name",
+    [
+        "%20tls",
+        "+tls",
+        "tls+",
+        "%74ls",
+        "w=1& tls",
+        "?tls",
+        "w=1&?tls",
+        "w=1&/?tls",
+        "w=1 ?tls",
+    ],
 )
 def test_a_name_that_pymongo_does_not_know_is_refused(name):
     assert _refused(f"mongodb://h/?{name}=true") == (
