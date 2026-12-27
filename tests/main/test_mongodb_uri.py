@@ -165,6 +165,7 @@ def test_a_repeated_option_is_refused(query):
         "tls+",
         "%74ls",
         "w=1& tls",
+        "w=1&w tls",
         "?tls",
         "w=1&?tls",
         "w=1&/?tls",

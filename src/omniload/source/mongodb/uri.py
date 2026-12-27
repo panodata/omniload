@@ -38,8 +38,10 @@ def readable_tls_options(uri: str, *, side: str) -> str:
     for index in range(0, len(parts), 2):
         option = parts[index]
         key, _, value = option.partition("=")
-        # Find the name also after a second `?`, as in `??tls=true`, and refuse it below.
-        name = _TLS_OPTIONS.get(unquote_plus(key.rpartition("?")[2]).strip().lower())
+        # Find the name also after a second `?` or a space, as in `??tls=true` or
+        # `w=1&w tls=true`, and refuse it below.
+        words = unquote_plus(key.rpartition("?")[2]).split()
+        name = _TLS_OPTIONS.get(words[-1].lower()) if words else None
         if name is None:
             continue
         if name in seen:
