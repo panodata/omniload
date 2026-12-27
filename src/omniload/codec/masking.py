@@ -1,6 +1,7 @@
 # ruff: noqa: S311, S324
 import hashlib
 import hmac
+import math
 import random
 import re
 import string
@@ -8,7 +9,8 @@ import sys
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
-from decimal import Decimal
+from decimal import MAX_EMAX, MAX_PREC, MIN_EMIN, Context, Decimal
+from numbers import Integral
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
 
 # Algorithms that draw a fresh value on every run, so one source value does not mask
@@ -27,6 +29,10 @@ INTERVAL_ALGORITHMS = frozenset(
 )
 
 
+# Python's default context rounds a decimal to 28 digits; this one keeps them all.
+_EXACT = Context(prec=MAX_PREC, Emax=MAX_EMAX, Emin=MIN_EMIN)
+
+
 @dataclass(frozen=True)
 class MaskResult:
     """What a mask returns for a value that is not NULL.
@@ -34,8 +40,8 @@ class MaskResult:
     `data_type` is the dlt data type the result loads as, and `held_by` names the
     declared types that hold it as it is, so a column of one keeps its type.
     `keeps_dates` marks a mask that returns a date or a timestamp as one, and
-    `keeps_empty` one that returns an empty value, such as `0` or `""`, as it is,
-    so the result has the value's own kind there.
+    `keeps_empty` one that returns an empty value, such as `""` or `b""`, as it
+    is, so the result has the value's own kind there.
     """
 
     data_type: str
@@ -128,7 +134,7 @@ class MaskingEngine:
         elif algorithm == "redact":
             return lambda x: "REDACTED"
         elif algorithm == "stars":
-            return lambda x: "*" * len(str(x)) if x else ""
+            return lambda x: "" if _is_empty(x) else "*" * len(str(x))
         elif algorithm == "fixed":
             return lambda x: param or "MASKED"
         elif algorithm == "random":
@@ -188,7 +194,7 @@ class MaskingEngine:
 
     # Format-preserving masks
     def _mask_email(self, value: Any) -> Any:
-        if value is None or not value:
+        if _is_empty(value):
             return value
         email_str = str(value)
         if "@" not in email_str:
@@ -202,7 +208,7 @@ class MaskingEngine:
         return f"{masked_local}@{domain}"
 
     def _mask_phone(self, value: Any) -> Any:
-        if value is None or not value:
+        if _is_empty(value):
             return value
         phone_str = re.sub(r"\D", "", str(value))
         if len(phone_str) < 10:
@@ -212,7 +218,7 @@ class MaskingEngine:
         return phone_str[:3] + "-***-****"
 
     def _mask_credit_card(self, value: Any) -> Any:
-        if value is None or not value:
+        if _is_empty(value):
             return value
         cc_str = re.sub(r"\D", "", str(value))
         if len(cc_str) < 12:
@@ -220,7 +226,7 @@ class MaskingEngine:
         return "*" * (len(cc_str) - 4) + cc_str[-4:]
 
     def _mask_ssn(self, value: Any) -> Any:
-        if value is None or not value:
+        if _is_empty(value):
             return value
         ssn_str = re.sub(r"\D", "", str(value))
         if len(ssn_str) != 9:
@@ -229,7 +235,7 @@ class MaskingEngine:
 
     # Partial masking
     def _partial_mask(self, value: Any, chars_to_show: int) -> Any:
-        if value is None or not value:
+        if _is_empty(value):
             return value
         val_str = str(value)
         if len(val_str) <= chars_to_show * 2:
@@ -241,7 +247,7 @@ class MaskingEngine:
         )
 
     def _first_letter_mask(self, value: Any) -> Any:
-        if value is None or not value:
+        if _is_empty(value):
             return value
         val_str = str(value)
         if len(val_str) <= 1:
@@ -334,21 +340,53 @@ class MaskingEngine:
             )
         return number
 
+    def _as_exact_number(
+        self, value: Any, algorithm: str
+    ) -> Union[int, float, Decimal]:
+        """Read `value` as `_as_number` does, but keep every digit of a whole
+        number, a decimal or a text, which a float rounds to about 16.
+
+        A number too large or too small for a float is still read as one. Written
+        out, `1e999999999` would take all memory.
+        """
+        number = self._as_number(value, algorithm)
+        if isinstance(value, float) or not number or not math.isfinite(number):
+            return number
+        if isinstance(value, Integral):
+            return int(value)
+        if isinstance(value, (str, Decimal)):
+            return Decimal(value)
+        return number
+
     def _round_number(self, value: Any, precision: int) -> Any:
         if _is_empty_string(value):
             return None
         if _loads_as_null(value):
             return value
-        num = self._as_number(value, "round")
-        return round(num / precision) * precision
+        num = self._as_exact_number(value, "round")
+        if isinstance(num, float):
+            return round(num / precision) * precision
+        # The same rounding, half to even, without a float.
+        numerator, denominator = num.as_integer_ratio()
+        step = denominator * precision
+        quotient, remainder = divmod(numerator, step)
+        distance = abs(2 * remainder) - abs(step)
+        if distance > 0 or (distance == 0 and quotient % 2):
+            quotient += 1
+        return quotient * precision
 
     def _range_mask(self, value: Any, bucket_size: int) -> Any:
         if _is_empty_string(value):
             return None
         if _loads_as_null(value):
             return value
-        num = self._as_number(value, "range")
-        lower = int(num // bucket_size) * bucket_size
+        num = self._as_exact_number(value, "range")
+        if isinstance(num, float):
+            lower = int(num // bucket_size) * bucket_size
+        else:
+            # `//` rounds integers down, as it does floats, but not a `Decimal`.
+            numerator, denominator = num.as_integer_ratio()
+            lower = numerator // (denominator * bucket_size) * bucket_size
         upper = lower + bucket_size
         return f"{lower}-{upper}"
 
@@ -358,9 +396,18 @@ class MaskingEngine:
         if _loads_as_null(value):
             return value
         num = self._as_number(value, "noise")
-        noise = random.uniform(-noise_level, noise_level) * abs(num)
-        result = num + noise
-        if isinstance(value, int):
+        share = random.uniform(-noise_level, noise_level)
+        if isinstance(value, Decimal) and math.isfinite(num):
+            # As many decimals as the value has, so that a DECIMAL column holds them.
+            scale = value if value.as_tuple().exponent < 0 else Decimal(1)
+            noisy = _EXACT.quantize(_EXACT.fma(value, Decimal(share), value), scale)
+            if noisy == value and value and share:
+                # Rounded away, the noise would leave a small number as it was.
+                last = Decimal((0, (1,), min(value.as_tuple().exponent, 0)))
+                return _EXACT.add(value, last.copy_sign(Decimal(share)))
+            return noisy
+        result = num + share * abs(num)
+        if isinstance(value, Integral):
             return int(result)
         return result
 
@@ -507,6 +554,15 @@ def non_deterministic_masks(mask_configs: list[str]) -> list[str]:
         if algorithm.lower() in NON_DETERMINISTIC_ALGORITHMS:
             unstable.append(config)
     return unstable
+
+
+def _is_empty(value: Any) -> bool:
+    """Whether `value` is NULL or has no content, such as `""`, `b""` or `[]`.
+
+    The masks that return text have nothing to hide there. A zero and `False` are
+    false in Python as well, but they are values, and are masked like any other.
+    """
+    return value is None or (not value and hasattr(value, "__len__"))
 
 
 def _is_empty_string(value: Any) -> bool:
