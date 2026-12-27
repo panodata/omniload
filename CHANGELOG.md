@@ -22,7 +22,7 @@
   too. If a URI of yours has such a value, consider changing the password. The options now
   accept `true`, `1`, `yes`, `false`, `0`, and `no`, and refuse anything else, including an
   empty value, a repeated option, one with another character next to its name, as in
-  `??tls=true`, and one before the `?`, as in `/&tls=true`. With `mongodb+srv://`, where
+  `??tls=true`, and one before the `?`, as in `/tls=true`. With `mongodb+srv://`, where
   TLS stayed on, only `false` in lower case turns it off.
   `tlsInsecure`, `tlsAllowInvalidCertificates`, `tlsAllowInvalidHostnames`, and
   `tlsDisableOCSPEndpointCheck` now refuse anything but `true` and `false` in lower case,

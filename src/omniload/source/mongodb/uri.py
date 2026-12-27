@@ -15,10 +15,18 @@ _CHECKS = (
     "tlsAllowInvalidHostnames",
     "tlsDisableOCSPEndpointCheck",
 )
-_TLS_OPTIONS = {name.lower(): name for name in _SWITCHES + _CHECKS}
-# `tls` or `ssl` somewhere after a separator, where the name of the database belongs.
-_SWITCH_IN_PATH = re.compile(
-    r"[&;#,](?:.*[^a-z0-9])?(tls|ssl)[^a-z0-9=]*=", re.IGNORECASE | re.DOTALL
+# These turn TLS on too. Their values are for pymongo to read.
+_FILES = (
+    "tlsCAFile",
+    "tlsCertificateKeyFile",
+    "tlsCertificateKeyFilePassword",
+    "tlsCRLFile",
+)
+_TLS_OPTIONS: dict[str, str] = {
+    name.lower(): name for name in _SWITCHES + _CHECKS + _FILES
+}
+_IN_DATABASE_NAME = re.compile(
+    rf"(?<![a-z])({'|'.join(_TLS_OPTIONS)})[^a-z=]*=", re.IGNORECASE | re.ASCII
 )
 
 
@@ -34,14 +42,6 @@ def readable_tls_options(uri: str, *, side: str) -> str:
     """
     # Split like pymongo does. `urlsplit` would hide what comes after a `#`.
     head, mark, query = uri.partition("?")
-    # With `&` in place of the `?`, pymongo takes the options as the database's name.
-    path = head.partition("://")[2].partition("/")[2]
-    if misplaced := _SWITCH_IN_PATH.search(path):
-        raise ValidationError(
-            f"The {side} URI gives '{misplaced[1].lower()}' before the '?' that starts "
-            "the options."
-        )
-
     # Without `&` and `;`, whitespace separates the options.
     separator = "&" if "&" in query else ";" if ";" in query else r"\s+"
     # Options at the even positions, and the separators between them, kept as given.
@@ -56,14 +56,16 @@ def readable_tls_options(uri: str, *, side: str) -> str:
         name = _TLS_OPTIONS.get(words[-1]) if words else None
         if name is None:
             continue
-        if name in seen:
-            raise ValidationError(f"The {side} URI gives '{name}' more than once.")
-        seen.add(name)
         if key.lower() != name.lower():
             raise ValidationError(
                 f"The {side} URI must write '{name}' without spaces, escapes, "
                 "or other characters next to it."
             )
+        if name in _FILES:
+            continue
+        if name in seen:
+            raise ValidationError(f"The {side} URI gives '{name}' more than once.")
+        seen.add(name)
 
         decoded = unquote_plus(value)
         if name in _CHECKS:
@@ -79,5 +81,15 @@ def readable_tls_options(uri: str, *, side: str) -> str:
             )
         parts[index] = option[: len(option) - len(value)] + (
             "true" if enabled else "false"
+        )
+
+    # Without the `?`, or with `&` in its place, pymongo takes the options as the name of
+    # the database.
+    database = head.partition("://")[2].partition("/")[2]
+    misplaced = _IN_DATABASE_NAME.search(database)
+    if misplaced and seen.isdisjoint(_SWITCHES):
+        name = _TLS_OPTIONS[misplaced[1].lower()]
+        raise ValidationError(
+            f"The {side} URI gives '{name}' before the '?' that starts the options."
         )
     return head + mark + "".join(parts)

@@ -13,6 +13,12 @@ CHECKS = [
     "tlsAllowInvalidHostnames",
     "tlsDisableOCSPEndpointCheck",
 ]
+FILES = [
+    "tlsCAFile",
+    "tlsCertificateKeyFile",
+    "tlsCertificateKeyFilePassword",
+    "tlsCRLFile",
+]
 
 
 def _refused(uri):
@@ -44,7 +50,9 @@ def _refused(uri):
         "mongodb://h/?w=1 tls=true",
         # Not options: these are in the login, the database, and another value.
         "mongodb://u;tls=x:p&tls=y@h/?w=1",
-        "mongodb://h/tls=x?appName=tls=x",
+        "mongodb://h/db?appName=tls",
+        "mongodb://h/mytls=x",
+        "mongodb://h/s\u017fl=true",
     ],
 )
 def test_a_uri_that_pymongo_reads_right_stays_as_it_is(uri):
@@ -176,6 +184,7 @@ def test_a_repeated_option_is_refused(query):
         # A zero-width space, as copied from a web page.
         "w=1&\u200btls",
         "tls\u200b",
+        "1tls",
     ],
 )
 def test_a_name_that_pymongo_does_not_know_is_refused(name):
@@ -185,27 +194,47 @@ def test_a_name_that_pymongo_does_not_know_is_refused(name):
     )
 
 
-@pytest.mark.parametrize("name", [*SWITCHES, "TLS"])
+@pytest.mark.parametrize("name", [*SWITCHES, "TLS", "tlsInsecure", "tlsCAFile"])
 @pytest.mark.parametrize(
     "path",
     [
+        "{}=true",
         "&{}=true",
         "db&{}=true",
         "db;{}=1",
-        "db,{}=yes",
-        "&\u200b{}=1",
-        "&w=1\n{}\u200b=1",
+        "db:{}=yes",
+        "1{}2=yes",
         "#{}=true",
-        "db&w=1& {}=1?w=1",
+        "&\u200b{}\u200b=1",
+        "&w=1\n{}=1",
+        "db&{}=1?w=1",
     ],
 )
 def test_an_option_in_the_database_name_is_refused(name, path):
     # pymongo takes all of it as the name of the database.
     message = _refused(f"mongodb://user:s3cret@h/{path.format(name)}")
 
+    shown = name.lower() if name == "TLS" else name
     assert message == (
-        f"The source URI gives '{name.lower()}' before the '?' that starts the options."
+        f"The source URI gives '{shown}' before the '?' that starts the options."
     )
+
+
+@pytest.mark.parametrize("option", ["tls=true", "ssl=true", "w=1&tls=false"])
+def test_a_database_name_may_look_like_an_option(option):
+    # The options say whether to use TLS, so nothing got lost.
+    uri = f"mongodb://h/db&tls=true?{option}"
+
+    assert readable_tls_options(uri, side="source") == uri
+
+
+@pytest.mark.parametrize("name", FILES)
+def test_an_option_that_names_a_file_must_be_readable(name):
+    # Each of these turns TLS on, so a dropped one can connect without TLS.
+    uri = f"mongodb://h/?{name}=/a%20b.pem&{name}=/c.pem"
+
+    assert readable_tls_options(uri, side="source") == uri
+    assert f"must write '{name}'" in _refused(f"mongodb://h/??{name}=/a.pem")
 
 
 @pytest.mark.parametrize("name", SWITCHES)
