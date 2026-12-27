@@ -169,7 +169,7 @@ def test_endpoint_from_uri_reads_tls_required(value, expected):
         ("tls.required=tru", "is 'tru', which is not one of true, 1, yes, on, false"),
         ("tls.required=", "is '', which is not one of"),
         ("tls.required", "is '', which is not one of"),
-        ("tls.required=true&tls.required=false", "more than once"),
+        ("tls.required=true&tls.required=false", "more than once.* yes, on, false"),
         ("TLS.required=true", "in lower case"),
         # The wrong separator, so the value holds the next option.
         ("tls.required=true;password=s3cret", "is not one of"),

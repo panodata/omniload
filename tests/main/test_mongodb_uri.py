@@ -170,12 +170,41 @@ def test_a_repeated_option_is_refused(query):
         "w=1&?tls",
         "w=1&/?tls",
         "w=1 ?tls",
+        "/tls",
+        "w=1&/tls",
+        "w=1&,tls",
+        # A zero-width space, as copied from a web page.
+        "w=1&\u200btls",
+        "tls\u200b",
     ],
 )
 def test_a_name_that_pymongo_does_not_know_is_refused(name):
     assert _refused(f"mongodb://h/?{name}=true") == (
-        "The source URI must write 'tls' without spaces or escapes, "
-        "and without a second '?' before it."
+        "The source URI must write 'tls' without spaces, escapes, "
+        "or other characters next to it."
+    )
+
+
+@pytest.mark.parametrize("name", [*SWITCHES, "TLS"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "&{}=true",
+        "db&{}=true",
+        "db;{}=1",
+        "db,{}=yes",
+        "&\u200b{}=1",
+        "&w=1\n{}\u200b=1",
+        "#{}=true",
+        "db&w=1& {}=1?w=1",
+    ],
+)
+def test_an_option_in_the_database_name_is_refused(name, path):
+    # pymongo takes all of it as the name of the database.
+    message = _refused(f"mongodb://user:s3cret@h/{path.format(name)}")
+
+    assert message == (
+        f"The source URI gives '{name.lower()}' before the '?' that starts the options."
     )
 
 
@@ -211,6 +240,6 @@ def test_a_password_in_the_value_is_not_shown(uri):
 def test_a_second_question_mark_shows_no_part_of_a_password():
     message = _refused("mongodb://user:s3?cret@h/?tls=true")
 
-    assert "without a second '?' before it" in message
+    assert "or other characters next to it" in message
     for secret in ("user", "s3", "cret"):
         assert secret not in message
