@@ -31,6 +31,17 @@ URI parameters:
 - `cluster.xxxxx.mongodb.net`: the cluster hostname provided by MongoDB Atlas
 - Query parameters like `retryWrites` and `w` are optional but recommended for Atlas connections
 
+### TLS
+
+Without a TLS option, `mongodb://` does not use TLS and `mongodb+srv://` does. `tls=true` turns it on, and
+`tls=false` turns it off, which sends the documents unencrypted, and with some login methods the password too.
+
+`tls` and its older name `ssl` accept `true`, `1` or `yes`, and `false`, `0` or `no`, in upper or lower case.
+omniload refuses any other value, `on`, `off` and an empty one included, before it connects.
+With `mongodb+srv://`, only `false` in lower case turns TLS off.
+`tlsInsecure`, `tlsAllowInvalidCertificates`, `tlsAllowInvalidHostnames` and `tlsDisableOCSPEndpointCheck`
+accept only `true` and `false`, in lower case.
+
 :::{caution}
 Do not put the database name at the end of the URI for MongoDB, instead make it a part of `--source-table` or `--dest-table` option as `database.collection` format.
 :::
