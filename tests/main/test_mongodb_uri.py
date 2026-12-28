@@ -185,6 +185,9 @@ def test_a_repeated_option_is_refused(query):
         "w=1&\u200btls",
         "tls\u200b",
         "1tls",
+        "tls%26w",
+        "w=1&tls w",
+        "w%3D1%26tls%3Dtrue%26appName",
     ],
 )
 def test_a_name_that_pymongo_does_not_know_is_refused(name):

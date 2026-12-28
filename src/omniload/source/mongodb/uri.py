@@ -50,10 +50,12 @@ def readable_tls_options(uri: str, *, side: str) -> str:
     for index in range(0, len(parts), 2):
         option = parts[index]
         key, _, value = option.partition("=")
-        # Find the name also next to other characters, as in `??tls=true`, `/tls=true` or
-        # `w tls=true`, and refuse it below.
+        # Find the name also next to other characters, as in `??tls=true`, `/tls=true`,
+        # `w tls=true` or `tls%26w=true`, and refuse it below.
         words = re.findall("[a-z]+", unquote_plus(key).lower())
-        name = _TLS_OPTIONS.get(words[-1]) if words else None
+        name = next(
+            (_TLS_OPTIONS[word] for word in words if word in _TLS_OPTIONS), None
+        )
         if name is None:
             continue
         if key.lower() != name.lower():
