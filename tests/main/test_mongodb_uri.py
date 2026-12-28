@@ -208,6 +208,9 @@ def test_a_name_that_pymongo_does_not_know_is_refused(name):
         "&\u200b{}\u200b=1",
         "&w=1\n{}=1",
         "db&{}=1?w=1",
+        "{}%3Dtrue",
+        "db%3F{}=true",
+        "db%26{}%3D1",
     ],
 )
 def test_an_option_in_the_database_name_is_refused(name, path):
@@ -217,6 +220,16 @@ def test_an_option_in_the_database_name_is_refused(name, path):
     shown = name.lower() if name == "TLS" else name
     assert message == (
         f"The source URI gives '{shown}' before the '?' that starts the options."
+    )
+
+
+@pytest.mark.parametrize(
+    "path", ["%74ls=true", "%74ls%3Dtrue", "t%6Cs=1", "%54%4C%53=true", "db%3F%74ls=1"]
+)
+def test_an_escaped_option_in_the_database_name_is_refused(path):
+    # pymongo decodes the name of the database.
+    assert _refused(f"mongodb://h/{path}") == (
+        "The source URI gives 'tls' before the '?' that starts the options."
     )
 
 

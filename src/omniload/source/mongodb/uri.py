@@ -84,8 +84,8 @@ def readable_tls_options(uri: str, *, side: str) -> str:
         )
 
     # Without the `?`, or with `&` in its place, pymongo takes the options as the name of
-    # the database.
-    database = head.partition("://")[2].partition("/")[2]
+    # the database, and decodes it.
+    database = unquote_plus(head.partition("://")[2].partition("/")[2])
     misplaced = _IN_DATABASE_NAME.search(database)
     if misplaced and seen.isdisjoint(_SWITCHES):
         name = _TLS_OPTIONS[misplaced[1].lower()]
