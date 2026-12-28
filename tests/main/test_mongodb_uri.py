@@ -211,6 +211,7 @@ def test_a_name_that_pymongo_does_not_know_is_refused(name):
         "&\u200b{}\u200b=1",
         "&w=1\n{}=1",
         "db&{}=1?w=1",
+        "db&{}=1?tlsInsecure=true",
         "{}%3Dtrue",
         "db%3F{}=true",
         "db%26{}%3D1",
