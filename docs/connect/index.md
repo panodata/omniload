@@ -220,7 +220,7 @@ Each row links to the connector page. Formats are listed in the
 | {ref}`Salesforce <salesforce>` | ✅ | - |
 | {ref}`Shopify <shopify>` | ✅ | - |
 | {ref}`Slack <slack>` | ✅ | - |
-| {ref}`Smartsheet <smartsheet>` | ✅ | - |
+| {ref}`Smartsheet <smartsheet>` | ✅ | ✅ |
 | {ref}`Snapchat Ads <snapchat-ads>` | ✅ | - |
 | {ref}`Socrata <socrata>` | ✅ | - |
 | {ref}`Solidgate <solidgate>` | ✅ | - |

@@ -216,6 +216,7 @@ destinations: LazyRegistry = LazyRegistry(
         "redshift+redshift_connector": "omniload.target.redshift:RedshiftDestination",
         "s3": "dlt_filesystem.target.api:S3Destination",
         "s3+delta": "omniload.target.deltalake:DeltaLakeDestination",
+        "smartsheet": "omniload.target.smartsheet.api:SmartsheetDestination",
         "snowflake": "omniload.target.snowflake:SnowflakeDestination",
         "sqlite": "omniload.target.sqlite:SqliteDestination",
         "synapse": "omniload.target.synapse:SynapseDestination",

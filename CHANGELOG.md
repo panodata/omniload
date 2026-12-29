@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- **Smartsheet:** Added an append-only Smartsheet destination that writes
+  into an existing sheet, matching columns by title and refusing missing
+  columns and unsupported column types.
+
 ### Fixed
 
 - **Masking:** Fixed zeros and `false` loading unmasked, from any source, under
