@@ -601,3 +601,32 @@ def test_sql_source_appends_arrow_rows(tmp_path, smartsheet_client):
         11: 1,
         22: "Alice",
     }
+
+
+def test_sql_source_keeps_out_of_range_integer_as_text(tmp_path, smartsheet_client):
+    smartsheet_client.sheet = _sheet(
+        _column(11, "id", "TEXT_NUMBER"),
+        _column(22, "name", "TEXT_NUMBER"),
+    )
+    source_db = tmp_path / "source.db"
+    with sqlite3.connect(source_db) as conn:
+        conn.execute("CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT)")
+        conn.execute("INSERT INTO people VALUES (9007199254740993, 'Alice')")
+
+    run_ingest(
+        source_uri=f"sqlite:///{source_db}",
+        source_table="main.people",
+        dest_uri=DEST_URI,
+        dest_table="123",
+        incremental_strategy="append",
+        pipelines_dir=str(tmp_path / "pipelines"),
+        progress="log",
+    )
+
+    client = smartsheet_client.instances[-1]
+    assert len(client.Sheets.add_calls) == 1
+    _, rows = client.Sheets.add_calls[0]
+    assert {cell.column_id: cell.value for cell in rows[0].cells} == {
+        11: "9007199254740993",
+        22: "Alice",
+    }
