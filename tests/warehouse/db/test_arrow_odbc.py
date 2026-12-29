@@ -6,6 +6,7 @@ changed it. Everything but the loader's own batches goes through the command lin
 """
 
 import datetime as dt
+import re
 from decimal import Decimal
 from urllib.parse import quote
 
@@ -852,6 +853,96 @@ def test_a_value_dlt_has_no_room_for_fails_instead_of_changing(postgresql, kind,
     )
     assert result.exit_code != 0
     assert "Column 'val'" in str(result.exception)
+
+
+# As `decimal(38, 9)`, Arrow turns each of these into another number.
+WRAPPED = [
+    "6722340452780759740568693517716367",
+    "-6722340452780759740568693517716367",
+    str(2**256 - 1),
+    "55309848196823748152541994920.7209673502",
+    "9.825905988946105594442533227903845117104764108718",
+]
+
+
+@needs_psqlodbc
+@pytest.mark.parametrize(
+    ("kind", "columns"),
+    [
+        ("NUMERIC", None),
+        ("NUMERIC", "Total:decimal"),
+        ("TEXT", "Total:decimal"),
+        ("any_number", "Total:decimal"),
+    ],
+)
+def test_postgresql_a_number_that_does_not_fit_fails_the_read(
+    postgresql, kind, columns
+):
+    execute(
+        postgresql,
+        "DROP DOMAIN IF EXISTS any_number CASCADE",
+        "CREATE DOMAIN any_number AS NUMERIC",
+    )
+    for number in WRAPPED:
+        table = f"wrapped_{get_random_string(5)}"
+        execute(
+            postgresql,
+            f'CREATE TABLE {table} (id INTEGER PRIMARY KEY, "Total" {kind})',
+            f"INSERT INTO {table} VALUES (1, 1.5), (2, NULL), (3, {number})",
+        )
+        result = invoke_ingest_command(
+            postgresql,
+            f"public.{table}",
+            duckdb_uri(),
+            f"arrow_odbc_pg.{table}",
+            sql_backend=BACKEND_NAME,
+            columns=columns,
+            print_output=False,
+        )
+        assert result.exit_code != 0, number
+        assert "Column 'Total' holds a number" in str(result.exception)
+
+
+@needs_psqlodbc
+def test_postgresql_a_number_loads_the_way_the_message_names(postgresql):
+    table = f"public.way_out_{get_random_string(5)}"
+    target = table.replace("public", "arrow_odbc_pg")
+    values = ", ".join(f"({i}, {number})" for i, number in enumerate(WRAPPED))
+    execute(
+        postgresql,
+        f'CREATE TABLE {table} (id INTEGER PRIMARY KEY, "Total" NUMERIC)',
+        f"INSERT INTO {table} VALUES {values}",
+    )
+    result = invoke_ingest_command(
+        postgresql,
+        table,
+        duckdb_uri(),
+        target,
+        sql_backend=BACKEND_NAME,
+        print_output=False,
+    )
+    ((backend, hint),) = re.findall(
+        r"--sql-backend (\w+) --columns (\w+:\w+)", str(result.exception)
+    )
+    load(postgresql, table, target, backend=backend, columns=hint)
+    assert [value for (value,) in rows(target, "total")] == WRAPPED
+
+
+@needs_psqlodbc
+def test_postgresql_a_number_that_fits_is_exact(postgresql):
+    largest = f"{'9' * 29}.{'9' * 9}"
+    numbers = [largest, f"-{largest}", "0.000000001", f"1.5{'0' * 60}", "0"]
+    values = ", ".join(f"({i}, {number}, {i})" for i, number in enumerate(numbers))
+    execute(
+        postgresql,
+        "CREATE TABLE fits (id INTEGER PRIMARY KEY, val NUMERIC, wide NUMERIC(38, 0))",
+        f"INSERT INTO fits VALUES {values}, (5, NULL, {WRAPPED[0]})",
+    )
+    load(postgresql, "public.fits", "arrow_odbc_pg.fits")
+    assert rows("arrow_odbc_pg.fits", "val, wide") == [
+        *((Decimal(number), i) for i, number in enumerate(numbers)),
+        (None, Decimal(WRAPPED[0])),
+    ]
 
 
 @needs_psqlodbc

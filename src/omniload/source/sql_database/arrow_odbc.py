@@ -48,6 +48,7 @@ from dlt.common.destination import DestinationCapabilitiesContext
 from dlt.common.libs.pyarrow import (
     PyToArrowConversionException,
     cast_arrow_as_columns_schema,
+    get_py_arrow_datatype,
 )
 from dlt.sources.sql_database.helpers import (
     BaseTableLoader,
@@ -57,6 +58,7 @@ from sqlalchemy.dialects import mssql, mysql, postgresql
 from sqlalchemy.sql import visitors
 
 from omniload.error import ValidationError
+from omniload.source.sql_database.loader import DecimalColumn
 from omniload.source.sql_database.odbc import (
     family_of_dialect,
     looks_like_missing_driver,
@@ -67,8 +69,10 @@ from omniload.source.sql_database.psqlodbc import (
     SHORT_TEXT,
     as_text,
     declared_type,
+    fits_decimal,
     is_exact_number,
     parse_date,
+    without_extra_zeros,
 )
 
 BACKEND_NAME = "arrow_odbc"
@@ -257,6 +261,7 @@ class ArrowOdbcTableLoader(BaseTableLoader):
                 f"The ODBC driver returned {batch.num_columns} columns for table "
                 f"'{self.table.name}', and the query selects {len(columns)}."
             )
+        caps = DestinationCapabilitiesContext.generic_capabilities()
         arrays, fields = [], []
         for column, array, field in zip(columns, batch.columns, batch.schema):
             name = str(column.name)
@@ -265,12 +270,15 @@ class ArrowOdbcTableLoader(BaseTableLoader):
                 hint = self.columns.get(name)
                 if hint and hint.get("data_type") == "time":
                     array = _time_of_day(array)
+                if hint and hint.get("data_type") in ("decimal", "wei"):
+                    arrow_type = get_py_arrow_datatype(hint, caps, "UTC")
+                    array = _fit_decimals(array, name, arrow_type)
                 field = pa.field(name, array.type, nullable=field.nullable)
                 if hint and hint.get("data_type"):
                     cast = cast_arrow_as_columns_schema(
                         pa.RecordBatch.from_arrays([array], schema=pa.schema([field])),
                         {name: hint},
-                        DestinationCapabilitiesContext.generic_capabilities(),
+                        caps,
                         "UTC",
                     )
                     array, field = cast.column(0), cast.schema.field(0)
@@ -289,6 +297,54 @@ class ArrowOdbcTableLoader(BaseTableLoader):
             arrays.append(array)
             fields.append(field)
         return pa.RecordBatch.from_arrays(arrays, schema=pa.schema(fields))
+
+
+def _fit_decimals(array: pa.Array, name: str, arrow_type: t.Any) -> pa.Array:
+    """Refuse a number that a decimal type cannot hold, before it is cast to that type.
+
+    Arrow does not notice each of them, and loads some as another number: see
+    :class:`~omniload.source.sql_database.loader.ExactDecimalLoader`. A decimal of
+    another type goes through its text, as the cast between the two has that flaw too.
+    What is no number is left for the cast to refuse. A type with a negative scale,
+    which only a column that declares one has, is not checked.
+    """
+    if array.type == arrow_type or arrow_type.scale < 0:
+        return array
+    if pa.types.is_decimal(array.type):
+        array = array.cast(pa.string())
+    if not (pa.types.is_string(array.type) or pa.types.is_large_string(array.type)):
+        return array
+    if _is_short(array, arrow_type.precision - arrow_type.scale):
+        try:
+            return array.cast(arrow_type)
+        except pa.ArrowInvalid:
+            pass  # The check below says which number it is, and how to load it.
+    fits = fits_decimal(array, arrow_type.precision, arrow_type.scale)
+    if pc.all(fits).as_py() is False:  # ty: ignore[missing-attribute]
+        # What is left may still fit, such as `1e5` in a text column.
+        column = DecimalColumn(0, name, arrow_type, text_backend=BACKEND_NAME)
+        misfits = pc.invert(fits)  # ty: ignore[missing-attribute]
+        fitted = [column.fit(text) for text in array.filter(misfits).to_pylist()]
+        array = pc.replace_with_mask(  # ty: ignore[missing-attribute]
+            array, misfits, pa.array(fitted, array.type)
+        )
+    return without_extra_zeros(array, arrow_type.scale)
+
+
+def _is_short(texts: pa.Array, whole_digits: int) -> bool:
+    """Whether Arrow's cast to a decimal with so many whole digits needs no check.
+
+    It gets no number wrong that has at most as many characters and no exponent. An
+    unsized column is read in batches of about a hundred rows, and for each of them the
+    patterns of the check would take longer than the cast.
+    """
+    longest = pc.max(pc.binary_length(texts)).as_py() or 0  # ty: ignore[missing-attribute]
+    if longest > whole_digits:
+        return False
+    # The bytes of all texts together, and maybe of others beside them.
+    characters = texts.buffers()[2]
+    written = characters.to_pybytes() if characters else b""
+    return b"e" not in written and b"E" not in written
 
 
 def _time_of_day(array: pa.Array) -> pa.Array:
@@ -666,8 +722,10 @@ def _normalize(
         # Drivers spell UUIDs in upper case, the other backends in lower case.
         return pc.utf8_lower(array)  # ty: ignore[missing-attribute]
     if is_text and is_exact_number(sql_type) and sql_type.precision is not None:
-        if sql_type.precision <= MAX_DECIMAL128_PRECISION:
-            return array.cast(pa.decimal128(sql_type.precision, sql_type.scale or 0))
+        # Arrow cannot write a decimal with more decimals than this as text again.
+        scale = sql_type.scale or 0
+        if max(sql_type.precision, scale) <= MAX_DECIMAL128_PRECISION:
+            return array.cast(pa.decimal128(sql_type.precision, scale))
     return array
 
 

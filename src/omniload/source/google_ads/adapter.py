@@ -45,6 +45,8 @@ def google_ads(
 ) -> Iterator[DltResource]:
     date_range = dlt.sources.incremental(
         "segments_date",
+        # Load the newest day again, its numbers can still change.
+        primary_key=(),
         initial_value=start_date.date(),  # type: ignore
         end_value=end_date.date() if end_date is not None else None,
         range_start="closed",

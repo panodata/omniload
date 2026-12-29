@@ -1,4 +1,7 @@
+Codespaces
 CrateDB
+Dev
+IDEs
 omniload
 URIs
 PostgreSQL
@@ -37,6 +40,7 @@ Rudderstack
 deduplicated
 deduplicate
 TIP
+Turso
 AWS
 helpdesk
 SMS
@@ -67,3 +71,4 @@ ntfy
 [Pp]odman
 uv
 uvx
+worktree

@@ -879,6 +879,12 @@ def _assemble_and_run(
     )
     validate_loader_file_format(pipeline, loader_file_format)
 
+    resolve_loader_file_format = getattr(
+        destination, "resolve_loader_file_format", None
+    )
+    if resolve_loader_file_format is not None:
+        loader_file_format = resolve_loader_file_format(loader_file_format)
+
     if jr.filesystem_incremental and is_pipelines_dir_temp:
         from dlt.common.destination.client import WithStateSync
 
@@ -1455,6 +1461,11 @@ def _assemble_and_run(
     # reach it as text. This runs after masking, which hashes the original value.
     resource.for_each(dlt_source, lambda x: x.add_map(cast_timedelta))
 
+    if factory.source_scheme in SQL_SOURCE_SCHEMES:
+        from omniload.source.sql_database.loader import ExactDecimalRows
+
+        resource.for_each(dlt_source, lambda x: x.add_step(ExactDecimalRows()))
+
     if jr.yield_limit:
         resource.for_each(dlt_source, lambda x: x.add_limit(jr.yield_limit))
 
@@ -1539,12 +1550,15 @@ def _assemble_and_run(
         incremental = resource.loads_newest_rows_again(x)
         if incremental is None:
             return
-        # dlt appends to a table it has no merge strategy for, such as plain files in
-        # a bucket. A custom sink declares none and merges on its own.
+        # Only a merge replaces the rows loaded before. dlt appends instead to a table it
+        # has no merge strategy for, such as plain files in a bucket. A custom sink
+        # declares none and merges on its own.
         declared = pipeline.destination.capabilities().supported_merge_strategies
-        appends = bool(declared) and not table_merge_strategies()
+        merges = _is_merge(write_disposition or x.write_disposition) and (
+            not declared or bool(table_merge_strategies())
+        )
         # The rows loaded again would use up a limit, and no load would get past them.
-        if appends or jr.yield_limit:
+        if not merges or jr.yield_limit:
             resource.drop_seen_rows(x, incremental, jr.primary_key)
 
     resource.for_each(dlt_source, keep_deduplication)

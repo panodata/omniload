@@ -28,6 +28,10 @@ jobs:
           - '3.15'
 
     runs-on: ubuntu-latest
+    env:
+      # Pull requests pair every database with DuckDB only. Every other event, the
+      # nightly schedule included, runs every source into every destination.
+      OMNILOAD_TEST_MATRIX: ${{ github.event_name == 'pull_request' && 'reduced' || 'full' }}
     steps:
 
       - name: Acquire sources

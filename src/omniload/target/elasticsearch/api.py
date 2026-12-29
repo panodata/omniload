@@ -1,5 +1,6 @@
 from omniload.core.tablename import opaque
 from omniload.util.network import host_for_url
+from omniload.util.uri import boolean_option
 
 
 class ElasticsearchDestination:
@@ -9,6 +10,10 @@ class ElasticsearchDestination:
         from urllib.parse import urlparse
 
         parsed_uri = urlparse(uri)
+
+        # The sink reads this option only when it loads. Check it here too, so that a
+        # bad value fails before the source is read, and under `--dry-run`.
+        boolean_option(uri, "secure", default=True, side="destination")
 
         # Extract connection details from URI
         scheme = parsed_uri.scheme or "http"

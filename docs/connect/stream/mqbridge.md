@@ -135,6 +135,9 @@ supported `tls.*` keys are `required`, `ca_file`, `cert_file` / `key_file` (mTLS
 `cert_password`, and `accept_invalid_certs`. This dotted-key expansion works for any nested
 config block, not just `tls`.
 
+`tls.required` accepts `true`, `1`, `yes` or `on`, and `false`, `0`, `no` or `off`, in upper or
+lower case. omniload refuses any other value, an empty one included, before it connects.
+
 ### Transfer parameters
 These drive the consume loop and are **not** forwarded to the broker config:
 

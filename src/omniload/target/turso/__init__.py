@@ -67,6 +67,7 @@ class TursoDestination(GenericSqlDestination):
         self._staging_root = root
 
     def dlt_dest(self, uri: str, **kwargs):
+        from omniload.target.sqlite.type_mapper import SqliteTypeMapper
         from omniload.target.turso.client import turso_sqlalchemy
 
         target = parse_turso_uri(uri)
@@ -130,6 +131,7 @@ class TursoDestination(GenericSqlDestination):
             supported_replace_strategies=["truncate-and-insert"],
             loader_parallelism_strategy="sequential",
             max_parallel_load_jobs=1,
+            type_mapper=SqliteTypeMapper,
         )
         factory._creator = creator
         return factory

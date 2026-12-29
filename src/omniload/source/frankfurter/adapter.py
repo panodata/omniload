@@ -92,6 +92,8 @@ def frankfurter_source(
     def exchange_rates(
         date_time=dlt.sources.incremental(
             "date",
+            # Load the newest day again, its rates can still change.
+            primary_key=(),
             initial_value=start_date,
             end_value=end_date,
             range_start="closed",

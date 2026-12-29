@@ -1,4 +1,6 @@
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
+
+from omniload.util.uri import boolean_option
 
 
 class ElasticsearchSource:
@@ -31,16 +33,8 @@ class ElasticsearchSource:
                 "Table name must be provided which is the index name in elasticsearch"
             )
 
-        query_params = parsed.query
-        params = parse_qs(query_params)
-
-        secure = True
-        if "secure" in params:
-            secure = params["secure"][0].capitalize() == "True"
-
-        verify_certs = True
-        if "verify_certs" in params:
-            verify_certs = params["verify_certs"][0].capitalize() == "True"
+        secure = boolean_option(uri, "secure", default=True, side="source")
+        verify_certs = boolean_option(uri, "verify_certs", default=True, side="source")
 
         scheme = "https" if secure else "http"
         netloc = parsed.netloc

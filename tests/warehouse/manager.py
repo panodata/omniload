@@ -10,6 +10,7 @@ from tests.util.container.impl.clickhouse import ClickhouseService
 from tests.util.container.impl.duckdb import EphemeralDuckDb
 from tests.util.container.impl.mssql import get_mssql_service
 from tests.util.container.model import DockerService
+from tests.warehouse.bigquery import BigQueryEmulatorService
 from tests.warehouse.model import ServiceRegistry
 
 AZURITE_IMAGE = "mcr.microsoft.com/azure-storage/azurite:3.36.0"
@@ -34,6 +35,8 @@ AZURITE_COMMAND = [
     AZURITE_HOST,
     "--skipApiVersionCheck",
 ]
+# Pin the emulator: its compatibility behavior is not stable across releases.
+BIGQUERY_EMULATOR_IMAGE = "ghcr.io/goccy/bigquery-emulator:0.8.1"
 CLICKHOUSE_IMAGE = "docker.io/clickhouse/clickhouse-server:26.5"
 COUCHBASE_IMAGE = "docker.io/couchbase:7.6.9"
 # Privileged, amd64 only and 12 GB unpacked, so tests/warehouse/db/test_exasol.py
@@ -98,6 +101,7 @@ def get_remote_filesystem_services() -> dict[str, DockerService]:
 
 
 registry = ServiceRegistry(
+    bigquery=BigQueryEmulatorService(BIGQUERY_EMULATOR_IMAGE),
     clickhouse=ClickhouseService(
         "clickhouse", lambda: ClickHouseContainer(CLICKHOUSE_IMAGE)
     ),

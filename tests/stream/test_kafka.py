@@ -170,9 +170,12 @@ def test_kafka_to_db_include_metadata(kafka, dest, topic):
         assert res.exit_code == 0
 
     def get_output_table():
+        quote = "`" if dest_uri.startswith("bigquery://") else '"'
         return get_query_result(
             dest_uri,
-            f'SELECT "partition", "topic", "key", "offset" FROM {topic}.output ORDER BY "partition" ASC, "offset" ASC',
+            f"SELECT {quote}partition{quote}, {quote}topic{quote}, "
+            f"{quote}key{quote}, {quote}offset{quote} FROM {topic}.output "
+            f"ORDER BY {quote}partition{quote} ASC, {quote}offset{quote} ASC",
             mappings=True,
         )
 

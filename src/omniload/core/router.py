@@ -90,6 +90,18 @@ def _exasol_engine_adapter(engine):
     return engine
 
 
+def _duckdb_engine_adapter(engine):
+    """Have SQLAlchemy take the decimals of DuckDB as they are.
+
+    DuckDB returns and binds a `Decimal` with all its digits. duckdb-engine does not say
+    so, and SQLAlchemy then converts each one through a floating-point number. The flag
+    has to be set before the first statement, as SQLAlchemy keeps the converters.
+    https://github.com/Mause/duckdb_engine/issues/1411
+    """
+    engine.dialect.supports_native_decimal = True
+    return engine
+
+
 def _naive_utc(value):
     """Convert an aware datetime to naive UTC; return anything else unchanged."""
     if isinstance(value, datetime) and value.utcoffset() is not None:
@@ -104,6 +116,24 @@ def _naive_utc(value):
             utc.microsecond,
         )
     return value
+
+
+def _sqlite_engine_adapter(engine):
+    """Have SQLAlchemy keep the digits of an integer in a decimal column of SQLite.
+
+    The types have to be set before the first statement, as SQLAlchemy keeps the
+    converters. `Float` is a `Numeric` for SQLAlchemy, and stays as it is.
+    """
+    from sqlalchemy import Float, Numeric
+
+    from omniload.source.sql_database.sqlite import ExactNumeric
+
+    engine.dialect.colspecs = {
+        **engine.dialect.colspecs,
+        Numeric: ExactNumeric,
+        Float: Float,
+    }
+    return engine
 
 
 class SqlSourceRouter:
@@ -179,6 +209,8 @@ class SqlSourceRouter:
         engine_adapter_callback = None
         if is_exasol:
             engine_adapter_callback = _exasol_engine_adapter
+        if is_sqlite:
+            engine_adapter_callback = _sqlite_engine_adapter
 
         if uri.startswith("md://") or uri.startswith("motherduck://"):
             parsed_uri = urlparse(uri)
@@ -191,6 +223,9 @@ class SqlSourceRouter:
             if not token:
                 raise ValueError("Token is required for MotherDuck connection")
             uri = f"duckdb:///md:{db_path}?motherduck_token={token}"
+
+        if uri.startswith("duckdb:"):
+            engine_adapter_callback = _duckdb_engine_adapter
 
         if uri.startswith("postgres://"):
             # SQLAlchemy 1.4 dropped the `postgres` dialect name. Rewrite only the

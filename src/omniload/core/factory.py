@@ -41,6 +41,14 @@ class SourceDestinationFactory:
     def get_source(self) -> SourceProtocol:
         """Build the source connector for the parsed source scheme."""
         if self.source_scheme in SQL_SOURCE_SCHEMES:
+            if self.source_scheme == "bigquery":
+                from omniload.util.bigquery import (
+                    emulator_enabled,
+                    ensure_emulator_compatibility,
+                )
+
+                if emulator_enabled():
+                    ensure_emulator_compatibility()
             return SqlSourceRouter()
         elif self.source_scheme in self.sources:
             return self.sources[self.source_scheme]()
@@ -51,6 +59,15 @@ class SourceDestinationFactory:
 
     def get_destination(self) -> DestinationProtocol:
         """Build the destination connector for the parsed destination scheme."""
+        if self.destination_scheme == "bigquery":
+            from omniload.util.bigquery import emulator_enabled
+
+            if emulator_enabled():
+                from omniload.target.bigquery.emulator import (
+                    BigQueryEmulatorDestination,
+                )
+
+                return BigQueryEmulatorDestination()
         if self.destination_scheme in self.destinations:
             return self.destinations[self.destination_scheme]()
         else:

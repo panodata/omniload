@@ -8,6 +8,9 @@ from tests.warehouse.settings import DESTINATIONS
 
 
 def trustpilot_test_case(dest_uri):
+    if dest_uri.startswith("bigquery://"):
+        pytest.skip("BigQuery emulator does not support MERGE semantics")
+
     sample_response = {
         "links": [
             {

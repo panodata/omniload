@@ -48,6 +48,8 @@ def test_arrow_mmap_to_db_create_replace(dest):
             return res
 
     dest_uri = dest.start()
+    if dest_uri.startswith("bigquery://"):
+        pytest.skip("BigQuery emulator does not support ALTER TABLE ADD COLUMN")
 
     # let's start with a basic dataframe
     row_count = 1000
@@ -125,6 +127,8 @@ def test_arrow_mmap_to_db_delete_insert(dest):
             return res
 
     dest_uri = dest.start()
+    if dest_uri.startswith("bigquery://"):
+        pytest.skip("BigQuery emulator does not support DELETE ... WHERE EXISTS")
 
     # let's start with a basic dataframe
     row_count = 1000
@@ -264,6 +268,8 @@ def test_arrow_mmap_to_db_merge_without_incremental(dest):
             return res
 
     dest_uri = dest.start()
+    if dest_uri.startswith("bigquery://"):
+        pytest.skip("BigQuery emulator does not support MERGE semantics")
 
     # let's start with a basic dataframe
     row_count = 1000

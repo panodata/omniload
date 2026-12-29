@@ -147,6 +147,9 @@ tests/rsync/               Rsync connector tests
   the selected databases and emulators once per session.
 - `tests/warehouse` is marked `integration` automatically and needs Docker.
   `poe test-fast` skips that lane; `poe test` includes it.
+- `OMNILOAD_TEST_MATRIX=reduced` pairs every database with DuckDB only, as CI does
+  on pull requests; unset, every source loads into every destination. Add databases
+  to `SOURCES` or `DESTINATIONS` in `tests/warehouse/settings.py`.
 - Some connector tests need credentials. They read `OMNILOAD_TEST_*` variables
   listed in `test.env.template` and skip when the variable is unset.
 - The suite runs under pytest-xdist with coverage by default. `poe test` passes

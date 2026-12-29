@@ -140,7 +140,7 @@ dependencies = [
   "toolz<2",
   "tqdm<5",
   "trino[sqlalchemy]<1",
-  "typer<0.30",
+  "typer<0.31",
   "urllib3<2.9",
   "yarl<2",
 ]
@@ -238,7 +238,7 @@ optional-dependencies.test = [
   "pytest-xdist[psutil]<4",
   "requests-mock>=1.10,<2",
   "sqlalchemy-postgresql-relaxed<0.2",
-  "testcontainers[azurite,cratedb,mysql,postgres]>=4.15,<4.16",
+  "testcontainers[azurite,cratedb,mysql,postgres]>=4.15,<4.17",
   "types-requests<3",
   "xlsxwriter<4",
 ]

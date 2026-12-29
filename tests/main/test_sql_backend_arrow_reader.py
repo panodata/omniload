@@ -34,6 +34,7 @@ from omniload.source.sql_database import arrow_odbc as backend
 from omniload.source.sql_database.arrow_odbc import (
     BACKEND_NAME,
     ArrowOdbcTableLoader,
+    _fit_decimals,
     compile_with_parameters,
     register,
 )
@@ -1349,12 +1350,186 @@ def test_a_numeric_may_have_a_scale_outside_its_precision(
     assert batch.column(0).to_pylist() == [Decimal(text)]
 
 
-def test_a_numeric_without_precision_is_exact_or_refused(driver):
-    columns = {"n": sa.Numeric}
-    batch = read(columns, [pa.array(["1.123456789"])], driver)
-    assert batch.to_pylist() == [{"n": Decimal("1.123456789")}]
-    with pytest.raises(ValidationError, match="Column 'n' arrived"):
-        read(columns, [pa.array(["1.1234567891"])], driver)
+def read_as(data_type, sql_type, array, driver, name="postgresql", level="full"):
+    """Read a column that the user gives a type, as `--columns` does."""
+    driver(pa.record_batch([array], names=["DRIVER_0"]))
+    source = loader({"n": sql_type}, name, level)
+    source.columns = {"n": {"name": "n", "data_type": data_type}}
+    (batch,) = source.load_rows()
+    return batch.column(0)
+
+
+# As `decimal(38, 9)`, Arrow turns each of these into another number.
+WRAPPED = {
+    "6722340452780759740568693517716367": (34, 0),
+    str(2**256 - 1): (78, 0),
+    "55309848196823748152541994920.7209673502": (29, 10),
+    "9.825905988946105594442533227903845117104764108718": (1, 48),
+    f"0.{'0' * 47}5": (0, 48),
+}
+
+
+@pytest.mark.parametrize("sign", ["", "-"])
+@pytest.mark.parametrize(
+    ("text", "digits"),
+    [*WRAPPED.items(), (f"1{'0' * 29}", (30, 0)), ("1.1234567891", (1, 10))],
+)
+def test_a_numeric_without_precision_is_refused_if_it_does_not_fit(
+    driver, sign, text, digits
+):
+    with pytest.raises(ValidationError) as error:
+        read({"n": sa.Numeric}, [pa.array(["1.5", None, sign + text])], driver)
+    message = str(error.value)
+    assert (
+        "Column 'n' holds a number with {} digits before the decimal point and {} "
+        "after it".format(*digits)
+    ) in message
+    assert "room for 29 and 9" in message
+    assert "'--sql-backend arrow_odbc --columns n:text'" in message
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "0",
+        "0.000000000000",
+        "-0.000000001",
+        "1.123456789",
+        f"{'9' * 29}.{'9' * 9}",
+        f"-{'9' * 29}.{'9' * 9}",
+        f"1.5{'0' * 60}",
+    ],
+)
+def test_a_numeric_without_precision_is_exact_if_it_fits(driver, text):
+    batch = read({"n": sa.Numeric}, [pa.array([None, text, "7"])], driver)
+    assert batch.schema.types == [pa.decimal128(38, 9)]
+    assert batch.column(0).to_pylist() == [None, Decimal(text), 7]
+
+
+@pytest.mark.parametrize("text", [*WRAPPED, "NaN"])
+def test_a_numeric_loaded_as_text_is_not_checked(driver, text):
+    array = read_as("text", sa.Numeric(), pa.array([text]), driver)
+    assert array.to_pylist() == [text]
+
+
+@pytest.mark.parametrize("name", ["postgresql", "mssql"])
+@pytest.mark.parametrize("text", [*WRAPPED, "1e33", "1E+33", "5e-48"])
+def test_a_text_loaded_as_decimal_is_checked(driver, name, text):
+    with pytest.raises(ValidationError, match="Column 'n' holds a number"):
+        read_as("decimal", sa.Text(), pa.array(["1.5", text]), driver, name)
+
+
+def test_a_text_loaded_as_wei_is_checked(driver):
+    texts = ["9" * 76, "5.00", f"5.{'0' * 80}"]
+    for text in texts:
+        array = read_as("wei", sa.Text(), pa.array([text]), driver)
+        assert array.to_pylist() == [Decimal(text)]
+    for text in (str(2**256 + 7), "1.5"):
+        with pytest.raises(ValidationError, match="Column 'n' holds a number"):
+            read_as("wei", sa.Text(), pa.array([text]), driver)
+
+
+def test_a_large_string_is_checked_as_well(driver):
+    texts = pa.array(["1.5", *WRAPPED], pa.large_string())
+    array = read_as("decimal", sa.Text(), texts[:1], driver)
+    assert array.to_pylist() == [Decimal("1.5")]
+    with pytest.raises(ValidationError, match="Column 'n' holds a number"):
+        read_as("decimal", sa.Text(), texts, driver)
+
+
+def test_a_text_loaded_as_decimal_may_be_written_in_any_form(driver):
+    texts = [None, "+5", "1e5", "1.5E-3", ".5", "5.", "007", f"{'0' * 40}8"]
+    texts += [f".{'0' * 60}", f"1{'0' * 40}e-40"]
+    array = read_as("decimal", sa.Text(), pa.array(texts), driver, "mssql")
+    assert array.to_pylist() == [text and Decimal(text) for text in texts]
+
+
+@pytest.mark.parametrize("exponent", ["e", "E"])
+def test_an_exponent_is_seen_among_short_numbers(driver, exponent):
+    """A batch of short numbers skips the check, unless one has an exponent."""
+    texts = pa.array([None, "1.5", "2", f"5{exponent}-48", None])
+    assert read_as("decimal", sa.Text(), texts[:3], driver).to_pylist() == [
+        None,
+        Decimal("1.5"),
+        2,
+    ]
+    with pytest.raises(ValidationError, match="Column 'n' holds a number"):
+        read_as("decimal", sa.Text(), texts[1:], driver)
+
+
+@pytest.mark.parametrize("text", ["", ".", "1_000", "NaN", "Infinity", "-Infinity"])
+def test_a_text_that_is_no_number_is_refused_by_arrow(driver, text):
+    with pytest.raises(ValidationError, match="Column 'n' arrived from the ODBC"):
+        read_as("decimal", sa.Text(), pa.array(["1", text]), driver)
+
+
+def test_a_declared_decimal_loaded_as_another_is_checked(driver):
+    """Arrow's cast between two decimals wraps as well, here without a type from dlt."""
+    numbers = [Decimal(text) for text in ("5", *WRAPPED)][:2]
+    options = {"name": "mssql", "level": "minimal"}
+    fits, wraps = (pa.array([number], pa.decimal128(38, 0)) for number in numbers)
+    column = sa.Numeric(38, 0)
+    assert read_as("decimal", column, fits, driver, **options).to_pylist() == [5]
+    with pytest.raises(ValidationError, match="Column 'n' holds a number with 34"):
+        read_as("decimal", column, wraps, driver, **options)
+
+
+@pytest.mark.parametrize("level", ["full", "minimal"])
+def test_a_numeric_of_more_than_38_decimals_loads_as_another_type(driver, level):
+    """Arrow has no text for a `decimal128` with such a scale."""
+    column, texts = sa.Numeric(38, 40), ["0.001", None, "0"]
+    array = read_as("text", column, pa.array(texts), driver, level=level)
+    assert array.to_pylist() == texts
+    array = read_as("double", column, pa.array(texts), driver, level=level)
+    assert array.to_pylist() == [0.001, None, 0]
+    # With `full`, dlt keeps the declared scale, which Parquet cannot hold.
+    if level == "minimal":
+        batch = read({"n": column}, [pa.array(texts)], driver, level=level)
+        assert batch.column(0).to_pylist() == texts
+        array = read_as("decimal", column, pa.array(texts), driver, level=level)
+        assert array.to_pylist() == [Decimal("0.001"), None, 0]
+        long = pa.array([f"0.00{'1' * 38}"])
+        with pytest.raises(ValidationError, match="holds a number with 0 digits"):
+            read_as("decimal", column, long, driver, level=level)
+
+
+@pytest.mark.parametrize(
+    ("number", "arrow_type"),
+    [
+        # The digits of the type start after two zeros.
+        ("0.0340282366920938463463374607431768211457", pa.decimal128(38, 40)),
+        ("0.1", pa.decimal256(40, 50)),
+        ("1", pa.decimal256(50, 50)),
+    ],
+)
+def test_a_scale_above_the_precision_leaves_less_room(number, arrow_type):
+    array = pa.array([Decimal(number)], pa.decimal256(76, 40))
+    for numbers in (array, array.cast(pa.string())):
+        with pytest.raises(ValidationError, match="Column 'n' holds a number"):
+            _fit_decimals(numbers, "n", arrow_type)
+
+
+def test_a_type_with_a_negative_scale_is_left_alone():
+    """Written in full, such a number may have more digits than Arrow reads."""
+    array = pa.array(["5.31691198313966349161522824112137930E+42"])
+    array = array.cast(pa.decimal128(38, -5))
+    assert _fit_decimals(array, "n", pa.decimal128(38, -6)) is array
+
+
+@pytest.mark.parametrize(
+    ("precision", "scale", "text"),
+    [
+        (60, 0, "9" * 60),
+        (60, 12, f"-{'9' * 48}.{'9' * 12}"),
+        (50, 50, f"0.{'9' * 50}"),
+        (40, 50, f"0.{'0' * 10}{'9' * 40}"),
+        (50, -2, f"{'9' * 50}00"),
+    ],
+)
+def test_a_numeric_too_wide_for_decimal128_is_exact(driver, precision, scale, text):
+    batch = read({"n": sa.Numeric(precision, scale)}, [pa.array([text])], driver)
+    assert batch.schema.types == [pa.decimal256(precision, scale)]
+    assert batch.column(0).to_pylist() == [Decimal(text)]
 
 
 @pytest.mark.parametrize(

@@ -8,6 +8,7 @@ from tests.util.container.model import AbstractService
 class ServiceRegistry:
     """Registry for all services."""
 
+    bigquery: Optional[AbstractService]
     clickhouse: Optional[AbstractService]
     cratedb: Optional[AbstractService]
     duckdb_source: Optional[AbstractService]

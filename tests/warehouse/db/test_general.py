@@ -161,12 +161,18 @@ def test_db_to_db_exclude_columns(source, dest):
     assert res[1] == (2, "val2", as_datetime("2022-02-01"))
 
     # Verify excluded columns don't exist in destination schema
-    columns = get_query_result(
-        dest_uri,
-        f"SELECT column_name FROM information_schema.columns "
-        f"WHERE table_schema = '{schema_rand_prefix}' AND table_name = 'output' "
-        f"ORDER BY ordinal_position",
-    )
+    if dest_uri.startswith("bigquery://"):
+        columns_query = (
+            f"SELECT column_name FROM `{schema_rand_prefix}`.INFORMATION_SCHEMA.COLUMNS "
+            "WHERE table_name = 'output' ORDER BY ordinal_position"
+        )
+    else:
+        columns_query = (
+            "SELECT column_name FROM information_schema.columns "
+            f"WHERE table_schema = '{schema_rand_prefix}' AND table_name = 'output' "
+            "ORDER BY ordinal_position"
+        )
+    columns = get_query_result(dest_uri, columns_query)
     assert columns == [("id",), ("val",), ("updated_at",)]
 
     # Clean up

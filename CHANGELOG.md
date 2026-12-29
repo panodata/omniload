@@ -4,12 +4,104 @@
 
 ### Added
 
-- **Documentation:** Added LLM-friendly documentation output with
-  [sphinx-llm](https://github.com/NVIDIA/sphinx-llm), including Markdown versions
-  of pages and `llms.txt` and `llms-full.txt` indexes.
 - **Smartsheet:** Added an append-only Smartsheet destination that writes
   into an existing sheet, matching columns by title and refusing missing
   columns and unsupported column types.
+
+### Fixed
+
+- **Masking:** Fixed zeros and `false` loading unmasked, from any source, under
+  `partial`, `first_letter`, `email`, `phone`, `credit_card`, and `ssn` on a number or
+  boolean column. From Arrow data, such as with `--sql-backend pyarrow`, such a column
+  often failed the load instead. `stars` loaded them as an empty text. Rows loaded before
+  keep these values. To mask them, load them again, for example with `--full-refresh`,
+  which drops the existing table. `first_letter` still shows a zero as `0`, since that is
+  its first character. Also fixed `round` and `range` calculating with rounded
+  numbers above 9007199254740992 or of more than about 15 digits: `round:1` loaded
+  `9007199254740993` as `9007199254740992`. `noise` on a decimal now gives a decimal with
+  as many decimals as the value, changed by at least one unit of the last one, where it
+  failed the load with `--sql-backend sqlalchemy` and loaded as `double` from files. The
+  load fails if the result needs more digits than the column has.
+- **MongoDB:** Fixed `tls` and `ssl` in a URI connecting without TLS for a value other than
+  `true` in lower case, such as `tls=True`, `tls=1`, or `tls=yes`, on sources and
+  destinations. Documents were sent unencrypted, and with some login methods the password
+  too. If a URI of yours has such a value, consider changing the password. The options now
+  accept `true`, `1`, `yes`, `false`, `0`, and `no`, and refuse anything else, including an
+  empty value, a repeated option, one with another character next to its name, as in
+  `??tls=true`, and one before the `?`, as in `/tls=true`. With `mongodb+srv://`, where
+  TLS stayed on, only `false` in lower case turns it off.
+  `tlsInsecure`, `tlsAllowInvalidCertificates`, `tlsAllowInvalidHostnames`, and
+  `tlsDisableOCSPEndpointCheck` now refuse anything but `true` and `false` in lower case,
+  instead of ignoring it.
+- **mq-bridge:** Fixed `tls.required` in a URI counting as `false` for a value it did not
+  know, such as `tls.required=tru`, and being ignored when empty, which could send the
+  password unencrypted. Such a value and a repeated option are now refused. `true`, `1`,
+  `yes`, `on`, `false`, `0`, `no`, and `off` go on as before.
+
+## 2026/12/26 v0.29.0
+
+### Added
+
+- **BigQuery:** Added support for the goccy BigQuery emulator when
+  `BIGQUERY_EMULATOR_HOST` is set, using anonymous credentials and JSONL loader
+  files, and added integration tests against the emulator.
+- **Development:** Added a Development Containers configuration under
+  `.devcontainer/` with the Python toolchain, ODBC drivers, `tursodb`, and
+  Docker-in-Docker, plus a workflow that builds and tests it on GitHub Actions.
+- **Documentation:** Added LLM-friendly documentation output with
+  [sphinx-llm](https://github.com/NVIDIA/sphinx-llm), including Markdown versions
+  of pages and `llms.txt` and `llms-full.txt` indexes.
+- **Quality:** Added a reduced database matrix for the integration tests, selected
+  with `OMNILOAD_TEST_MATRIX=reduced` and used on pull requests. It pairs every
+  database with DuckDB only.
+
+### Fixed
+
+- **Core:** Fixed a second load keeping old values at the newest date or time already
+  loaded, in Google Ads reports with a merging strategy such as `merge` or
+  `delete+insert`, ISOC Pulse, Frankfurter `exchange_rates`, and InfluxDB with
+  `--primary-key`. To repair earlier rows, load them again with `--interval-start` and
+  `--interval-end`; InfluxDB excludes the end. In plain files in a bucket, with
+  `append`, or with `--yield-limit`, changed values can still be left out. The first
+  Google Ads load with `append` into a table loaded with a merging strategy adds the
+  newest day a second time.
+- **SQL:** Fixed large and long numbers loading as other numbers with
+  `--sql-backend arrow_odbc`, from columns without a declared precision, such as a
+  PostgreSQL `NUMERIC`, and from text loaded as `decimal`. A number that needs more
+  digits than its type has now fails the read, naming the column and how to load it
+  as text, as with `pyarrow`. A `NUMERIC` with more than 38 declared decimals, loaded
+  as `text` or `double`, no longer gets another value.
+- **SQL:** Fixed numbers with many decimals loading as other numbers with
+  `--sql-backend sqlalchemy` and from `query:` sources, for destinations that load from
+  Parquet files. Such a number now fails the read, naming the column and how to load it
+  as text, as with `pyarrow`. One whose extra decimals are all zeros loads exactly.
+- **DuckDB:** Fixed decimals of more than about 15 digits loading as other numbers from
+  a DuckDB or MotherDuck table, such as `0.1` in a `DECIMAL(38, 18)` as
+  `0.100000000000000006`. To repair a table loaded incrementally before, run once with
+  `--full-refresh`. Without it, incremental loads can add rows a second time, and can
+  leave out new rows if the `--incremental-key` is such a column.
+- **SQLite:** Fixed integers above 9007199254740992 loading as other numbers from a
+  `DECIMAL` or `NUMERIC` column of a SQLite or Turso table, such as
+  `1234567890123456789` as `1234567890123456768`, with the `pyarrow` and `sqlalchemy`
+  backends. Rows with such a number as their key could replace each other. To correct
+  rows loaded before, load them into an empty table, for example with `--full-refresh`,
+  which drops the existing one. Without it, incremental loads can add rows a second time,
+  and can leave out new rows if the `--incremental-key` is such a column.
+- **SQLite:** Fixed SQLite and Turso destinations storing integers above 9007199254740992
+  in a decimal column as other numbers, such as `1234567890123456789` as
+  `1234567890123456768`, from any source. With `merge` into SQLite, rows with such a
+  number as their key could replace each other. Rows loaded before keep their numbers. To
+  correct them, load them again into a new table, or into SQLite with `--full-refresh`,
+  which drops the existing one. Integers beyond 64 bits are still rounded; load them as
+  text.
+- **Elasticsearch, Couchbase:** Fixed `secure`, `verify_certs`, and `ssl` in a URI turning
+  TLS or its certificate check off for a value they did not know, such as `secure=on` or
+  `ssl=tru`, which could send the password unencrypted. They now accept `true`, `1`, `yes`,
+  `false`, `0`, and `no`, and refuse anything else, including an empty value, a repeated
+  option, and a name in upper case or with spaces, such as `SSL=true`. On an
+  Elasticsearch source, `secure=1` and `secure=yes` now use HTTPS, and `verify_certs=1`
+  and `verify_certs=yes` check the certificate. For a server without HTTPS, write
+  `secure=false`; for one with a self-signed certificate, `verify_certs=false`.
 
 ## 2026/12/22 v0.28.0
 

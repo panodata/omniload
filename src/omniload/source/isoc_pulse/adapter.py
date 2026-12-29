@@ -41,6 +41,9 @@ def pulse_source(
         },
         "incremental": {
             "cursor_path": "date",
+            # Load the newest day again, its numbers can still change. dlt does not
+            # accept an empty tuple here.
+            "primary_key": [],
             "start_param": "start_date",
             "end_param": "end_date",
             "initial_value": start_date,

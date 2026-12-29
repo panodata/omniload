@@ -12,8 +12,15 @@ import sqlalchemy
 
 from omniload.target.clickhouse import ClickhouseDestination
 from tests.util.common import get_testdata_path
-from tests.warehouse.manager import get_remote_filesystem_services
-from tests.warehouse.settings import DESTINATIONS, SOURCES
+from tests.warehouse.manager import get_remote_filesystem_services, registry
+from tests.warehouse.settings import (
+    DESTINATIONS,
+    MATRICES,
+    MATRIX_VARIABLE,
+    SOURCES,
+    in_reduced_matrix,
+    selected_matrix,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +84,17 @@ def _only_managed_runtime_tests(config) -> bool:
     )
 
 
+def _only_bigquery_tests(config) -> bool:
+    """Return whether every explicit pytest target is the BigQuery emulator module."""
+    bigquery_tests = (
+        Path(config.rootpath) / "tests/warehouse/db/test_bigquery.py"
+    ).resolve()
+    targets = _explicit_test_targets(config)
+    if not targets:
+        return False
+    return all(target == bigquery_tests for target in targets)
+
+
 def _remote_filesystem_tests_selected(config) -> bool:
     """Return whether the invocation can collect the remote emulator test module."""
     if hasattr(config, "workerinput"):
@@ -95,10 +113,31 @@ def _remote_filesystem_tests_selected(config) -> bool:
     )
 
 
+def _bigquery_emulator_selected(config) -> bool:
+    """Return whether the invocation should boot the BigQuery emulator."""
+    if hasattr(config, "workerinput"):
+        return config.workerinput["bigquery_emulator_selected"]
+    if _integration_deselected(config):
+        return False
+    bigquery_tests = (
+        Path(config.rootpath) / "tests/warehouse/db/test_bigquery.py"
+    ).resolve()
+    targets = _explicit_test_targets(config)
+    # No targets, or one that cannot be placed, may collect the module.
+    if not targets:
+        return True
+    return any(
+        target == bigquery_tests or target in bigquery_tests.parents
+        for target in targets
+    )
+
+
 def _all_managed_containers(config):
     containers = set(SOURCES.values()) | set(DESTINATIONS.values())
     if _remote_filesystem_tests_selected(config):
         containers |= set(get_remote_filesystem_services().values())
+    if _bigquery_emulator_selected(config):
+        containers.add(registry.bigquery)
     return containers
 
 
@@ -107,11 +146,14 @@ def _managed_containers(config):
     if not (
         _only_main_filesystem_tests(config)
         or _only_exasol_tests(config)
+        or _only_bigquery_tests(config)
         or _only_managed_runtime_tests(config)
     ):
         containers |= set(SOURCES.values()) | set(DESTINATIONS.values())
     if _remote_filesystem_tests_selected(config):
         containers |= set(get_remote_filesystem_services().values())
+    if _bigquery_emulator_selected(config):
+        containers.add(registry.bigquery)
     return containers
 
 
@@ -119,8 +161,20 @@ def pytest_configure(config):
     logging.getLogger("urllib3.connectionpool").setLevel(logging.INFO)
     logging.getLogger("testcontainers.core.waiting_utils").setLevel(logging.WARNING)
     logging.getLogger("testcontainers.core.container").setLevel(logging.WARNING)
+    try:
+        selected_matrix()
+    except ValueError as exc:
+        raise pytest.UsageError(str(exc)) from exc
     if is_master(config):
         config.shared_directory = tempfile.mkdtemp()
+
+
+def pytest_report_header(config):
+    """Name the database matrix, since xdist does not report deselected tests."""
+    if _integration_deselected(config):
+        return None
+    matrix = selected_matrix()
+    return f"database matrix: {matrix}, {MATRICES[matrix]} ({MATRIX_VARIABLE})"
 
 
 def pytest_configure_node(node):
@@ -128,6 +182,9 @@ def pytest_configure_node(node):
     node.workerinput["shared_directory"] = node.config.shared_directory
     node.workerinput["remote_filesystem_tests_selected"] = (
         _remote_filesystem_tests_selected(node.config)
+    )
+    node.workerinput["bigquery_emulator_selected"] = _bigquery_emulator_selected(
+        node.config
     )
 
 
@@ -146,10 +203,23 @@ def pytest_collection_modifyitems(config, items):
 
     Path-based so it is independent of import mode, and `tryfirst` so the marker
     is present before pytest's own `-m` deselection runs.
+
+    Then deselect the database pairs that the selected matrix leaves out.
     """
     for item in items:
         if "warehouse" in item.path.parts:
             item.add_marker(pytest.mark.integration)
+
+    if selected_matrix() == "full":
+        return
+    selected, deselected = [], []
+    for item in items:
+        params = item.callspec.params if hasattr(item, "callspec") else {}
+        kept = in_reduced_matrix(item.nodeid, params)
+        (selected if kept else deselected).append(item)
+    if deselected:
+        config.hook.pytest_deselected(items=deselected)
+        items[:] = selected
 
 
 def _docker_available():
@@ -209,6 +279,17 @@ def is_master(config):
 def testdata_path() -> Path:
     """Path to the test data directory, as pytest fixture."""
     return get_testdata_path()
+
+
+@pytest.fixture(autouse=True)
+def restore_bigquery_emulator_env():
+    """Keep a test's BigQuery emulator env var from leaking into later tests."""
+    previous = os.environ.get("BIGQUERY_EMULATOR_HOST")
+    yield
+    if previous is None:
+        os.environ.pop("BIGQUERY_EMULATOR_HOST", None)
+    else:
+        os.environ["BIGQUERY_EMULATOR_HOST"] = previous
 
 
 @pytest.fixture(scope="session", autouse=True)

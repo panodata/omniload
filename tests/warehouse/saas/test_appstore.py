@@ -324,7 +324,6 @@ def appstore_test_cases() -> Iterable[Callable]:
         when the pipeline is run till a specific end date, the next ingestion
         should load data from the last processing date, given that last_date is not provided
         """
-
         client = MagicMock()
         client.list_analytics_report_requests = MagicMock(
             return_value=AnalyticsReportRequestsResponse(
@@ -474,5 +473,9 @@ def appstore_test_cases() -> Iterable[Callable]:
 )
 @pytest.mark.parametrize("test_case", appstore_test_cases())
 def test_appstore(dest, test_case):
-    test_case(dest.start())
+    dest_uri = dest.start()
+    if dest_uri.startswith("bigquery://"):
+        pytest.skip("BigQuery emulator does not support MERGE semantics")
+
+    test_case(dest_uri)
     dest.stop()

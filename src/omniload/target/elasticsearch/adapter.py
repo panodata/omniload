@@ -14,6 +14,8 @@ from dlt.common.storages.load_package import (
 from elasticsearch import Elasticsearch
 from elasticsearch.helpers import bulk
 
+from omniload.util.uri import boolean_option
+
 # Suppress Elasticsearch transport logging
 logging.getLogger("elasticsearch.transport").setLevel(logging.WARNING)
 logging.getLogger("elastic_transport.transport").setLevel(logging.WARNING)
@@ -95,15 +97,10 @@ def elasticsearch_insert(
     if connection_string.startswith("elasticsearch://"):
         actual_url = connection_string.replace("elasticsearch://", "")
 
-        # Parse to check for query parameters
-        temp_parsed = urlparse("http://" + actual_url)
-        from urllib.parse import parse_qs
-
-        query_params = parse_qs(temp_parsed.query)
-
         # Check ?secure parameter (defaults to true)
-        if "secure" in query_params:
-            secure = query_params["secure"][0].lower() in ["true", "1", "yes"]
+        secure = boolean_option(
+            connection_string, "secure", default=True, side="destination"
+        )
 
         # Remove query params from URL for ES client
         actual_url = actual_url.split("?")[0]
