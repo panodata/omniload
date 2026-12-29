@@ -1,6 +1,7 @@
 """Smartsheet destination: append rows to an existing sheet."""
 
 import datetime
+import re
 from decimal import Decimal
 from typing import Any, Mapping, TypedDict
 
@@ -16,6 +17,13 @@ UNSUPPORTED_COLUMN_TYPES = frozenset(
 )
 
 _COLUMNS_STATE_KEY = "smartsheet_columns"
+_MAX_EXACT_INTEGER = 9007199254740992
+_MAX_CELL_TEXT_LENGTH = 4000
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_ISO_DATETIME = re.compile(
+    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}"
+    r"(?::\d{2}(?:[.,]\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?"
+)
 _standalone_columns: dict[int, dict[str, "ColumnSpec"]] = {}
 
 
@@ -121,7 +129,7 @@ def _decimal_value(value: Decimal) -> int | float | str:
     """Use a number when the Decimal round-trips exactly, else keep its text."""
     if value == value.to_integral_value():
         # Smartsheet numbers are exact only within +/- 2^53.
-        if abs(value) <= 9007199254740992:
+        if abs(value) <= _MAX_EXACT_INTEGER:
             return int(value)
         return str(value)
     as_float = float(value)
@@ -143,6 +151,8 @@ def _convert_value(
             value = value.isoformat()
         elif isinstance(value, str):
             try:
+                if not _ISO_DATE.fullmatch(value):
+                    raise ValueError
                 datetime.date.fromisoformat(value)
             except ValueError:
                 raise DestinationTerminalException(
@@ -154,11 +164,16 @@ def _convert_value(
             value = value.isoformat()
         elif isinstance(value, str):
             try:
-                datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+                if not _ISO_DATETIME.fullmatch(value):
+                    raise ValueError
+                datetime.datetime.fromisoformat(
+                    value[:-1] + "+00:00" if value.endswith("Z") else value
+                )
             except ValueError:
                 raise DestinationTerminalException(
                     f"Cannot write a text value to Smartsheet column {column_title!r} "
-                    f"of type {column_type.name}; use an ISO 8601 date and time."
+                    f"of type {column_type.name}; use an extended ISO 8601 "
+                    "date and time."
                 ) from None
     elif column_type == ColumnType.CHECKBOX:
         return _as_bool(value, column_title)
@@ -166,7 +181,23 @@ def _convert_value(
         value = value.isoformat()
     elif isinstance(value, Decimal):
         value = _decimal_value(value)
-    if isinstance(value, (str, int, float, bool)):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        if abs(value) <= _MAX_EXACT_INTEGER:
+            return value
+        value = str(value)
+    elif isinstance(value, float):
+        if not value.is_integer() or abs(value) <= _MAX_EXACT_INTEGER:
+            return value
+        value = str(int(value))
+    if isinstance(value, str):
+        if len(value) > _MAX_CELL_TEXT_LENGTH:
+            raise DestinationTerminalException(
+                f"Cannot write a {len(value)}-character text value to Smartsheet "
+                f"column {column_title!r}; the limit is "
+                f"{_MAX_CELL_TEXT_LENGTH} characters."
+            )
         return value
     raise DestinationTerminalException(
         f"Cannot write a {type(value).__name__} value to Smartsheet column "
@@ -178,6 +209,7 @@ def _build_row(columns: Mapping[str, ColumnSpec], item: Mapping[str, Any]):
     """Build one Smartsheet row from a delivered item."""
     row = smartsheet.models.Row()
     row.to_bottom = True
+    column_names: dict[int, str] = {}
     for name, value in item.items():
         if name == "_row_id" or name.startswith("_dlt_"):
             continue
@@ -186,6 +218,12 @@ def _build_row(columns: Mapping[str, ColumnSpec], item: Mapping[str, Any]):
         converted = _convert_value(column_type, value, column["title"])
         if converted is None:
             continue
+        if column["id"] in column_names:
+            raise DestinationTerminalException(
+                f"Input columns {column_names[column['id']]!r} and {name!r} both map "
+                f"to Smartsheet column {column['title']!r}; use one input column."
+            )
+        column_names[column["id"]] = name
         row.cells.append({"column_id": column["id"], "value": converted})
     return row
 

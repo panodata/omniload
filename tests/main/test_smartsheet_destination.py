@@ -188,6 +188,15 @@ def test_case_insensitive_column_match(smartsheet_client):
     assert {cell.column_id: cell.value for cell in rows[0].cells} == {11: "A"}
 
 
+def test_input_columns_mapping_to_the_same_sheet_column_are_refused(
+    smartsheet_client,
+):
+    smartsheet_client.sheet = _sheet(_column(11, "Task", "TEXT_NUMBER"))
+    with pytest.raises(DestinationTerminalException, match="both map"):
+        _insert([{"Task": "A", "task": "B"}], _table())
+    assert smartsheet_client.instances[-1].Sheets.add_calls == []
+
+
 DEST_URI = "smartsheet://?access_token=test-token"
 
 
@@ -302,6 +311,26 @@ def test_large_integer_decimal_stays_text(smartsheet_client):
     }
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (9007199254740992, 9007199254740992),
+        (9007199254740993, "9007199254740993"),
+        (-9007199254740993, "-9007199254740993"),
+        (9007199254740994.0, "9007199254740994"),
+        (True, True),
+    ],
+)
+def test_integer_values_respect_smartsheet_numeric_range(
+    smartsheet_client, value, expected
+):
+    smartsheet_client.sheet = _sheet(_column(11, "ID", "TEXT_NUMBER"))
+    _insert([{"ID": value}], _table())
+
+    _, rows = smartsheet_client.instances[-1].Sheets.add_calls[0]
+    assert {cell.column_id: cell.value for cell in rows[0].cells} == {11: expected}
+
+
 def test_datetime_value_for_text_column_is_isoformatted(smartsheet_client):
     smartsheet_client.sheet = _sheet(_column(11, "When", "TEXT_NUMBER"))
     _insert(
@@ -319,6 +348,29 @@ def test_unsupported_value_type_is_refused_before_writing(smartsheet_client):
     smartsheet_client.sheet = _sheet(_column(11, "Task", "TEXT_NUMBER"))
     with pytest.raises(DestinationTerminalException, match="Task"):
         _insert([{"Task": {"nested": "value"}}], _table())
+    assert smartsheet_client.instances[-1].Sheets.add_calls == []
+
+
+def test_text_at_the_smartsheet_limit_is_written(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "Task", "TEXT_NUMBER"))
+    value = "x" * 4000
+    _insert([{"Task": value}], _table())
+
+    _, rows = smartsheet_client.instances[-1].Sheets.add_calls[0]
+    assert {cell.column_id: cell.value for cell in rows[0].cells} == {11: value}
+
+
+def test_overlong_text_is_refused_before_writing(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "Task", "TEXT_NUMBER"))
+    with pytest.raises(DestinationTerminalException, match="4000"):
+        _insert([{"Task": "x" * 4001}], _table())
+    assert smartsheet_client.instances[-1].Sheets.add_calls == []
+
+
+def test_out_of_range_integer_with_overlong_text_is_refused(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "ID", "TEXT_NUMBER"))
+    with pytest.raises(DestinationTerminalException, match="4000"):
+        _insert([{"ID": int("9" * 4001)}], _table())
     assert smartsheet_client.instances[-1].Sheets.add_calls == []
 
 
@@ -405,10 +457,11 @@ def test_iso_date_string_is_accepted(smartsheet_client):
     assert {cell.column_id: cell.value for cell in rows[0].cells} == {11: "2026-01-02"}
 
 
-def test_invalid_date_string_is_refused(smartsheet_client):
+@pytest.mark.parametrize("value", ["not a date", "20260102", "2026-W01-5"])
+def test_invalid_date_string_is_refused(smartsheet_client, value):
     smartsheet_client.sheet = _sheet(_column(11, "Due", "DATE"))
     with pytest.raises(DestinationTerminalException, match="DATE"):
-        _insert([{"Due": "not a date"}], _table())
+        _insert([{"Due": value}], _table())
     assert smartsheet_client.instances[-1].Sheets.add_calls == []
 
 
@@ -422,10 +475,15 @@ def test_iso_datetime_with_z_is_accepted(smartsheet_client):
     }
 
 
-def test_invalid_datetime_string_is_refused(smartsheet_client):
-    smartsheet_client.sheet = _sheet(_column(11, "When", "DATETIME"))
-    with pytest.raises(DestinationTerminalException, match="DATETIME"):
-        _insert([{"When": "not a datetime"}], _table())
+@pytest.mark.parametrize("column_type", ["DATETIME", "ABSTRACT_DATETIME"])
+@pytest.mark.parametrize(
+    "value",
+    ["not a datetime", "20260102T030405", "2026-W01-5T03:04:05"],
+)
+def test_invalid_datetime_string_is_refused(smartsheet_client, column_type, value):
+    smartsheet_client.sheet = _sheet(_column(11, "When", column_type))
+    with pytest.raises(DestinationTerminalException, match=column_type):
+        _insert([{"When": value}], _table())
     assert smartsheet_client.instances[-1].Sheets.add_calls == []
 
 
