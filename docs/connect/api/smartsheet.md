@@ -74,7 +74,7 @@ the extended ISO 8601 form with a `T` separator. Whole numbers outside
 Smartsheet's numeric range of -9007199254740992 to 9007199254740992 are written
 as text. Text values longer than 4000 characters, values that cannot be
 represented, and `MULTI_CONTACT_LIST` and `MULTI_PICKLIST` columns are refused
-before their batch is written.
+before their batch is written. Smartsheet counts most emoji as two characters.
 
 :::{caution}
 `append` adds rows on every run. Sources that default to `append`, such as

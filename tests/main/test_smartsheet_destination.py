@@ -367,6 +367,22 @@ def test_overlong_text_is_refused_before_writing(smartsheet_client):
     assert smartsheet_client.instances[-1].Sheets.add_calls == []
 
 
+def test_text_limit_counts_utf16_code_units(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "Task", "TEXT_NUMBER"))
+    value = "\U0001f600" * 2000
+    _insert([{"Task": value}], _table())
+
+    _, rows = smartsheet_client.instances[-1].Sheets.add_calls[0]
+    assert {cell.column_id: cell.value for cell in rows[0].cells} == {11: value}
+
+
+def test_text_over_the_utf16_limit_is_refused(smartsheet_client):
+    smartsheet_client.sheet = _sheet(_column(11, "Task", "TEXT_NUMBER"))
+    with pytest.raises(DestinationTerminalException, match="4000"):
+        _insert([{"Task": "\U0001f600" * 2001}], _table())
+    assert smartsheet_client.instances[-1].Sheets.add_calls == []
+
+
 def test_out_of_range_integer_with_overlong_text_is_refused(smartsheet_client):
     smartsheet_client.sheet = _sheet(_column(11, "ID", "TEXT_NUMBER"))
     with pytest.raises(DestinationTerminalException, match="4000"):

@@ -192,9 +192,11 @@ def _convert_value(
             return value
         value = str(int(value))
     if isinstance(value, str):
-        if len(value) > _MAX_CELL_TEXT_LENGTH:
+        # Smartsheet counts UTF-16 code units, so most emoji count as two.
+        length = len(value.encode("utf-16-le", "surrogatepass")) // 2
+        if length > _MAX_CELL_TEXT_LENGTH:
             raise DestinationTerminalException(
-                f"Cannot write a {len(value)}-character text value to Smartsheet "
+                f"Cannot write a {length}-character text value to Smartsheet "
                 f"column {column_title!r}; the limit is "
                 f"{_MAX_CELL_TEXT_LENGTH} characters."
             )
