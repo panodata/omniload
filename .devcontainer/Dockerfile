@@ -2,7 +2,7 @@
 
 # Development container for omniload. The official Python image provides the
 # non-root `vscode` user and the editor integration supporting tools expect.
-FROM mcr.microsoft.com/devcontainers/python:3.14
+FROM mcr.microsoft.com/devcontainers/python:3.15
 
 ARG TARGETARCH
 ARG TARGETVARIANT
