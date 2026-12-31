@@ -111,11 +111,14 @@ def _import_apprise():
     return apprise
 
 
-def _label(option: str, position: int, value: str) -> str:
+def _scheme(option: str, value: str) -> str:
     # A bare config source is a local path; a bare `--notify` value is no URL at all.
     bare = "file" if option == "--notify-config" else "unknown"
-    scheme = bare if "://" not in value else render_scheme(value)
-    return f"{option} #{position} ({scheme})"
+    return bare if "://" not in value else render_scheme(value)
+
+
+def _label(option: str, position: int, value: str) -> str:
+    return f"{option} #{position} ({_scheme(option, value)})"
 
 
 @dataclasses.dataclass
@@ -180,8 +183,16 @@ class Notifier:
         from apprise.config.file import ConfigFile
         from apprise.config.http import ConfigHTTP
 
+        scheme = _scheme("--notify-config", source)
         label = _label("--notify-config", position, source)
-        config = apprise.AppriseConfig(recursion=1)
+        # Apprise 2.5 dropped its built-in same-type include boundary. Restrict
+        # the asset's local paths so a remote config still cannot include a
+        # local file, while a local config of the user's own can.
+        asset = None
+        if hasattr(apprise.AppriseAsset, "accepted_path"):
+            allow_path = "" if scheme not in ("file", "unknown") else "*"
+            asset = apprise.AppriseAsset(allow_path=allow_path)
+        config = apprise.AppriseConfig(asset=asset, recursion=1)
         if not config.add(source):
             raise ValidationError(f"{label} is not a config source apprise can read")
         # apprise resolves the path itself (relative `file://`, percent escapes, `~`);

@@ -31,6 +31,9 @@
   know, such as `tls.required=tru`, and being ignored when empty, which could send the
   password unencrypted. Such a value and a repeated option are now refused. `true`, `1`,
   `yes`, `on`, `false`, `0`, `no`, and `off` go on as before.
+- **Notifications:** Fixed a remote notification config including local files with
+  Apprise 2.5 and later. Local includes of a remote config are refused again, while its
+  own entries and remote includes load.
 
 ## 2026/12/26 v0.29.0
 
