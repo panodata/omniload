@@ -1100,6 +1100,21 @@ def test_include_follows_one_level(recorder, csv_load, tmp_path):
     assert sorted(recorder.paths()) == ["/child", "/parent"]
 
 
+def test_a_remote_config_can_include_another_remote_one(recorder, csv_load):
+    base = f"http://127.0.0.1:{recorder.port}"
+    recorder.configs["/child.yml"] = (
+        f"urls:\n  - {recorder.url('/child')}:\n      tag: always\n",
+        "text/yaml",
+    )
+    recorder.configs["/parent.yml"] = (
+        f"include:\n  - {base}/child.yml\n"
+        f"urls:\n  - {recorder.url('/parent')}:\n      tag: always\n",
+        "text/yaml",
+    )
+    run_ingest(**csv_load, notify_config=[f"{base}/parent.yml"])
+    assert sorted(recorder.paths()) == ["/child", "/parent"]
+
+
 def test_a_remote_config_cannot_include_a_local_one(recorder, csv_load, tmp_path):
     local = _write(
         tmp_path,
